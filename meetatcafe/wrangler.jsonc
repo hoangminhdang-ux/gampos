@@ -1,0 +1,13 @@
+{
+  "name": "meetatcafe",
+  "main": "src/index.js",
+  "compatibility_date": "2026-12-01",
+  "workers_dev": false,
+  "routes": [{ "pattern": "meetatcafe.com", "custom_domain": true }, { "pattern": "www.meetatcafe.com", "custom_domain": true }],
+  "assets": { "directory": "./public", "html_handling": "auto-trailing-slash", "binding": "ASSETS" },
+  "d1_databases": [
+    { "binding": "DB", "database_name": "gam-pos", "database_id": "ef550abc-5101-4e4d-880a-e5e238f2326c" },
+    { "binding": "MAC", "database_name": "meetatcafe", "database_id": "004f8540-906b-4c8b-baba-cc5c6d3b1b20", "migrations_dir": "migrations" }
+  ],
+  "observability": { "enabled": false }
+}

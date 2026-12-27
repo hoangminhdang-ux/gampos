@@ -1,0 +1,51 @@
+<!DOCTYPE html>
+<html lang="vi"><head><meta charset="utf-8"><title>GAM POS xem thử</title>
+<meta name="claude:search" content="Bản xem thử bấm được của GAM POS cho quán cà phê, gồm màn hình chính, Cashier và Admin. Cashier hiện trên tablet ngang, Admin trên web và điện thoại. Thử bán hàng, quản lý đơn, xem báo cáo, thử khi mất mạng. Dữ liệu mẫu, giao diện sáng và đơn giản.">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<style>
+*{box-sizing:border-box}html,body{margin:0;height:100%}
+body{display:flex;flex-direction:column;font:15px/1.4 -apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,sans-serif;background:#d9d6d1;color:#1c1b1a}
+#bar{flex:none;display:flex;align-items:center;gap:6px;padding:6px 12px;background:#1c1b1a;color:#fff;overflow-x:auto;scrollbar-width:none}
+#bar button{flex:none;min-height:44px;padding:0 14px;border:0;border-radius:10px;background:none;color:#fff;font:inherit;font-weight:600;cursor:pointer}
+#bar button.on,#ph.on{background-color:#fff;color:#1c1b1a}
+#ph{flex:none;min-height:44px;padding:0 34px 0 14px;border:0;border-radius:10px;background:#3a3836 url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='12' height='8' fill='none' stroke='%23999' stroke-width='2'%3E%3Cpath d='M1.500 1.500 6 6l4.500-4.500'/%3E%3C/svg%3E") no-repeat right 12px center;color:#fff;font:inherit;font-weight:600;appearance:none;cursor:pointer}#ph option{background:#fff;color:#1c1b1a}
+#bar i{flex:1;min-width:8px}#bar button:focus-visible{outline:2px solid #fff;outline-offset:-4px}
+#net.off{background:#b3372f}
+#stage{flex:1;min-height:0;position:relative;overflow:hidden}
+iframe{position:absolute;left:50%;top:0;border:0;background:#f7f6f4;transform-origin:top left}
+.dev iframe{border-radius:14px;box-shadow:0 6px 30px #0003}
+</style></head><body>
+<div id="bar"><button data-go="home">Home</button><button data-go="cashier">Cashier</button><button data-go="waiter">Order App</button><button data-go="screen">Screen</button><button data-go="kitchen">Kitchen</button><button data-go="admin">Admin</button><button data-go="user">User App</button><select id="ph" aria-label="Phone"><option value="" hidden>Phone</option><option value="hphone">Home</option><option value="ophone">Cashier</option><option value="phone">Admin</option></select><i></i>
+<button id="net">Go offline</button><button id="reset">Reset sample data</button></div>
+<div id="stage"><iframe id="f" title="GAM POS"></iframe><iframe id="g" title="Customer screen" hidden></iframe></div>
+<script>
+const $ = (s) => document.querySelector(s), f = $('#f'), g = $('#g');
+// Cỡ cố định: Cashier tablet ngang, Admin web và điện thoại
+const SIDE = { self: 'shop' }; // hai khung cạnh nhau: Cashier và điện thoại khách
+const PHONE = [ 'hphone', 'ophone', 'phone', 'waiter']; // Order App luôn là khung điện thoại
+const FREE = ['screen', 'kitchen']; // hai màn hình này mở thẳng, không cần đăng nhập
+const SIZE = { user: [390, 844], self: [1180, 820], screen: [1180, 820], kitchen: [1180, 820], home: [1180, 820], cashier: [1180, 820], phone: [390, 844], ophone: [390, 844], hphone: [390, 844], waiter: [390, 844] }; let page;
+const show = (n) => { page = n; g.hidden = !SIDE[n]; g.removeAttribute('src'); fit(); history.replaceState(null, '', '#' + n); document.querySelectorAll('[data-go]').forEach((b) => b.classList.toggle('on', b.dataset.go === n)); const ph = $('#ph'); ph.value = PHONE.includes(n) ? n : ''; ph.classList.toggle('on', PHONE.includes(n)); };
+window.GAM = { net: true, go(n) { show(n); f.src = n === 'user' ? 'shop.html' : (FREE.includes(n) ? 'app.html?free#' : 'app.html#') + ({ self: 'cashier', phone: 'admin', ophone: 'cashier', home: '', hphone: '' }[n] ?? n); if (SIDE[n]) setTimeout(follow, 300); } };
+// Chuyển phần ngay trong khung thì khung đổi cỡ theo
+const follow = () => { if (page === 'user') return; try { const n = f.contentWindow.location.hash.slice(1).split('/')[0].replace(/^order$/, 'cashier') || 'home'; if (SIDE[page]) { const ok = n === 'cashier', there = /shop/.test(g.src); if (ok && !there) g.src = 'shop.html?q=ngt'; if (ok || n === 'home' || n === 'kitchen') return; }
+  if (FREE.includes(page)) { if (n !== page) GAM.go(n); return; }
+  if (n !== page && page !== { admin: 'phone', cashier: 'ophone', home: 'hphone' }[n]) show(n); } catch {} };
+f.onload = () => { follow(); try { f.contentWindow.addEventListener('hashchange', follow); } catch {} };
+document.querySelectorAll('[data-go]').forEach((b) => (b.onclick = () => GAM.go(b.dataset.go)));
+$('#ph').onchange = (e) => GAM.go(e.target.value);
+function fit() {
+  const s = $('#stage'), W = s.clientWidth, H = s.clientHeight, v = SIZE[page];
+  s.classList.toggle('dev', !!v);
+  if (SIDE[page]) { // hai màn hình cạnh nhau, hẹp thì xếp trên dưới
+    const side = W > H * 1.1, gap = 16, two = v[0] + (page === 'self' ? 390 : v[0]), k = side ? Math.min(1, (W - 24 - gap) / two, (H - 24) / v[1]) : Math.min(1, (W - 24) / v[0], (H - 24 - gap) / 2 / v[1]), w = v[0] * k, h = v[1] * k, L = (W - (side ? two * k + gap : w)) / 2, T = (H - (side ? h : h * 2 + gap)) / 2;
+    [f, g].forEach((e, i) => { const ph = i && page === 'self' ? 390 : v[0]; Object.assign(e.style, { width: ph + 'px', height: v[1] + 'px', transform: `scale(${k})`, left: L + (side ? i * (w + gap) : (w - ph * k) / 2 * i) + 'px', top: T + (side ? 0 : i * (h + gap)) + 'px' }); }); return;
+  }
+  const w = v ? v[0] : Math.max(W, 1280), k = v ? Math.min(1, (W - 24) / w, (H - 24) / v[1]) : W / w, h = v ? v[1] : H / k;
+  Object.assign(f.style, { width: w + 'px', height: h + 'px', transform: `scale(${k})`, left: (W - w * k) / 2 + 'px', top: (H - h * k) / 2 + 'px' });
+}
+new ResizeObserver(fit).observe($('#stage'));
+$('#net').onclick = () => { GAM.net = !GAM.net; $('#net').textContent = GAM.net ? 'Go offline' : 'Offline now'; $('#net').classList.toggle('off', !GAM.net); try { f.contentWindow.dispatchEvent(new Event(GAM.net ? 'online' : 'offline')); } catch {} };
+$('#reset').onclick = () => { try { Object.keys(localStorage).filter((k) => /^(gam_|mock_)/.test(k) && k !== 'gam_lang').forEach((k) => localStorage.removeItem(k)); } catch {} GAM.mem = GAM.sql = null; f.contentWindow.location.reload(); };
+const n = location.hash.slice(1).replace(/^order$/, 'cashier'); GAM.go(['home', 'hphone', 'cashier', 'screen', 'kitchen', 'self', 'user', 'ophone', 'admin', 'phone', 'waiter'].includes(n) ? n : 'home');
+</script></body></html>

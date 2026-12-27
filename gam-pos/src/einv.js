@@ -1,0 +1,214 @@
+// Hoá đơn điện tử khởi tạo từ máy tính tiền (NĐ 254/2026, TT 91/2026). Mỗi bill thanh toán xong xếp vào hàng đợi einvs,
+// máy chủ gửi dần tới nhà cung cấp HĐĐT của công ty bán (companies.einv) và nhận ký hiệu, số, mã tra cứu về. Không cần chữ ký số.
+// Nhà cung cấp: MISA meInvoice (API v3). Chế độ sandbox: chưa có tài khoản, tự sinh số giả để chạy thử toàn bộ quy trình.
+// Bill huỷ / hoàn tiền → huỷ hoá đơn. Khách thêm MST sau khi đã xuất → hoá đơn thay thế (ReferenceType 1).
+import { seal, open } from './mepos.js';
+import { vatRate } from './vat.js';
+
+const MISA = { test: 'https://testapi.meinvoice.vn/api/v3', live: 'https://api.meinvoice.vn/api/v3' };
+const PATH = 'code/itg/invoicepublished/publishinvoicecalculatingmachine', PATH_DEL = 'code/itg/invoicepublished/delete'; // đường dẫn theo tài liệu MISA "Tạo và phát hành hóa đơn với máy tính tiền"; sửa ở Thiết lập › Công ty nếu MISA đổi
+const LOOKUP = 'https://meinvoice.vn/tra-cuu/?code=';
+const MAX_TRY = 6, RETRY = 90000;
+export let EINV_DUE = 0; // có hàng đợi: fetch() gọi tick ngay sau khi trả lời
+const put = (DB, k, v) => DB.prepare('INSERT INTO settings (k, v) VALUES (?, ?) ON CONFLICT(k) DO UPDATE SET v = excluded.v').bind(k, String(v)).run();
+const get = async (DB, k) => (await DB.prepare('SELECT v FROM settings WHERE k = ?').bind(k).first())?.v ?? '';
+
+export function einvConf(c) {
+  let x = {}; try { x = JSON.parse(c?.einv || '{}'); } catch {}
+  return { on: !!x.on, mode: ['sandbox', 'test', 'live'].includes(x.mode) ? x.mode : 'sandbox', appid: x.appid || '', user: x.user || '', pass: x.pass || '', series: x.series || '', base: x.base || '', path: x.path || '', path_del: x.path_del || '' };
+}
+export const einvPublic = (c) => { const { pass, ...x } = einvConf(c); return { ...x, has_pass: !!pass }; }; // cho Admin, không trả mật khẩu
+export async function einvSave(env, c, d) {
+  const old = einvConf(c), s = (v, n) => String(v ?? '').trim().slice(0, n);
+  const x = { on: !!d.on, mode: ['sandbox', 'test', 'live'].includes(d.mode) ? d.mode : 'sandbox', appid: s(d.appid, 120), user: s(d.user, 120), pass: old.pass, series: s(d.series, 12).toUpperCase(), base: s(d.base, 120), path: s(d.path, 160), path_del: s(d.path_del, 160) };
+  if (x.base && !/^https:\/\/[^\s"'<>]+$/.test(x.base)) throw new Error('Địa chỉ API phải bắt đầu bằng https://');
+  if (x.series && !/^[A-Z0-9]{6,8}$/.test(x.series)) throw new Error('Ký hiệu hoá đơn gồm 6–8 ký tự, ví dụ C26MGC');
+  if (typeof d.pass === 'string' && d.pass) { x.pass = await seal(env, d.pass.slice(0, 200)); await put(env.DB, 'einv_tok:' + c.id, ''); }
+  if (x.on && x.mode !== 'sandbox' && !(x.appid && x.user && x.pass)) throw new Error('Nhập AppID, tài khoản và mật khẩu MISA, hoặc chọn chế độ thử');
+  return JSON.stringify(x);
+}
+
+// ---- Số tiền bằng chữ ----
+const D1 = ['không', 'một', 'hai', 'ba', 'bốn', 'năm', 'sáu', 'bảy', 'tám', 'chín'];
+function three(n, full) {
+  const a = Math.floor(n / 100), b = Math.floor((n % 100) / 10), c = n % 10, o = [];
+  if (full || a) o.push(D1[a], 'trăm');
+  if (b === 0) { if (c && (full || a)) o.push('lẻ'); } else if (b === 1) o.push('mười'); else o.push(D1[b], 'mươi');
+  if (c) o.push(b === 0 ? D1[c] : c === 1 && b > 1 ? 'mốt' : c === 5 && b ? 'lăm' : c === 4 && b > 1 ? 'tư' : D1[c]);
+  return o.join(' ');
+}
+export function words(n) {
+  n = Math.round(Math.abs(n)); if (!n) return 'Không đồng';
+  const U = ['', ' nghìn', ' triệu', ' tỷ'], parts = []; let i = 0;
+  while (n > 0) { const p = n % 1000; if (p) parts.unshift(three(p, n >= 1000) + U[i]); else if (i === 3 && n >= 1000) parts.unshift('tỷ'); n = Math.floor(n / 1000); i++; }
+  const t = parts.join(' ').replace(/\s+/g, ' ').trim();
+  return t.charAt(0).toUpperCase() + t.slice(1) + ' đồng';
+}
+
+// ---- Dựng hoá đơn từ bill: giá đã gồm VAT, giảm giá chia đều theo tiền dòng, mỗi dòng tách thuế theo mức của nhóm món ----
+export function invoiceLines(o, catVat, itemCat, plan) {
+  const lines = JSON.parse(o.lines).filter((l) => l.qty > 0), sumOf = (l) => l.sum ?? Math.round((l.unit ?? 0) * l.qty), gross = lines.reduce((n, l) => n + sumOf(l), 0) || 1, day = o.day;
+  let left = o.total; const out = lines.map((l, i) => {
+    const sum = sumOf(l), amt = i === lines.length - 1 ? left : Math.round((o.total * sum) / gross); left -= amt;
+    const c = catVat.get(l.cat ?? itemCat.get(l.item) ?? '') ?? '', r = c === 'none' ? 0 : c ? Number(c) : vatRate(plan, day), tax = Math.round((amt * r) / (100 + r));
+    const name = [l.name, l.size && (typeof l.size === 'string' ? l.size : l.size.name) ? `(${typeof l.size === 'string' ? l.size : l.size.name})` : '', l.tops?.length ? '+ ' + l.tops.map((t) => t.name).join(', ') : ''].filter(Boolean).join(' ');
+    return { name, unit: l.hour ? 'Giờ' : 'Ly', qty: l.qty, gross: amt, net: amt - tax, vat: tax, rate: c === 'none' ? 'KCT' : r + '%' };
+  });
+  return out;
+}
+function misaBody(ref, o, lines, co, cfg, buyer, orig) {
+  const net = lines.reduce((n, l) => n + l.net, 0), vat = lines.reduce((n, l) => n + l.vat, 0), day = o.day;
+  const rates = {}; for (const l of lines) { rates[l.rate] ??= { VATRateName: l.rate, AmountWithoutVATOC: 0, VATAmountOC: 0 }; rates[l.rate].AmountWithoutVATOC += l.net; rates[l.rate].VATAmountOC += l.vat; }
+  const inv = {
+    RefID: ref, InvSeries: cfg.series, InvoiceName: 'Hóa đơn giá trị gia tăng khởi tạo từ máy tính tiền', InvDate: day, CurrencyCode: 'VND', ExchangeRate: 1,
+    PaymentMethodName: o.mode === 'cash' ? 'Tiền mặt' : 'Chuyển khoản', IsInvoiceCalculatingMachine: true,
+    SellerLegalName: co.legal || co.name, SellerTaxCode: co.tax, SellerAddress: co.address,
+    ...(buyer?.tax ? { BuyerLegalName: buyer.legal, BuyerTaxCode: buyer.tax, BuyerAddress: buyer.address, BuyerEmail: buyer.email || '', ContactName: buyer.legal } : { BuyerLegalName: '', BuyerFullName: 'Khách lẻ không lấy hoá đơn' }),
+    ...(orig ? { ReferenceType: 1, OrgInvoiceType: 1, OrgInvTemplateNo: orig.series.slice(0, 1), OrgInvSeries: orig.series.slice(1), OrgInvNo: orig.no, OrgInvDate: orig.day, InvoiceNote: 'Thay thế do bổ sung thông tin người mua' } : {}),
+    TotalSaleAmountOC: net, TotalSaleAmount: net, TotalDiscountAmountOC: 0, TotalDiscountAmount: 0, TotalAmountWithoutVATOC: net, TotalAmountWithoutVAT: net, TotalVATAmountOC: vat, TotalVATAmount: vat, TotalAmountOC: net + vat, TotalAmount: net + vat, TotalAmountInWords: words(net + vat),
+    OriginalInvoiceDetail: lines.map((l, i) => ({ ItemType: 1, LineNumber: i + 1, SortOrder: i + 1, ItemName: l.name, UnitName: l.unit, Quantity: l.qty, UnitPrice: Math.round((l.net / l.qty) * 100) / 100, UnitPriceAfterTax: Math.round((l.gross / l.qty) * 100) / 100, AmountOC: l.net, Amount: l.net, AmountWithoutVATOC: l.net, AmountAfterTax: l.gross, VATRateName: l.rate, VATAmountOC: l.vat, VATAmount: l.vat })),
+    TaxRateInfo: Object.values(rates),
+  };
+  return [{ RefID: ref, OrgInvoiceData: inv, OriginalInvoiceData: inv, IsSendEmail: false }];
+}
+
+// ---- MISA meInvoice ----
+class EvErr extends Error { constructor(m, relogin) { super(m); this.relogin = relogin; } }
+const base = (cfg) => (cfg.base || MISA[cfg.mode] || MISA.test).replace(/\/+$/, '');
+async function misaToken(env, co, cfg, fresh) {
+  const k = 'einv_tok:' + co.id; if (!fresh) { const t = await get(env.DB, k); if (t) { try { const { v, at } = JSON.parse(t); if (Date.now() - at < 13 * 864e5) return open(env, v); } catch {} } }
+  const pass = await open(env, cfg.pass); if (!cfg.appid || !cfg.user || !pass) throw new EvErr('Chưa nhập AppID, tài khoản MISA');
+  const r = await fetch(base(cfg) + '/auth/token', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ appid: cfg.appid, taxcode: co.tax, username: cfg.user, password: pass }), signal: AbortSignal.timeout(20000) });
+  const j = await r.json().catch(() => null);
+  if (!j?.Success || !j.Data) throw new EvErr('MISA không nhận đăng nhập: ' + (j?.ErrorCode || j?.Errors?.[0] || r.status));
+  await put(env.DB, k, JSON.stringify({ v: await seal(env, j.Data), at: Date.now() }));
+  return j.Data;
+}
+async function misaCall(env, co, cfg, path, body, again = true) {
+  const tok = await misaToken(env, co, cfg, !again), r = await fetch(`${base(cfg)}/${path.replace(/^\/+/, '')}`, { method: 'POST', headers: { 'Content-Type': 'application/json', Authorization: 'Bearer ' + tok, CompanyTaxCode: co.tax }, body: JSON.stringify(body), signal: AbortSignal.timeout(30000) });
+  const t = await r.text(); let j = null; try { j = JSON.parse(t); } catch {}
+  if (r.status === 401 || j?.ErrorCode === 'TokenExpiredCode') { if (again) return misaCall(env, co, cfg, path, body, false); throw new EvErr('MISA từ chối phiên đăng nhập'); }
+  if (!r.ok || !j) throw new EvErr(`MISA trả lỗi ${r.status} ở ${path}: ${t.slice(0, 160)}`);
+  if (!j.Success) throw new EvErr(`MISA: ${j.ErrorCode || ''} ${Array.isArray(j.Errors) ? j.Errors.join('; ') : j.Errors || ''}`.trim());
+  let d = j.Data; if (typeof d === 'string') { try { d = JSON.parse(d); } catch {} }
+  return d;
+}
+const pick = (o, ...keys) => { for (const k of keys) { const f = Object.keys(o || {}).find((x) => x.toLowerCase() === k.toLowerCase()); if (f && o[f] != null && o[f] !== '') return String(o[f]); } return ''; };
+
+export async function einvTest(env, co) { // Admin bấm Kiểm tra: đăng nhập MISA lấy token mới
+  const cfg = einvConf(co); if (cfg.mode === 'sandbox') return { ok: true, note: 'Chế độ thử, không gọi MISA' };
+  if (!co.tax) throw new EvErr('Công ty chưa có mã số thuế');
+  await misaToken(env, co, cfg, true); return { ok: true, note: 'Đã đăng nhập MISA' };
+}
+
+// ---- Hàng đợi ----
+async function orderCo(env, oid) {
+  const o = await env.DB.prepare('SELECT o.*, s.company, s.name store_name FROM orders o LEFT JOIN stores s ON s.id = o.store WHERE o.id = ?').bind(oid).first(); if (!o) return null;
+  const co = o.company ? await env.DB.prepare('SELECT * FROM companies WHERE id = ?').bind(o.company).first() : null;
+  return { o, co, cfg: co ? einvConf(co) : null };
+}
+const lastOk = (env, oid) => env.DB.prepare("SELECT * FROM einvs WHERE oid = ?1 AND kind IN ('new', 'replace') AND st = 'ok' AND NOT EXISTS (SELECT 1 FROM einvs c WHERE c.of_id = einvs.id AND c.kind = 'cancel' AND c.st = 'ok') ORDER BY done_at DESC LIMIT 1").bind(oid).first();
+export async function einvQueue(env, oid) { // bill mới thanh toán xong
+  const x = await orderCo(env, oid); if (!x?.cfg?.on || x.o.refund_at) return false;
+  await env.DB.prepare("INSERT INTO einvs (id, oid, company, kind, st, at, total, buyer, mode) VALUES (?1, ?2, ?3, 'new', 'wait', ?4, ?5, ?6, ?7)").bind(crypto.randomUUID(), oid, x.co.id, Date.now(), x.o.total, x.o.buyer || null, x.cfg.mode).run();
+  EINV_DUE = 1; return true;
+}
+export async function einvCancel(env, oid) { // bill huỷ hoặc hoàn tiền: huỷ hoá đơn đã xuất, bỏ hoá đơn đang chờ
+  await env.DB.prepare("UPDATE einvs SET st = 'skip', err = 'Bill đã huỷ' WHERE oid = ?1 AND st IN ('wait', 'err') AND kind <> 'cancel'").bind(oid).run();
+  const ok = await lastOk(env, oid); if (!ok) return false;
+  if (await env.DB.prepare("SELECT 1 FROM einvs WHERE of_id = ?1 AND kind = 'cancel' AND st IN ('wait', 'err', 'ok')").bind(ok.id).first()) return false;
+  await env.DB.prepare("INSERT INTO einvs (id, oid, company, kind, st, at, of_id, total, mode) VALUES (?1, ?2, ?3, 'cancel', 'wait', ?4, ?5, ?6, ?7)").bind(crypto.randomUUID(), oid, ok.company, Date.now(), ok.id, ok.total, ok.mode).run();
+  EINV_DUE = 1; return true;
+}
+// Khách lấy hoá đơn công ty: lưu vào bill; đã xuất rồi thì lập hoá đơn thay thế, đang chờ thì gửi theo thông tin mới
+export function parseBuyer(d) { // thông tin công ty của khách trên hoá đơn → chuỗi JSON
+  const tax = String(d?.tax || '').replace(/[\s.]/g, ''), legal = String(d?.legal || '').trim().slice(0, 160), address = String(d?.address || '').trim().slice(0, 240), email = String(d?.email || '').trim().toLowerCase().slice(0, 120);
+  if (!/^\d{10}(-\d{3})?$/.test(tax)) throw new EvErr('Mã số thuế gồm 10 số, chi nhánh thêm -3 số');
+  if (legal.length < 4) throw new EvErr('Nhập tên công ty trên hoá đơn'); if (address.length < 6) throw new EvErr('Nhập địa chỉ công ty');
+  if (email && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) throw new EvErr('Email chưa đúng');
+  return JSON.stringify({ tax, legal, address, email });
+}
+export async function einvBuyer(env, oid, d) {
+  const buyer = parseBuyer(d), x = await orderCo(env, oid); if (!x) throw new EvErr('Không thấy bill');
+  if (x.o.refund_at) throw new EvErr('Bill đã huỷ');
+  await env.DB.prepare('UPDATE orders SET buyer = ?2 WHERE id = ?1').bind(oid, buyer).run();
+  await env.DB.prepare("UPDATE einvs SET buyer = ?2 WHERE oid = ?1 AND st IN ('wait', 'err') AND kind <> 'cancel'").bind(oid, buyer).run();
+  const ok = await lastOk(env, oid);
+  if (ok && ok.buyer !== buyer && x.cfg?.on) { await env.DB.prepare("INSERT INTO einvs (id, oid, company, kind, st, at, of_id, total, buyer, mode) VALUES (?1, ?2, ?3, 'replace', 'wait', ?4, ?5, ?6, ?7, ?8)").bind(crypto.randomUUID(), oid, ok.company, Date.now(), ok.id, x.o.total, buyer, x.cfg.mode).run(); EINV_DUE = 1; return { replace: true }; }
+  return { replace: false };
+}
+export async function einvRetry(env, id) { const r = await env.DB.prepare("UPDATE einvs SET st = 'wait', tries = 0, err = NULL WHERE id = ? AND st IN ('err', 'skip')").bind(id).run(); EINV_DUE = 1; return !!r.meta.changes; }
+
+let BUSY = 0;
+export async function einvTick(env, h) { // gửi tối đa 5 hoá đơn đang chờ; lỗi thì thử lại sau RETRY, quá MAX_TRY thì nằm ở trạng thái lỗi chờ người xem
+  if (BUSY) return; BUSY = 1; EINV_DUE = 0;
+  try {
+    const now = Date.now(), { results } = await env.DB.prepare("SELECT * FROM einvs WHERE st IN ('wait', 'err') AND tries < ?1 AND at + tries * ?2 <= ?3 ORDER BY at LIMIT 5").bind(MAX_TRY, RETRY, now).all();
+    if (!results.length) return;
+    const cfgAll = h.config(await h.settings(env)), plan = h.planOf(cfgAll), cv = new Map((await env.DB.prepare('SELECT id, vat FROM cats').all()).results.map((c) => [c.id, c.vat])), ic = new Map((await env.DB.prepare('SELECT id, cat FROM items').all()).results.map((c) => [c.id, c.cat]));
+    for (const e of results) {
+      try {
+        const x = await orderCo(env, e.oid); if (!x?.co) throw new EvErr('Bill không còn hoặc cửa hàng chưa gắn công ty');
+        const { o, co, cfg } = x, done = { at: Date.now() };
+        if (e.kind === 'cancel') {
+          const of = await env.DB.prepare('SELECT * FROM einvs WHERE id = ?').bind(e.of_id).first(); if (!of) throw new EvErr('Không thấy hoá đơn gốc');
+          if (cfg.mode !== 'sandbox') await misaCall(env, co, cfg, cfg.path_del || PATH_DEL, [{ TransactionID: of.tid || of.code, RefID: of.id, Reason: o.refund_why || (o.refund_how === 'void' ? 'Huỷ bill tại quầy' : 'Hoàn tiền cho khách') }]);
+          Object.assign(done, { series: of.series, no: of.no, code: of.code, link: of.link, tid: of.tid });
+        } else {
+          const buyer = e.buyer ? JSON.parse(e.buyer) : null, lines = invoiceLines(o, cv, ic, plan), vat = lines.reduce((n, l) => n + l.vat, 0);
+          const orig = e.kind === 'replace' && e.of_id ? await env.DB.prepare('SELECT series, no, done_at FROM einvs WHERE id = ?').bind(e.of_id).first() : null;
+          if (cfg.mode === 'sandbox') {
+            const n = (await env.DB.prepare("SELECT COUNT(*) n FROM einvs WHERE company = ?1 AND mode = 'sandbox' AND st = 'ok' AND kind <> 'cancel'").bind(co.id).first()).n + 1, code = 'THU' + crypto.randomUUID().replace(/-/g, '').slice(0, 7).toUpperCase();
+            Object.assign(done, { series: cfg.series || 'C26MTT', no: String(n), code, link: LOOKUP + code, tid: code, vat });
+          } else {
+            if (!co.tax) throw new EvErr('Công ty chưa có mã số thuế'); if (!cfg.series) throw new EvErr('Chưa nhập ký hiệu hoá đơn');
+            const d = await misaCall(env, co, cfg, cfg.path || PATH, misaBody(e.id, { ...o, day: o.day }, lines, co, cfg, buyer, orig && { ...orig, day: h.dayOf(orig.done_at) }));
+            const r = Array.isArray(d) ? d[0] : d, no = pick(r, 'InvNo', 'InvoiceNo', 'InvoiceNumber'), code = pick(r, 'TransactionID', 'InvCode', 'InvoiceCode'), series = pick(r, 'InvSeries') || cfg.series;
+            if (!no && !code) throw new EvErr('MISA không trả số hoá đơn: ' + JSON.stringify(d).slice(0, 160));
+            Object.assign(done, { series, no, code, link: LOOKUP + code, tid: code, vat });
+          }
+        }
+        await env.DB.prepare("UPDATE einvs SET st = 'ok', done_at = ?2, err = NULL, series = ?3, no = ?4, code = ?5, link = ?6, tid = ?7, vat = COALESCE(?8, vat), tries = tries + 1 WHERE id = ?1").bind(e.id, done.at, done.series || null, done.no || null, done.code || null, done.link || null, done.tid || null, done.vat ?? null).run();
+      } catch (err) {
+        const msg = (err?.message || String(err)).slice(0, 300), tries = e.tries + 1;
+        await env.DB.prepare("UPDATE einvs SET st = 'err', tries = ?2, err = ?3 WHERE id = ?1").bind(e.id, tries, msg).run();
+        if (!(err instanceof EvErr)) console.error('einv', err?.stack || err);
+      }
+    }
+    if ((await env.DB.prepare("SELECT 1 FROM einvs WHERE st IN ('wait', 'err') AND tries < ?1 LIMIT 1").bind(MAX_TRY).first())) EINV_DUE = 1;
+  } finally { BUSY = 0; }
+}
+export const einvOf = async (env, oid) => { const e = await lastOk(env, oid); return e ? { series: e.series, no: e.no, code: e.code, link: e.link, at: e.done_at, mode: e.mode, buyer: e.buyer ? JSON.parse(e.buyer) : null } : null; };
+
+// Admin › Bán hàng › Hoá đơn ĐT, và thao tác trên bill
+export async function einvRoute(key, b, c, u, url, h) {
+  const { env, body, json, bad, Stop, need, can, boss, dayOf } = h, DB = env.DB;
+  if (key === 'GET /einv') {
+    need(u, 'orders', 'report', 'money');
+    const m = url.searchParams.get('month') || dayOf(Date.now()).slice(0, 7); if (!/^\d{4}-\d{2}$/.test(m)) throw bad('Tháng không hợp lệ');
+    const { results } = await DB.prepare("SELECT e.*, o.no ono, o.day, o.store, o.total ototal, o.refund_at, o.mode omode FROM einvs e JOIN orders o ON o.id = e.oid WHERE o.day BETWEEN ?1 AND ?2 ORDER BY e.at DESC LIMIT 3000").bind(m + '-01', m + '-31').all();
+    const miss = await DB.prepare("SELECT COUNT(*) n FROM orders o JOIN stores s ON s.id = o.store JOIN companies c ON c.id = s.company WHERE o.day BETWEEN ?1 AND ?2 AND o.refund_at IS NULL AND c.einv LIKE '%\"on\":true%' AND NOT EXISTS (SELECT 1 FROM einvs e WHERE e.oid = o.id AND e.kind <> 'cancel' AND e.st IN ('ok', 'wait', 'err'))").bind(m + '-01', m + '-31').first();
+    const cos = (await DB.prepare('SELECT id, name, einv FROM companies').all()).results.map((x) => ({ id: x.id, name: x.name, ...einvPublic(x) }));
+    return json({ rows: results.map(({ buyer, ...e }) => ({ ...e, buyer: buyer ? JSON.parse(buyer) : null })), miss: miss.n, cos, due: EINV_DUE });
+  }
+  if (key === 'POST /einv') {
+    if (b === 'tick') { need(u, 'orders', 'report', 'sell'); await einvTick(env, h); return json({ ok: true }); }
+    if (b === 'fill') { // tạo hoá đơn cho các bill còn thiếu trong tháng (bật HĐĐT sau khi đã bán)
+      if (!boss(u)) throw new Stop(403, 'Chỉ chủ quán');
+      const m = (await body()).month || dayOf(Date.now()).slice(0, 7); if (!/^\d{4}-\d{2}$/.test(m)) throw bad('Tháng không hợp lệ');
+      const { results } = await DB.prepare("SELECT o.id FROM orders o JOIN stores s ON s.id = o.store JOIN companies c ON c.id = s.company WHERE o.day BETWEEN ?1 AND ?2 AND o.refund_at IS NULL AND c.einv LIKE '%\"on\":true%' AND NOT EXISTS (SELECT 1 FROM einvs e WHERE e.oid = o.id AND e.kind <> 'cancel' AND e.st IN ('ok', 'wait', 'err')) ORDER BY o.at LIMIT 500").bind(m + '-01', m + '-31').all();
+      let n = 0; for (const r of results) if (await einvQueue(env, r.id)) n++;
+      return json({ ok: true, n });
+    }
+    if (b === 'test') { need(u, 'settings'); const d = await body(), co = await DB.prepare('SELECT * FROM companies WHERE id = ?').bind(String(d.company || '')).first(); if (!co) throw bad('Chọn công ty'); try { return json(await einvTest(env, co)); } catch (e) { if (e instanceof EvErr) throw new Stop(502, e.message); throw e; } }
+    if (c === 'retry') { need(u, 'orders', 'report'); if (!(await einvRetry(env, b))) throw new Stop(409, 'Hoá đơn này không ở trạng thái lỗi'); await einvTick(env, h); return json({ ok: true }); }
+    if (c === 'skip') { if (!boss(u)) throw new Stop(403, 'Chỉ chủ quán'); await DB.prepare("UPDATE einvs SET st = 'skip', err = 'Bỏ qua bởi ' || ?2 WHERE id = ?1 AND st IN ('wait', 'err')").bind(b, u.name).run(); return json({ ok: true }); }
+  }
+  if (key === 'POST /orders' && c === 'buyer') { // thu ngân / admin nhập thông tin công ty của khách
+    need(u, 'sell', 'orders');
+    try { const r = await einvBuyer(env, b, await body()); await einvTick(env, h); return json({ ok: true, ...r, einv: await einvOf(env, b) }); } catch (e) { if (e instanceof EvErr) throw bad(e.message); throw e; }
+  }
+  if (key === 'POST /orders' && c === 'einv') { need(u, 'sell', 'orders'); const ok = await einvQueue(env, b); if (!ok) throw new Stop(409, 'Cửa hàng này chưa bật hoá đơn điện tử'); await einvTick(env, h); return json({ ok: true, einv: await einvOf(env, b) }); }
+  return null;
+}
+export { EvErr };

@@ -1,0 +1,15 @@
+{
+  "appId": "com.gampos.cashier",
+  "appName": "GAMPOS",
+  "webDir": "www",
+  "server": {
+    "androidScheme": "https",
+    "allowNavigation": ["*.gampos.com"]
+  },
+  "ios": { "contentInset": "never", "allowsLinkPreview": false, "scrollEnabled": false },
+  "android": { "allowMixedContent": false },
+  "plugins": {
+    "SplashScreen": { "launchShowDuration": 0 },
+    "StatusBar": { "overlaysWebView": true, "style": "DARK" }
+  }
+}

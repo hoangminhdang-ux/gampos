@@ -1,0 +1,51 @@
+<!DOCTYPE html>
+<html lang="vi"><head><meta charset="utf-8"><title>GAM POS deploy</title>
+<meta name="claude:search" content="A one-purpose page that puts the latest builds live on gamcoffee.gampos.com, gamcoffee.com and gampos.com through the Cloudflare connector, with a status line and a retry button.">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<style>
+:root{color-scheme:light;--ink:#1c1b1a;--mut:#77736e;--ok:#2f9159;--bad:#b3261e}
+*{box-sizing:border-box}
+body{margin:0;min-height:100dvh;display:grid;place-items:center;background:#f7f6f4;color:var(--ink);font:17px/1.5 Inter,system-ui,sans-serif}
+main{width:min(480px,100%);padding:24px 20px}
+h1{font-size:34px;line-height:1.1;margin:0 0 8px}p{margin:0 0 16px;color:var(--mut)}
+#say{color:var(--ink);font-weight:600}#say.ok{color:var(--ok)}#say.bad{color:var(--bad);overflow-wrap:anywhere}
+progress{width:100%;height:12px;margin:4px 0 12px;accent-color:var(--ok)}
+button,a.b{display:grid;place-items:center;width:100%;min-height:54px;border:0;border-radius:12px;background:var(--ink);color:#fff;font:inherit;font-weight:600;text-decoration:none;cursor:pointer}:focus-visible{outline:3px solid #2f7de0;outline-offset:2px}
+[hidden]{display:none!important}
+</style></head><body><main>
+<h1>Đưa GAM POS lên live</h1>
+<p>POS, app khách và trang giới thiệu, bản mới nhất. Trang này tự chạy.</p>
+<progress id="bar"></progress>
+<p id="say" role="status">Đang kết nối Cloudflare…</p>
+<button id="go" hidden>Thử lại</button><a class="b" id="open" href="https://gamcoffee.gampos.com/#admin" hidden>Mở Admin</a>
+</main>
+<script src="deploy.js"></script>
+<script>
+const ACCOUNT = '8a7fe8566a2b5e72e0f26ccda73df84f', $ = (s) => document.getElementById(s);
+const say = (t, c = '') => { $('say').textContent = t; $('say').className = c; $('bar').hidden = !!c; $('go').hidden = c !== 'bad'; $('open').hidden = c !== 'ok'; };
+let mcp;
+async function cf(code) {
+  const r = await mcp.callTool('Cloudflare', 'execute', { account_id: ACCOUNT, code });
+  let p = r.payload ?? r.result?.payload ?? r.content?.[0]?.text;
+  if (typeof p === 'string') { try { p = JSON.parse(p); } catch { throw new Error(p.slice(0, 300)); } }
+  return p;
+}
+async function start() {
+  say('Đang kết nối Cloudflare…');
+  try {
+    mcp ||= await window.claude?.use?.('mcp');
+    if (!mcp) throw new Error('Trang này chưa dùng được kết nối Cloudflare. Mở nó trong claude.ai bằng tài khoản của bạn.');
+    const now = await cf(stateCode());
+    if (!now.ready) throw new Error('Database chưa được cập nhật.');
+    for (const [k, t] of [['build', 'POS'], ['web', 'app khách'], ['site', 'trang giới thiệu']]) {
+      const data = await fetch(k + '.json').then((r) => { if (!r.ok) throw new Error(k + '.json ' + r.status); return r.json(); });
+      if (now.b[data.key] === data.build) continue;
+      say('Đang đưa ' + t + ' lên live, đừng đóng trang này…');
+      const r = await cf(await deployCode(data)); if (!r?.ok) throw new Error(t + ': ' + JSON.stringify(r).slice(0, 300));
+    }
+    say('Xong. Cả ba nơi đang chạy bản mới.', 'ok');
+  } catch (e) { say('Dừng lại: ' + (e.message || e.code || e), 'bad'); }
+}
+$('go').onclick = start;
+start();
+</script></body></html>

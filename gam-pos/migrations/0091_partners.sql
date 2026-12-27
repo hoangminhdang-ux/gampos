@@ -1,0 +1,4 @@
+-- Đối tác ký gửi: quần áo, phụ kiện, quà… bán chung trong quán; mỗi nhóm hàng ký gửi thuộc một đối tác, % chia theo nhóm (mặc định lấy của đối tác)
+CREATE TABLE IF NOT EXISTS partners (id TEXT PRIMARY KEY, name TEXT NOT NULL, contact TEXT NOT NULL DEFAULT '', phone TEXT NOT NULL DEFAULT '', email TEXT NOT NULL DEFAULT '', legal TEXT NOT NULL DEFAULT '', tax TEXT NOT NULL DEFAULT '', address TEXT NOT NULL DEFAULT '', bank_bin TEXT NOT NULL DEFAULT '', bank_acc TEXT NOT NULL DEFAULT '', bank_name TEXT NOT NULL DEFAULT '', share REAL NOT NULL DEFAULT 0, note TEXT NOT NULL DEFAULT '', active INTEGER NOT NULL DEFAULT 1, created INTEGER NOT NULL, stores TEXT NOT NULL DEFAULT '[]', key TEXT NOT NULL DEFAULT '');
+-- stores: các quán đối tác bán hàng (JSON mã quán); key: mã bí mật của link báo cáo đơn cho đối tác (partner.html?k=)
+ALTER TABLE cats ADD COLUMN partner TEXT NOT NULL DEFAULT '';

@@ -1,0 +1,213 @@
+/* Màn hình bếp: iPad đặt ở quầy pha, nhìn từ xa và chạm bằng tay ướt nên chữ to, nút to */
+html,body{height:100%}body{background:#f1f0ee;user-select:none;-webkit-user-select:none;touch-action:manipulation}
+.kt{height:100dvh;display:flex;flex-direction:column}.kt>header{flex:none;display:flex;align-items:center;gap:14px;padding:calc(10px + env(safe-area-inset-top)) 18px 10px;background:#fff;border-bottom:1px solid var(--line)}
+.kt>header b{font-size:20px}.kt>header .seg{margin:0 auto}.kt>header small{color:var(--bad);font-size:14px}.seg em{display:inline-grid;place-items:center;min-width:24px;height:24px;margin-left:8px;padding:0 7px;border-radius:12px;background:#1d7f46;color:#fff;font-style:normal;font-size:14px}.seg .off em{background:#0001;color:inherit}
+.kw{flex:1;min-height:0;display:flex}
+/* Cột Làm tiếp: việc nào trước, món giống nhau gom một mẻ */
+.kp{flex:none;width:350px;overflow:auto;padding:12px 14px 80px;border-right:1px solid var(--line);background:#fff}.kp h2{margin:0 2px 10px;font-size:18px}.kp h2 span{font-weight:400;color:var(--mut)}.kb{margin:0 0 10px;border-radius:16px;background:#f5f4f2;overflow:hidden}.kb header{display:flex;align-items:center;gap:12px;padding:12px 14px 8px}.kb header b{display:grid;place-items:center;flex:none;min-width:38px;height:38px;padding:0 8px;border-radius:11px;background:#dddad6;font-size:20px}.kb strong{font-size:18px;line-height:1.25}.kb ul{margin:0;padding:0 14px 10px;list-style:none}.kb li{display:flex;align-items:center;gap:8px;min-height:38px;font-size:16px}.kb li>b{flex:none;width:18px}.kb li span{flex:1;min-width:0;line-height:1.25}.kb .nt{font-weight:650;color:#a3400a}.kb em{display:flex;flex-wrap:wrap;justify-content:flex-end;gap:4px;max-width:58%;font-style:normal}.kb em button{min-height:34px;padding:0 8px;border-radius:9px;background:#fff;box-shadow:inset 0 0 0 1px var(--line);font-size:14px;font-weight:600}
+.kb.big,.kb.go{background:#eaf6ee;box-shadow:inset 0 0 0 2px #1d7f46}.kb.big header b,.kb.go header b{background:#1d7f46;color:#fff;min-width:50px;height:50px;font-size:28px}.kb.big strong,.kb.go strong{font-size:21px}.kb.go{background:#fff6dd;box-shadow:inset 0 0 0 2px #e0a92b}.kb.go header b{background:#e0a92b;color:#1c1b1a}
+.ku{position:fixed;left:50%;bottom:calc(18px + env(safe-area-inset-bottom));z-index:8;display:flex;align-items:center;gap:16px;max-width:calc(100vw - 32px);padding:8px 8px 8px 18px;border-radius:14px;background:var(--ink);color:#fff;transform:translateX(-50%);box-shadow:0 10px 30px #0004}.ku button{min-height:44px;padding:0 16px;border-radius:10px;background:#fff;color:var(--ink);font-weight:700}
+.kg{flex:1;min-height:0;overflow:auto;display:grid;grid-template-columns:repeat(auto-fill,minmax(260px,1fr));gap:14px;grid-auto-rows:max-content;align-content:start;align-items:start;padding:14px 18px calc(24px + env(safe-area-inset-bottom))}
+.kc{display:flex;flex-direction:column;border-radius:18px;background:#fff;box-shadow:0 1px 3px #0002;overflow:hidden}.kc.new{animation:kin 1.2s ease-out}@keyframes kin{from{box-shadow:0 0 0 5px #1d7f46;transform:scale(.97)}}
+.kh{display:grid;grid-template-columns:1fr auto;align-items:center;gap:2px 10px;padding:12px 16px;border-top:6px solid var(--c);border-bottom:1px solid var(--line)}.kh b{font-size:30px;line-height:1.1;letter-spacing:-.02em}.kh i{justify-self:end;padding:5px 11px;border-radius:10px;background:var(--c);color:var(--t,#fff);font-style:normal;font-weight:700;font-size:15px}.kh span{font-size:15px;color:var(--mut)}.kh time{justify-self:end;font-size:16px;font-weight:700}
+.kc.w1 time{color:#a86500}.kc.w2 time{padding:2px 9px;border-radius:8px;background:var(--bad);color:#fff}
+.kl{display:grid;grid-template-columns:40px minmax(0,1fr);gap:10px;width:100%;min-height:58px;padding:12px 16px;border-bottom:1px solid var(--line);text-align:left;font-size:20px;line-height:1.25}.kl>b{display:grid;place-items:center;width:38px;height:34px;border-radius:9px;background:#efeeec;font-size:19px}.kl .q2{background:var(--ink);color:#fff}.kl strong{font-weight:650}.kl small{display:block;margin-top:3px;font-size:17px;color:var(--mut)}.kl small.nt{color:#a3400a;font-weight:650}.kl[aria-pressed=true]{opacity:.4;text-decoration:line-through}
+.kf{display:flex;gap:10px;padding:12px 14px}.kf .btn{min-height:54px;font-size:18px}.kf .main{flex:1;background:#1d7f46;border-color:#1d7f46;color:#fff}
+.kn{grid-column:1/-1;padding:24vh 20px 0;text-align:center;font-size:22px;color:var(--mut)}
+@media(max-width:700px){.kt>header{flex-wrap:wrap;gap:8px}.kt>header .seg{order:3;margin:0;width:100%}.kt>header .me{margin-left:auto}.kg{padding:12px}}
+.wy{margin-left:8px;padding:2px 8px;border-radius:7px;background:#fff0c9;color:#7a4e00;font-size:13px;font-weight:700;text-decoration:none;white-space:nowrap}.w2 .wy{background:#fde3e0;color:#a32a20}.kl.hot{background:#f0f9f3}.kc.full{box-shadow:0 0 0 3px #1d7f46}.kc.full .wy{background:#1d7f46;color:#fff}.kf .dn{flex:1}
+@media(max-width:900px){.kp{width:300px}}@media(max-width:700px){.kw{display:block;overflow:auto}.kp{width:auto;border:0;padding-bottom:4px;overflow:visible}.kg{overflow:visible}}
+.kb .kf .btn{padding:0 12px;white-space:nowrap}
+/* Nền đen cho màn hình bếp: dễ nhìn từ xa, đỡ chói ở quầy pha. Đổi biến màu chung trong phạm vi màn hình bếp rồi sửa các ô có màu cố định */
+body:has(.kt){background:#000;color-scheme:dark}
+.kt{--ink:#f5f5f4;--mut:#a8a29e;--line:#2c2c2e;--bg:#141414;--card:#1c1c1e;color:var(--ink);background:#000}
+.kt>header,.kp{background:#111;border-color:var(--line)}
+.kt .seg button{color:var(--mut)}.kt .seg button.on{background:#f5f5f4;color:#111}.seg .off em{background:#fff2;color:#fff}
+.kt .btn{background:#2a2a2c;border-color:#3a3a3c;color:var(--ink)}
+.kb{background:#1c1c1e}.kb header b{background:#3a3a3c;color:#fff}.kb em button{background:#2a2a2c;box-shadow:inset 0 0 0 1px #3a3a3c;color:var(--ink)}
+.kb.big{background:#0f2a19;box-shadow:inset 0 0 0 2px #2fa463}.kb.big header b{background:#2fa463}
+.kb.go{background:#2e2408;box-shadow:inset 0 0 0 2px #e0a92b}
+.kb .nt,.kl small.nt{color:#ffa45c}
+.kc{background:#1c1c1e;box-shadow:0 0 0 1px #2c2c2e}
+.kl>b{background:#2c2c2e;color:#fff}.kl .q2{background:#f5f5f4;color:#111}.kl.hot{background:#12301d}
+.kc.w1 time{color:#ffb547}
+.ku{background:#f5f5f4;color:#111}.ku button{background:#111;color:#fff}
+.kf .main{background:#1d7f46;border-color:#1d7f46;color:#fff}
+.wy{background:#4a3a0f;color:#ffd77a}.w2 .wy{background:#4a1714;color:#ffb3ab}
+/* Thẻ đơn và thẻ mẻ: nền trắng chữ đen trên nền đen của màn hình (dùng lại bảng màu sáng trong phạm vi thẻ) */
+.kc,.kb{--ink:#1c1b1a;--mut:#77736e;--line:#e6e3df;--bg:#f7f6f4;--card:#fff;color:var(--ink);background:#fff;box-shadow:none}
+.kc .btn,.kb .btn{background:#fff;border-color:var(--line);color:var(--ink)}
+.kb header b{background:#e8e6e3;color:var(--ink)}.kb em button{background:#f3f2f0;box-shadow:inset 0 0 0 1px var(--line);color:var(--ink)}
+.kl>b{background:#efeeec;color:var(--ink)}.kl .q2{background:#1c1b1a;color:#fff}.kl.hot{background:#eaf6ee}
+.kb .nt,.kl small.nt{color:#a3400a}.kc.w1 time{color:#a86500}
+.wy{background:#fff0c9;color:#7a4e00}.w2 .wy{background:#fde3e0;color:#a32a20}
+.kb.big{background:#eaf6ee;box-shadow:inset 0 0 0 3px #2fa463}.kb.big header b{background:#1d7f46;color:#fff}
+.kb.go{background:#fff6dd;box-shadow:inset 0 0 0 3px #e0a92b}.kb.go header b{background:#e0a92b;color:#1c1b1a}
+.kb.big .kf .main,.kf .main{background:#1d7f46;border-color:#1d7f46;color:#fff}
+/* Nhãn giải thích cách xếp (tạm thời) */
+.khint{margin:-4px 2px 12px;font-size:14px;line-height:1.35;color:#a8a29e}
+.ktag{margin:0;padding:8px 14px 0;font-size:13px;font-weight:700;letter-spacing:.02em;text-transform:uppercase;color:#77736e}.kb.big .ktag{color:#1d7f46}.kb.go .ktag{color:#8a5a00}
+.kgh{grid-column:1/-1;margin:0;font-size:15px;line-height:1.4;color:#d6d3d1}
+.krk{margin-right:8px;padding:2px 8px;border-radius:7px;background:#1c1b1a;color:#fff;font-size:13px;font-weight:700;text-decoration:none;white-space:nowrap}
+/* Cột Làm tiếp dạng danh sách (không dùng thẻ): mỗi món một dòng, kẻ ngang ngăn cách, mẻ Làm ngay / Đang làm tô nền */
+.kp{padding:12px 0 80px}.kp h2,.kp .khint{margin-left:16px;margin-right:16px}
+.kp .kb{--ink:#f5f5f4;--mut:#a8a29e;--line:#2c2c2e;margin:0;border-radius:0;background:transparent;color:var(--ink);box-shadow:none;border-top:1px solid #2c2c2e}
+.kp .kb:last-child{border-bottom:1px solid #2c2c2e}
+.kp .kb header{padding:10px 16px 6px}.kp .kb ul{padding:0 16px 10px}.kp .ktag{padding:10px 16px 0}
+.kp .kb header b{background:#2c2c2e;color:#fff}.kp .kb em button{background:#2a2a2c;box-shadow:inset 0 0 0 1px #3a3a3c;color:var(--ink)}
+.kp .kb .nt{color:#ffa45c}.kp .ktag{color:#8a8580}
+.kp .kb.big{background:#0f2a19;box-shadow:none}.kp .kb.big header b{background:#2fa463;color:#fff}.kp .kb.big .ktag{color:#4ade80}
+.kp .kb.go{background:#2e2408;box-shadow:none}.kp .kb.go header b{background:#e0a92b;color:#1c1b1a}.kp .kb.go .ktag{color:#fbbf24}
+.kp .kb .kf{padding:4px 16px 14px}.kp .kb .btn{background:#2a2a2c;border-color:#3a3a3c;color:var(--ink)}.kp .kb .kf .main{background:#1d7f46;border-color:#1d7f46;color:#fff}
+@media(max-width:700px){.kp{padding-bottom:4px}}
+/* Cột Làm tiếp nền trắng, chữ đen (danh sách giữ nguyên) */
+.kp{--ink:#1c1b1a;--mut:#77736e;--line:#e6e3df;background:#fff;color:var(--ink);border-right:1px solid #000}
+.kp h2{color:var(--ink)}.kp .khint{color:#77736e}
+.kp .kb{--ink:#1c1b1a;--mut:#77736e;--line:#e6e3df;color:var(--ink);border-top-color:#e6e3df}.kp .kb:last-child{border-bottom-color:#e6e3df}
+.kp .kb header b{background:#efeeec;color:var(--ink)}.kp .kb em button{background:#f3f2f0;box-shadow:inset 0 0 0 1px #e6e3df;color:var(--ink)}
+.kp .kb .nt{color:#a3400a}.kp .ktag{color:#8a8580}
+.kp .kb.big{background:#eaf6ee}.kp .kb.big header b{background:#1d7f46;color:#fff}.kp .kb.big .ktag{color:#1d7f46}
+.kp .kb.go{background:#fff6dd}.kp .kb.go header b{background:#e0a92b;color:#1c1b1a}.kp .kb.go .ktag{color:#8a5a00}
+.kp .kb .btn{background:#fff;border-color:#e6e3df;color:var(--ink)}.kp .kb .kf .main{background:#1d7f46;border-color:#1d7f46;color:#fff}
+/* Cột Làm tiếp: vẫn kéo được nhưng ẩn thanh cuộn */
+.kp{scrollbar-width:none;-ms-overflow-style:none}.kp::-webkit-scrollbar{display:none}
+/* Cột Làm tiếp: cho bôi đen để copy chữ (nút vẫn không bôi để chạm không bị chọn chữ) */
+.kp,.kp *{user-select:text;-webkit-user-select:text}.kp button,.kp button *{user-select:none;-webkit-user-select:none}
+/* Tiêu đề phần Theo đơn, cùng kiểu tiêu đề cột Theo món */
+.kgh{margin:0 2px;font-size:18px;font-weight:700;color:#f5f5f4}.kgh span{font-weight:400;color:#a8a29e}
+/* Đầu thẻ đơn gọn: số bill, nguồn, thời gian trên một dòng */
+.kh{grid-template-columns:auto 1fr auto;gap:10px}.kh i{justify-self:start}.kh time{font-size:18px}
+/* Thẻ đơn không có viền màu trên đầu. Tại quán / Mang đi nhãn xám, chỉ đơn app giữ màu của app */
+.kc .kh{border-top:0}.kc.cnt .kh i{background:#efeeec;color:#1c1b1a}
+/* Dòng món trên thẻ đơn: số lượng nằm bên phải, dạng x1 */
+.kl{grid-template-columns:minmax(0,1fr) auto;align-items:center}.kl>b{width:auto;min-width:44px;padding:0 8px;font-size:18px}
+/* Số lượng trên thẻ đơn: chữ thường, không có ô */
+.kl>b,.kl>b.q2{width:auto;min-width:0;height:auto;padding:0;border-radius:0;background:none;color:var(--ink);font-size:19px;font-weight:700}
+/* Món trên thẻ đơn: ô check bên trái. Tích = pha xong, chữ mờ đi; bấm lại để bỏ tích */
+.kl{grid-template-columns:30px minmax(0,1fr) auto}
+.kl .ck{width:28px;height:28px;border-radius:8px;border:2px solid #b8b4ae;background:#fff;display:grid;place-items:center;font-style:normal}
+.kl[aria-pressed=true]{opacity:1;text-decoration:none}.kl[aria-pressed=true] .ck{background:#1d7f46;border-color:#1d7f46}
+.kl[aria-pressed=true] .ck::after{content:'';width:8px;height:14px;margin-top:-3px;border:solid #fff;border-width:0 3px 3px 0;transform:rotate(45deg)}
+.kl[aria-pressed=true] span,.kl[aria-pressed=true]>b{opacity:.45}
+.kc.full .kl[aria-pressed=true] span{opacity:.6}
+/* Món trên thẻ đơn: tên + số lượng bên trái, nút Bắt đầu / Xong bên phải. Đang làm: nền vàng. Xong: mờ, còn nút Hoàn tác */
+.kl{grid-template-columns:minmax(0,1fr) auto;align-items:center;cursor:default}
+.kl strong b{margin-left:6px;font-weight:800}
+.kl .ka{display:flex;gap:8px;align-items:center}.kl .ka .btn{min-height:46px;padding:0 14px;font-size:16px}
+.kl .ka .main{background:#1d7f46;border-color:#1d7f46;color:#fff}
+.kl.go{background:#fff3c4}.kl .kgo{font-style:normal;font-weight:700;font-size:14px;color:#8a5a00;padding:0 4px}
+.kl.dn>span:first-child{opacity:.4;text-decoration:line-through}.kl.dn{background:#fafaf9}
+/* Cột Theo món: chỉ xem, không nút */
+.kp .kb.sum{background:transparent}.kp .kb.sum header{padding:12px 16px 4px}.kp .kb.sum ul{padding:0 16px 10px}.kp .kb.sum:not(:has(ul)) header{padding-bottom:12px}
+/* Nút biểu tượng cho từng món: ▶ bắt đầu, ✓ xong, ↶ hoàn tác */
+.kib{display:grid;place-items:center;width:50px;height:46px;border-radius:12px;background:#fff;box-shadow:inset 0 0 0 1px var(--line);color:var(--ink)}
+.kib svg{width:24px;height:24px;fill:none;stroke:currentColor;stroke-width:2.400;stroke-linecap:round;stroke-linejoin:round}
+.kib[data-st] svg{fill:currentColor;stroke-width:1.500}
+.kib.ok{background:#1d7f46;box-shadow:none;color:#fff}
+/* Đầu phần Theo đơn: tiêu đề bên trái, nút đổi kiểu xem bên phải */
+.kgh{grid-column:1/-1;display:flex;align-items:center;justify-content:space-between;margin:0}.kgh h2{margin:0 2px;font-size:18px;color:#f5f5f4}.kgh h2 span{font-weight:400;color:#a8a29e}
+.kvw{display:flex;gap:2px;padding:3px;border-radius:11px;background:#1c1c1e}.kvw button{display:grid;place-items:center;width:44px;height:38px;border-radius:9px;color:#a8a29e}.kvw button[aria-pressed=true]{background:#f5f5f4;color:#111}
+.kvw svg{width:20px;height:20px;fill:none;stroke:currentColor;stroke-width:2;stroke-linecap:round}
+/* Kiểu xem: danh sách (mỗi đơn một hàng) hoặc lưới 2 cột */
+.kg.kv-list{grid-template-columns:minmax(0,1fr)}.kg.kv-grid{grid-template-columns:repeat(2,minmax(0,1fr))}
+@media(max-width:700px){.kg.kv-grid{grid-template-columns:minmax(0,1fr)}}
+/* Nút ▶ và ✓: nền trắng, viền và biểu tượng xanh dương. ▶ đang làm: nền xanh dương, biểu tượng trắng */
+.kib,.kib.ok{background:#fff;box-shadow:inset 0 0 0 2px #1d5fa8;color:#1d5fa8}
+.kib.on{background:#1d5fa8;box-shadow:none;color:#fff}
+/* Tên món trên thẻ đơn: chữ thường, chỉ số lượng in đậm */
+.kl strong{font-weight:400}.kl strong b{font-weight:700}
+/* Cuối thẻ đơn: nút biểu tượng in tem và xong cả đơn, nằm bên phải, cùng kiểu nút món */
+.kf.ki{justify-content:flex-end;gap:8px;padding:10px 16px 12px}.kf.ki .kib{width:56px;height:50px}
+/* Theo món: dòng con thụt vào thẳng hàng với tên món (sau ô số), số nhỏ canh phải trong cột riêng */
+.kp .kb.sum header{gap:12px}.kp .kb.sum header b{min-width:38px}
+.kp .kb.sum ul{padding:0 16px 12px 66px}
+.kp .kb.sum li{min-height:30px;gap:10px;font-size:15.5px}.kp .kb.sum li>b{width:22px;text-align:right;font-weight:600;color:#57534e}
+.kp .kb.sum li>b{width:16px;text-align:left}
+/* Nút cuối thẻ: tô màu đặc, mỗi nút một màu. In tem: xám đậm. Xong cả đơn (biểu tượng túi có dấu check): xanh lá, đậm hơn khi đủ món */
+.kf.ki .kib.pr{background:#44403c;box-shadow:none;color:#fff}
+.kf.ki .kib.cp{background:#2f8f57;box-shadow:none;color:#fff}.kf.ki .kib.cp.on{background:#1d6b3f;box-shadow:0 0 0 3px #bfe6cf}
+.kf.ki{justify-content:flex-start}
+/* Xong cả đơn: cam (là nút để bấm, không phải trạng thái đã xong). Đủ món thì có viền sáng nhắc bấm */
+.kf.ki .kib.cp{background:#e0701d;color:#fff}.kf.ki .kib.cp.on{background:#c95f12;box-shadow:0 0 0 3px #ffd3ad}
+/* Xong cả đơn: cùng màu đen với nút In tem. Đủ món thì có viền sáng nhắc bấm */
+.kf.ki .kib.cp,.kf.ki .kib.cp.on{background:#44403c;color:#fff}.kf.ki .kib.cp.on{box-shadow:0 0 0 3px #d6d3d1}
+/* Phần Theo đơn: nền nhiều màu nhạt giống trang Home (menu Cashier) thay cho nền đen */
+.kg{background:radial-gradient(60% 60% at 100% 0,#ffc3ac,#fff0),radial-gradient(65% 65% at 85% 100%,#a3cdfb,#fff0),radial-gradient(65% 70% at 0 100%,#aae6b4,#fff0),radial-gradient(60% 60% at 15% 0,#b4d6fb,#fff0),#e2e8f0;background-attachment:local}
+.kgh h2{color:#1c1b1a}.kgh h2 span{color:#50525a}
+.kvw{background:#fff9;box-shadow:inset 0 0 0 1px #0001}.kvw button{color:#50525a}.kvw button[aria-pressed=true]{background:#1c1b1a;color:#fff}
+.kc{box-shadow:0 1px 3px #0001,0 4px 14px #0000000d}
+.kg{background-attachment:scroll}.kp{border-right:1px solid #e6e3df}
+/* Số lượng trên thẻ đơn: một cột riêng canh phải, ngay trước các nút */
+.kl{grid-template-columns:minmax(0,1fr) auto auto;column-gap:12px}.kl .kq{min-width:34px;text-align:right;font-size:19px;font-weight:700}
+.kl.dn .kq{opacity:.4}
+/* Nút In tem và Xong cả đơn: nền xám nhạt, biểu tượng đậm */
+.kf.ki .kib.pr,.kf.ki .kib.cp,.kf.ki .kib.cp.on{background:#e7e5e4;color:#292524;box-shadow:none}.kf.ki .kib.cp.on{box-shadow:0 0 0 3px #a8a29e}
+/* Theo món: số lượng nằm bên phải, chữ số thường (không ô). Dòng con thụt vào một chút */
+.kp .kb.sum header{justify-content:space-between;gap:12px}.kp .kb.sum header strong{flex:1;min-width:0}
+.kp .kb.sum header b,.kp .kb.sum header b.num{min-width:0;height:auto;padding:0;border-radius:0;background:none;color:var(--ink);font-size:20px;font-weight:700}
+.kp .kb.sum ul{padding:0 16px 12px 30px}.kp .kb.sum li{justify-content:space-between}.kp .kb.sum li span{flex:1}
+.kp .kb.sum li>b{width:auto;text-align:right;font-size:16px;font-weight:600;color:#57534e}
+/* Đầu màn hình bếp: Bếp + nút cửa hàng bên trái, tab ở giữa, không còn nút bên phải */
+.kt>header .kst{margin-left:4px}.kt>header .seg{margin:0 auto 0 24px}
+/* Theo món: số ly đang làm (đã bấm ▶ bên thẻ đơn) hiện chữ xanh nhỏ trước tổng, không tô nền */
+.kp .kb.sum .kon{flex:none;font-style:normal;font-size:14px;font-weight:600;color:#1d5fa8;white-space:nowrap}
+/* Số ly đang làm: biểu tượng ▶ nhỏ + số, giống nút bắt đầu */
+.kp .kb.sum .kon{display:inline-flex;align-items:center;gap:3px;font-size:15px}.kp .kb.sum .kon svg{width:13px;height:13px;fill:currentColor;stroke:none}
+.kp .kb.sum .kon svg{width:18px;height:18px}.kp .kb.sum .kon{gap:1px;margin-right:4px}
+/* ▶ số ly đang làm: huy hiệu nhỏ nền xanh dương */
+.kp .kb.sum .kon{gap:2px;margin-right:8px;padding:2px 8px 2px 6px;border-radius:999px;background:#1d5fa8;color:#fff;font-size:13px;font-weight:700;line-height:1.3}
+.kp .kb.sum .kon svg{width:14px;height:14px;margin:0 -1px}
+/* Thanh trên chia 2 phần thẳng với 2 cột bên dưới: trái (Bếp + cửa hàng) rộng bằng cột Theo món; phải (tab Mới/Xong canh trái, đổi kiểu xem canh phải) thẳng với phần Theo đơn */
+.kt>header{gap:0;padding:calc(10px + env(safe-area-inset-top)) 0 10px}
+.kt>header .khl{flex:none;width:350px;display:flex;align-items:center;gap:12px;padding:0 16px}
+.kt>header .khr{flex:1;min-width:0;display:flex;align-items:center;gap:12px;padding:0 18px}
+.kt>header .seg{margin:0}.kt>header .khr .kvw{margin-left:auto;background:#1c1c1e;box-shadow:none}.kt>header .khr .kvw button{color:#a8a29e}.kt>header .khr .kvw button[aria-pressed=true]{background:#f5f5f4;color:#111}
+@media(max-width:900px){.kt>header .khl{width:300px}}
+@media(max-width:700px){.kt>header{flex-wrap:wrap;row-gap:8px}.kt>header .khl,.kt>header .khr{width:100%;flex:1 0 100%}.kt>header .seg{width:auto}}
+@media(max-width:700px){.kt>header .khr .seg{order:0;width:auto}.kt>header .khr{padding:0 12px}.kt>header .khl{padding:0 12px}}
+.kp{padding-top:0}
+/* Nút cuối thẻ có chữ: biểu tượng + chữ */
+.kf.ki .kib.kit{width:auto;gap:8px;padding:0 16px;display:inline-flex;align-items:center;font-size:16px;font-weight:600}
+/* Tab Mới: thêm huy hiệu ▶ số đơn đang làm, màu xanh dương giống huy hiệu bên Theo món */
+.seg em.kwk{display:inline-flex;align-items:center;gap:1px;margin-left:6px;padding:0 8px 0 5px;background:#1d5fa8;color:#fff}.seg em.kwk svg{width:14px;height:14px;fill:currentColor;stroke:none}
+/* Số đơn ở tab Đang làm: huy hiệu xanh dương */
+.seg em.kwk{padding:0 7px;background:#1d5fa8;color:#fff}
+/* Nút cuối thẻ: chữ thường, hai nút chia đều hết bề ngang thẻ */
+.kf.ki{display:flex}.kf.ki .kib.kit{flex:1 1 0;justify-content:center;font-weight:400}
+/* Theo món: tên món chữ thường, cỡ bằng tên món trên thẻ đơn */
+.kp .kb.sum header strong{font-size:20px;font-weight:400;line-height:1.25}
+/* Thanh trên nền trắng */
+.kt>header{background:#fff;border-bottom:1px solid #e6e3df;color:#1c1b1a}
+.kt>header .kst{background:#fff;border-color:#e6e3df;color:#1c1b1a}
+.kt .seg button{color:#77736e}.kt .seg button.on{background:#1c1b1a;color:#fff}.kt .seg em{background:#1d7f46;color:#fff}.kt .seg em.kwk{background:#1d5fa8}.kt .seg .off em{background:#0001;color:inherit}
+.kt>header .khr .kvw{background:#f3f2f0;box-shadow:inset 0 0 0 1px #e6e3df}.kt>header .khr .kvw button{color:#77736e}.kt>header .khr .kvw button[aria-pressed=true]{background:#1c1b1a;color:#fff}
+/* Phần dưới: nền nhiều màu chung cho cả hai cột. Theo món là một khung trắng bo góc, có khoảng cách xung quanh */
+.kw{background:radial-gradient(60% 60% at 100% 0,#ffc3ac,#fff0),radial-gradient(65% 65% at 85% 100%,#a3cdfb,#fff0),radial-gradient(65% 70% at 0 100%,#aae6b4,#fff0),radial-gradient(60% 60% at 15% 0,#b4d6fb,#fff0),#e2e8f0}
+.kg{background:none}
+.kp{margin:14px 0 14px 14px;border:0;border-radius:18px;box-shadow:0 1px 3px #0001,0 4px 14px #0000000d;padding:0;align-self:flex-start;max-height:calc(100% - 28px)}
+.kp .kb.sum:first-child{border-top:0}.kp .kb.sum:last-child{border-bottom:0}
+.kt>header .khl{width:364px}
+@media(max-width:900px){.kt>header .khl{width:314px}}
+@media(max-width:700px){.kp{margin:12px 12px 0;max-height:none}.kt>header .khl{width:100%}}
+/* Khung Theo món cao hết màn hình (trống thì để trống) */
+.kp{align-self:stretch;max-height:none}
+@media(max-width:700px){.kp{min-height:0}}
+/* Lưới kiểu Pinterest: hai cột, mỗi cột xếp thẻ liền nhau */
+.kg.kv-grid{align-items:start}.kg .kcol{display:flex;flex-direction:column;gap:14px;min-width:0}
+/* Tiêu đề khung Theo món: Tất cả món, canh giữa, kẻ dưới */
+.kp .kpt{position:sticky;top:0;z-index:1;margin:0;padding:14px 16px;border-bottom:1px solid #e6e3df;background:#fff;text-align:center;font-size:17px;font-weight:700;color:#1c1b1a}
+.kp .kpt+.kb.sum{border-top:0}
+.kg.kv-grid.one{grid-template-columns:minmax(0,1fr)}
+/* Bản sao thẻ bay vào tab Xong khi đơn xong */
+.kfly{position:fixed;z-index:30;margin:0;pointer-events:none;transform-origin:center;box-shadow:0 10px 30px #0003}
+/* Đầu màn hình bếp dùng cùng kiểu với Cashier: nút bo tròn nền xám, nhóm tab có rãnh xám và tab đang chọn xanh lá */
+.kt>header{min-height:60px;padding:calc(8px + env(safe-area-inset-top)) 0 8px;background:#fff;border-bottom:1px solid #eeeef2}
+.kt>header .khl b{font-size:18px;font-weight:700}
+.kt>header .kst{min-height:38px;padding:0 14px;border:0;border-radius:22px;background:#e9e9ee;color:#1c1b1a;font-size:17px;font-weight:600}
+.kt>header .seg,.kt>header .khr .kvw{gap:2px;padding:3px;border-radius:13px;background:#e9e9ee;box-shadow:none}
+.kt>header .seg button{min-height:40px;padding:0 16px;border-radius:10px;color:#1c1b1a;font-size:15px;font-weight:600}
+.kt>header .seg button.on{background:#1d7f46;color:#fff;box-shadow:0 1px 3px #0000002b}
+.kt>header .seg em{background:#1d7f46;color:#fff}.kt>header .seg em.kwk{background:#1d5fa8}
+.kt>header .seg button.on em{background:#fff;color:#1d7f46}
+.kt>header .khr .kvw button{width:46px;height:40px;border-radius:10px;color:#1c1b1a}
+.kt>header .khr .kvw button[aria-pressed=true]{background:#1d7f46;color:#fff;box-shadow:0 1px 3px #0000002b}

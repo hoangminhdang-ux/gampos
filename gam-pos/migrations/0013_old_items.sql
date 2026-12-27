@@ -1,0 +1,2 @@
+-- Món và topping bán theo tháng lấy từ báo cáo Mepos cũ (kind: item, top). Mepos không cho biết món của từng đơn nên để bảng riêng.
+CREATE TABLE IF NOT EXISTS old_items (store TEXT NOT NULL, day TEXT NOT NULL, till TEXT NOT NULL, kind TEXT NOT NULL, cat TEXT NOT NULL DEFAULT '', name TEXT NOT NULL, qty REAL NOT NULL, total INTEGER NOT NULL, off INTEGER NOT NULL DEFAULT 0, PRIMARY KEY (store, day, kind, cat, name));

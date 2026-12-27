@@ -1,0 +1,3 @@
+-- Chi phí cố định hàng tháng (tiền thuê, internet...): nhập một lần, mỗi tháng tự ghi một dòng vào expenses (id = <recur>-mYYYYMM). skip: các tháng đã xoá tay, không ghi lại
+CREATE TABLE recurring (id TEXT PRIMARY KEY, store TEXT NOT NULL DEFAULT '', cat TEXT NOT NULL, amount INTEGER NOT NULL, how TEXT NOT NULL, note TEXT NOT NULL DEFAULT '', dom INTEGER NOT NULL DEFAULT 1, since TEXT NOT NULL, until TEXT NOT NULL DEFAULT '', active INTEGER NOT NULL DEFAULT 1, skip TEXT NOT NULL DEFAULT '[]', by TEXT NOT NULL, at INTEGER NOT NULL);
+ALTER TABLE expenses ADD COLUMN recur TEXT NOT NULL DEFAULT '';

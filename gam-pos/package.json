@@ -1,0 +1,17 @@
+{
+  "name": "gam-pos",
+  "version": "1.0.0",
+  "private": true,
+  "scripts": {
+    "dev": "wrangler d1 migrations apply gam-pos --local && wrangler dev",
+    "db": "wrangler d1 migrations apply gam-pos --remote",
+    "deploy": "wrangler deploy",
+    "backup": "wrangler d1 export gam-pos --remote --output backup.sql"
+  },
+  "devDependencies": {
+    "wrangler": "4.176.0"
+  },
+  "dependencies": {
+    "@cloudflare/puppeteer": "^3.0.0"
+  }
+}

@@ -1,0 +1,589 @@
+// Dùng chung cho Order / Admin / Report
+const $ = (s, r = document) => r.querySelector(s);
+const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]);
+const money = (n) => Math.round(Number(n) || 0).toLocaleString('vi-VN') + 'đ';
+const plain = (s) => String(s || '').toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/đ/g, 'd'); // bỏ dấu để tìm
+const parseMoney = (s) => Number(String(s).replace(/\D/g, '')) || 0;
+// Ô gõ tiền: đánh dấu data-vnd là tự thêm dấu phẩy hàng nghìn khi gõ (50,000). Đọc giá trị bằng parseMoney.
+const VND = 'data-vnd inputmode="numeric" autocomplete="off"', vnd = (v) => String(v ?? '').replace(/\D/g, '').replace(/^0+(?=\d)/, '').replace(/\B(?=(\d{3})+$)/g, ',');
+const digits = (s) => s.replace(/\D/g, '').length, isVnd = (e) => 'vnd' in (e.target?.dataset || {});
+const setVnd = (b, v, left) => { b.value = vnd(v); let i = 0; while (i < b.value.length && digits(b.value.slice(0, i)) < left) i++; b.setSelectionRange(i, i); }; // giữ con trỏ sau đúng số chữ số
+addEventListener('input', (e) => { if (isVnd(e)) setVnd(e.target, e.target.value, digits(e.target.value.slice(0, e.target.selectionStart))); }, true);
+// Xoá lùi ngay sau dấu phẩy thì xoá chữ số phía trước
+addEventListener('beforeinput', (e) => { if (!isVnd(e) || e.inputType !== 'deleteContentBackward') return; const b = e.target, i = b.selectionStart; if (i !== b.selectionEnd || b.value[i - 1] !== ',') return; e.preventDefault(); const n = digits(b.value.slice(0, i)) - 1; setVnd(b, b.value.slice(0, i - 2) + b.value.slice(i), n); b.dispatchEvent(new Event('input', { bubbles: true })); }, true);
+const uid = () => ([1e7] + -1e3 + -4e3 + -8e3 + -1e11).replace(/[018]/g, (c) => (c ^ (crypto.getRandomValues(new Uint8Array(1))[0] & (15 >> (c / 4)))).toString(16));
+// GAM đổi địa chỉ sang gc.gampos.com. Máy còn đơn chưa gửi thì ở lại đây cho tới khi gửi xong, vì dữ liệu offline gắn với địa chỉ cũ
+if (location.hostname === 'gamcoffee.gampos.com' && !Object.keys(localStorage).some((k) => k.startsWith('gam_q_'))) location.replace('https://gc.gampos.com' + location.pathname + location.search + location.hash);
+const store = {
+  get(k) { try { return JSON.parse(localStorage.getItem('gam_' + k)); } catch { return null; } },
+  set(k, v) { try { v == null ? localStorage.removeItem('gam_' + k) : localStorage.setItem('gam_' + k, JSON.stringify(v)); } catch {} },
+};
+const shortNo = (o) => (o.no ? '#' + String(o.no).padStart(3, '0') : o.label ? (/^T\d/.test(o.label) ? '#' : '') + o.label : ''); // mọi số đơn đều có # ở đầu
+const timeOf = (t) => new Date(t).toLocaleTimeString('vi-VN', { hour: '2-digit', minute: '2-digit', timeZone: 'Asia/Ho_Chi_Minh' });
+// Ảnh tròn của nhân viên: selfie lúc vào ca, không có thì chữ cái đầu của tên. shiftText: tên ca và giờ.
+const face = (name, pic) => (pic ? `<img class="face" alt="" src="${esc(pic)}">` : `<i class="face">${esc(name.replace(/\s*\(.*/, '').split(' ').pop()[0] || '')}</i>`);
+const shiftText = (s) => (s ? `${L(s.name)} · ${s.t1}–${s.t2}` : L('Chưa xếp ca'));
+// Công và bảng lương của một người, dùng chung cho Admin và trang Nhân viên
+const RATE = { 200: 'Ngày nghỉ tuần 200%', 300: 'Ngày lễ 300%' };
+// Quá giờ tan ca từ một tiếng mà chưa check out thì coi là đang tăng ca. Trả về số phút, theo giờ chẵn
+const endOf = (tin, t1, t2) => (t1 && t2 ? Date.parse(`${new Date(tin + 7 * 36e5).toISOString().slice(0, 10)}T${t2}:00+07:00`) + (t2 <= t1 ? 864e5 : 0) : Infinity); // giờ tan ca
+const overMin = (tin, t1, t2) => { const end = endOf(tin, t1, t2); return tin < end ? Math.max(0, Math.floor((Date.now() - end) / 36e5)) * 60 : 0; };
+const overPill = (tin, t1, t2) => { const m = overMin(tin, t1, t2); return m ? `<span class="ots pill over">${L('Tăng ca {0}', oh(m))}</span>` : ''; };
+function clockTag(r) {
+  if (r.open) return overMin(r.t_in, r.t1, r.t2) ? [L('Đang tăng ca'), 'over'] : [L('Đang làm'), 'ok'];
+  if (!r.t_out) return [L('Quên ra ca'), 'bad'];
+  if (r.claim && r.ot == null) return [L('OT {0} chờ duyệt', oh(r.claim)), 'bad'];
+  return [hm(r.reg + (r.ot || 0)), ''];
+}
+// Trạng thái tăng ca: [chữ, màu]. Nhân viên đăng ký, Quản lý duyệt, có thể duyệt ít hơn
+const otState = (r) => (r.claim > 0 && r.ot == null ? [L('Chờ duyệt'), 'wait'] : r.plan && r.ot > 0 ? [L('Ca tăng ca đã xếp'), 'ok'] : r.ot > 0 ? [L('Đã duyệt tăng ca'), 'ok'] : r.plus > 0 ? [L('Tính lương thường'), 'reg'] : r.claim > 0 ? [L('Từ chối'), 'bad'] : null);
+// Giờ tăng ca luôn là giờ chẵn. Duyệt ít hơn số xin thì gạch số xin
+const oh = (m) => String(Math.round(m / 6) / 10).replace('.', ',') + 'h';
+const otHours = (r) => (r.ot > 0 && r.claim > r.ot ? `<s class="mut">${oh(r.claim)}</s> ` : '') + oh(r.ot || r.claim);
+// Biểu tượng và màu của ca, chọn ở Admin › Ca của quán. shiftPill nhận cả tên ghép như "Ca Chiều + Giờ khác"
+const SUNS = { sun: ['Buổi sáng', '<circle cx="12" cy="12" r="4.5" fill="currentColor"/><path d="M12 2.500v2.500M12 19v2.500M2.500 12H5M19 12h2.500M5.300 5.300 7 7M17 17l1.700 1.700M18.700 5.300 17 7M7 17l-1.700 1.700"/>'], dusk: ['Buổi chiều', '<path d="M6.500 16a5.500 5.500 0 0 1 11 0z" fill="currentColor"/><path d="M2.500 16h19M7 20h10M12 4.500V7M4.500 8.500l1.800 1.700M19.500 8.500l-1.800 1.700"/>'], moon: ['Buổi tối', '<path d="M20 14.500A8.500 8.500 0 0 1 9.500 4a8.500 8.500 0 1 0 10.500 10.500z" fill="currentColor"/>'] };
+const sunIcon = (k) => `<svg class="sun-i" viewBox="0 0 24 24" aria-hidden="true">${(SUNS[k] || SUNS.sun)[1]}</svg>`;
+const sunOf = (t) => (t >= '17:00' || t < '04:00' ? 'moon' : t >= '11:00' ? 'dusk' : 'sun');
+const shiftPill = (name, list) => { const [a, ...more] = name.split(' + '), s = typeof list === 'string' ? { icon: list } : (list || []).find((x) => x.name === a), rest = more.length ? ' + ' + esc(more.map((x) => L(x)).join(' + ')) : ''; return (s ? `<span class="sp sp-${esc(s.icon)}">${sunIcon(s.icon)}${esc(a)}</span>` : esc(L(a))) + rest; };
+// Nút − + chọn giờ, mỗi lần một giờ. Dùng cho Check out, đăng ký và duyệt tăng ca
+const hourBox = () => `<div class="qty otq"><button type="button" data-ot="-60" aria-label="${L('Bớt')}">−</button><span class="num"></span><button type="button" data-ot="60" aria-label="${L('Thêm')}">+</button></div>`;
+const hourTaps = (root, n, set, min = 0) => { const show = () => { $('.otq span', root).textContent = oh(n); set(n); }; root.querySelectorAll('[data-ot]').forEach((b) => (b.onclick = () => { n = Math.min(960, Math.max(min, +b.dataset.ot > 0 ? Math.floor(n / 60) * 60 + 60 : Math.ceil(n / 60) * 60 - 60)); show(); })); show(); };
+function payLines(r, rate, edit) {
+  const line = (a, b, c = '') => `<div class="row"><span class="g">${a}${c ? `<br><span class="mut">${c}</span>` : ''}</span><span class="num">${b}</span></div>`, sg = (n) => (n < 0 ? '−' : '+') + money(Math.abs(n));
+  return `<div class="list">${!r.parts.length ? line(L('Lương chính'), money(r.base)) : r.parts.map((p) => line(L('Lương chính') + ' · ' + (p.kind === 'official' ? L('Chính thức') : L('Thử việc')), money(p.sum), p.all ? (p.days < p.all ? `${money(p.pay)} × ${p.days}/${p.all} ${L('ngày')}` : L('Theo tháng')) : `${hm(p.reg)} × ${money(p.pay)}`)).join('')}${r.leave ? line(L('Nghỉ phép, nghỉ lễ có lương'), sg(r.leave), `${(r.days.P || 0) + (r.days.NL || 0)} × 8h`) : ''}${r.special ? line(L('Ngày nghỉ, ngày lễ'), sg(r.special)) : ''}${r.ot ? line(L('Tiền OT'), sg(r.ot_pay), `${oh(r.ot)} × ${money(rate)}`) : ''}${r.list.map((a) => `<div class="row"><span class="g">${esc(a.why)}${edit ? `<br><span class="mut">${esc(a.by)}</span>` : ''}</span><span class="num">${sg(a.amount)}</span>${edit ? `<button class="x" data-ad="${esc(a.id)}" aria-label="${L('Xoá dòng')}">×</button>` : ''}</div>`).join('')}<div class="row"><b class="g">${L('Thực nhận')}</b><b class="num">${money(r.total)}</b></div></div>`;
+}
+// Ngày dạng 2026-12-20 theo giờ Việt Nam
+const day = (n = 0) => new Date(Date.now() + n * 864e5).toLocaleDateString('en-CA', { timeZone: 'Asia/Ho_Chi_Minh' });
+const addDay = (d, n) => new Date(Date.parse(d + 'T00:00:00Z') + n * 864e5).toISOString().slice(0, 10);
+const monday = (d) => addDay(d, -((new Date(d + 'T00:00:00Z').getUTCDay() + 6) % 7));
+const dayName = (d) => new Date(d + 'T00:00:00Z').toLocaleDateString(LANG === 'en' ? 'en-GB' : 'vi-VN', { weekday: 'short', timeZone: 'UTC' }) + ' ' + d.slice(8) + '/' + d.slice(5, 7);
+const markText = (c) => (c === 'T2' || c === 'C2' ? 'OFF/2' : c);
+const h1 = (t) => +t.slice(0, 2) + 'h' + (t.slice(3) === '00' ? '' : t.slice(3)); // 06:30 -> 6h30
+// Khung trang của Admin và Nhân viên: thanh trên, menu trái, nội dung ở #v. Điện thoại thì menu trượt ra khi bấm ☰
+const side = (on) => { $('.adm')?.classList.toggle('open', on); $('#mn')?.setAttribute('aria-expanded', on); };
+document.addEventListener('keydown', (e) => { if (e.key === 'Escape' && $('.adm.open')) { side(false); $('#mn').focus(); } });
+const brand = () => store.get('brand')?.shop || 'GAMPOS'; // tên thương hiệu, màn hình chính lấy từ máy chủ rồi nhớ lại
+// tabs: [mã, tên]. head (Admin): tabs là [mã mục, tên mục, [mã trang]], head = { open: mục đang mở, name: tên trang, page(k) → [tên, ô số đếm], first(l, g): trang mở khi bấm vào mục }
+function frame(name, tabs, cur, go, me, extra = '', shop = brand(), head = null) {
+  const was = $('.side nav')?.scrollTop || 0, on = (k) => `data-tab="${k}" class="${k === cur ? 'on' : ''}" ${k === cur ? 'aria-current="page"' : ''}`; // màn hình thấp: menu dài hơn thì giữ chỗ đang cuộn
+  const nav = head ? tabs.map(([g, t, l]) => { const open = g === head.open, one = l.length === 1; return one ? `<button ${on(l[0])} data-grp="${g}">${t}</button>` : `<button class="grp ${open ? 'opn' : ''}" data-grp="${g}" data-first="${head.first(l, g)}" aria-expanded="${open}">${t}</button>${open ? `<div class="subs">${l.map((k) => { const [x, n] = head.page(k); return `<button ${on(k)}>${x}${n ? `<i class="cnt num" id="${n}" hidden></i>` : ''}</button>`; }).join('')}</div>` : ''}`; }).join('') : tabs.map(([k, t]) => `<button ${on(k)}>${t}</button>`).join('');
+  $('#app').innerHTML = `<div class="adm"><header class="top"><button class="btn" id="mn" aria-label="${L('Mở menu')}" aria-expanded="false">☰</button><h1><span class="big1">${esc(shop)} <span class="mut">${name}</span></span><span class="tab1">${head ? head.name : tabs.find(([k]) => k === cur)[1]}</span></h1>${extra}${meBtn(user)}</header><aside class="side"><nav aria-label="Menu">${nav}</nav></aside>${head ? `<div class="wrap full"><div class="phd"><h2>${head.name}</h2><div class="acts" id="acts"></div></div><div id="v"></div></div>` : '<div class="wrap" id="v"></div>'}</div>`;
+  { const n = $('.side nav'), b = $('.on', n); n.scrollTop = was; if (b) n.scrollTop = Math.max(b.offsetTop + b.offsetHeight + 60 - n.clientHeight, Math.min(n.scrollTop, b.offsetTop - 80)); }
+  $('#me').onclick = me;
+  homeTitle($('.top .big1'));
+  $('#mn').onclick = () => { side(true); ($('.side .on') || $('.side button')).focus(); };
+  $('.adm').onclick = (e) => { if (e.target === e.currentTarget) side(false); }; // bấm ra ngoài menu
+  document.querySelectorAll('[data-tab]').forEach((b) => (b.onclick = () => { go(b.dataset.tab); scrollTo(0, 0); }));
+  // Bấm tên mục: mở mục đó. Trên điện thoại menu vẫn mở để chọn tiếp trang bên trong
+  document.querySelectorAll('[data-first]').forEach((b) => (b.onclick = () => { const keep = $('.adm').classList.contains('open'); go(b.dataset.first); scrollTo(0, 0); if (keep) side(true); }));
+}
+// Lịch ca 7 ngày dùng chung: mỗi dòng một ca, mỗi ô một ngày. lines: [[tên, chữ nhỏ, (ngày) => nội dung ô]]
+const weekTable = (days, holidays, lines, tap) => `<div class="sx"><table class="mon wish"><thead><tr><th>${L('Ca')}</th>${days.map((d) => { const f = holidays.find((h) => h.day === d)?.name, t = dayName(d) + (f ? `<br>${esc(f)}` : ''); return `<th class="${d === day() ? 'now' : ''} ${f ? 'fest' : ''}">${tap ? `<button data-day="${d}">${t}</button>` : t}</th>`; }).join('')}</tr></thead><tbody>${lines.map(([t, sub, f]) => `<tr><th>${t}${sub ? `<br><span class="mut">${sub}</span>` : ''}</th>${days.map((d) => `<td class="${d === day() ? 'tod' : ''}"><div class="chipv">${f(d)}</div></td>`).join('')}</tr>`).join('')}</tbody></table></div>`;
+// Dòng đầu mỗi ô: số người trên số cần, và dấu + ở góc phải
+const cellTop = (n, need, few, right) => `<div class="chd"><span class="mut ${few ? 'few' : ''}">${n}${need ? '/' + need : ''}</span>${right}</div>`;
+const plusBtn = (data, label) => `<button class="plus" data-plus="${esc(data)}" aria-label="${esc(label)}"><svg viewBox="0 0 16 16" aria-hidden="true"><path d="M8 3v10M3 8h10"/></svg></button>`;
+const hoursOf = (s) => (s?.open ? `${s.open}–${s.close}` : ''); // giờ mở cửa của quán
+const hm = (m) => `${Math.floor(m / 60)}h${String(m % 60).padStart(2, '0')}`; // phút ra giờ
+const METHOD = { cash: 'Tiền mặt', transfer: 'Chuyển khoản', app: 'Qua app' };
+const sourceOf = (o) => L(o.ch_name || '');
+// Thương hiệu (cloud kitchen): mỗi app giữ danh sách từ /menu vào BRANDS; đơn có o.brand thì phiếu bếp, màn hình, danh sách đơn hiện tên thương hiệu
+let BRANDS = [];
+const brandOf = (o) => BRANDS.find((b) => b.id === (o?.brand || '')) || null;
+const brandChip = (o, cls = 'brt') => { const b = brandOf(o); return b ? `<span class="${cls}" style="${b.color ? `--brc:${b.color}` : ''}">${esc(b.name)}</span>` : ''; };
+// Màu theo kênh, để nhìn là biết loại đơn. Kênh lạ dùng màu xám.
+const CHC = [[/tai quan|dine/, '#7a4b2a'], [/mang|take|away/, '#2668b8'], [/shopee/, '#d8432a'], [/grab/, '#00863f'], [/xanh/, '#0b8f8c'], [/^be\b/, '#f2b90c'], [/^app/, '#c2541c'], [/./, '#77736e']];
+const chColor = (name) => CHC.find(([k]) => k.test(plain(name)))[1], chStyle = (name) => `style="--c:${chColor(name)}${chColor(name) === '#f2b90c' ? ';--t:#1c1b1a' : ''}"`;
+// Nhãn kênh bán có màu riêng (Shopee cam, Grab xanh lá…), dùng chung ở Admin
+const chChip = (name) => `<span class="chp" ${chStyle(name)}>${esc(name)}</span>`;
+// Hình cho nhóm món (Cashier trên điện thoại, trang khách), đoán theo tên nhóm. [từ khoá (bỏ dấu), màu, nét vẽ 24x24]. Nhóm lạ thì dùng ly cà phê.
+const ICONS = [
+  [/^tat ca mon$|^all items$/, '#1c1b1a', '<rect x="4" y="4" width="6.5" height="6.5" rx="1.5"/><rect x="13.5" y="4" width="6.5" height="6.5" rx="1.5"/><rect x="4" y="13.5" width="6.5" height="6.5" rx="1.5"/><rect x="13.5" y="13.5" width="6.5" height="6.5" rx="1.5"/>'],
+  [/^ban chay$|^best sellers$/, '#e8622a', '<path d="M12 3.5l2.6 5.4 5.9.8-4.3 4.1 1 5.9-5.2-2.8-5.2 2.8 1-5.9L3.500 9.700l5.900-.8z"/>'],
+  [/robusta|hat rang/, '#7a4b2a', '<ellipse cx="12" cy="12" rx="6.200" ry="9" transform="rotate(35 12 12)"/><path d="M16.500 5.500c-1.500 5-7.500 8-9 13"/>'],
+  [/cold ?brew/, '#2f7de0', '<path d="M9.500 3h5M10 3v4.500L7.500 11v8.500A1.500 1.500 0 0 0 9 21h6a1.500 1.500 0 0 0 1.500-1.500V11L14 7.500V3M7.500 14h9"/>'],
+  [/sua hat|oat/, '#7a4b2a', '<path d="M7 9l2-5h6l2 5v12H7zM7 9h10M9.500 4h5M12 12.500c-2 2-2 4 0 5.500 2-1.500 2-3.500 0-5.500z"/>'],
+  [/tra sua|milk tea|matcha/, '#2f9159', '<path d="M6 8h12l-1.500 13h-9zM5 8h14M12 8l2-5.500"/><path d="M10 17.500h.01M13.500 17.500h.01M11.800 15h.01" stroke-width="2.600"/>'],
+  [/ca phe trai cay/, '#dc3f66', '<path d="M6 8h12l-1.500 12.500h-9zM7 13h10M11 8l1.500-5H15"/><circle cx="17.500" cy="6.500" r="3"/>'],
+  [/trai cay|juice|nuoc ep|fruit/, '#e8622a', '<circle cx="12" cy="12" r="8.500"/><circle cx="12" cy="12" r="5.800"/><path d="M12 6.200v11.600M7 9.100l10 5.800M17 9.100L7 14.900"/>'],
+  [/^tra\b|tea/, '#2f9159', '<path d="M5 19C4 10 9 4.500 20 4c.5 10-5 15.500-13 13.500M5 19c2-5 5-8 9.500-10"/>'],
+  [/banh|cake|pastry/, '#dc3f66', '<path d="M3.500 13L15 5.500c3 .5 5 3.500 5.500 7.500zM3.500 13v6h17v-6M3.500 16h17"/>'],
+  [/cho thue|dich vu|rental|service/, '#2f7de0', '<rect x="3.500" y="5" width="17" height="11.500" rx="1.500"/><path d="M8.500 20h7M12 16.500V20"/>'],
+  [/khac|other/, '#77736e', '<path d="M5.500 8h13l1 13h-15zM8.500 8V7a3.500 3.500 0 0 1 7 0v1"/>'],
+  [/special/, '#dc3f66', '<path d="M7 5h10v6.500H7zM5 11.500h14M9.500 5V3.500h5V5M8 11.500l.8 2.500h6.400l.8-2.500M12 15.500v1.500M7 20.500h10"/>'],
+  [/./, '#7a4b2a', '<path d="M5 9.500h11.500v6A4.500 4.500 0 0 1 12 20H9.500A4.500 4.500 0 0 1 5 15.500zM16.500 11h1.300a2.300 2.300 0 0 1 0 4.600h-1.300M8.500 3.500v3M12.500 3.500v3"/>'],
+];
+const catColor = (name) => ICONS.find(([k]) => k.test(plain(name)))[1];
+const iconOf = (name) => { const [, c, d] = ICONS.find(([k]) => k.test(plain(name))); return `<svg class="ph" viewBox="0 0 24 24" style="color:${c}" aria-hidden="true">${d}</svg>`; };
+const wayOf = (o) => (o.app ? `${o.app} ${o.app_id || ''}`.trim() : `${sourceOf(o)} · ${L(METHOD[o.mode])}`);
+
+let online = true; // theo lần gọi máy chủ gần nhất
+async function api(method, path, body, headers = {}) {
+  const s = store.get('session');
+  let r;
+  try {
+    r = await fetch('/api' + path, {
+      method,
+      headers: { ...(body ? { 'Content-Type': 'application/json' } : {}), ...(s ? { Authorization: 'Bearer ' + s.token } : {}), ...headers },
+      body: body ? JSON.stringify(body) : undefined,
+      signal: AbortSignal.timeout(path === '/print' ? 15000 : 8000),
+    });
+    online = true;
+  } catch {
+    online = false;
+    throw Object.assign(new Error(L('Mất kết nối internet. Kiểm tra wifi rồi thử lại.')), { status: 0 });
+  }
+  const d = await r.json().catch(() => ({}));
+  if (r.status === 401 && s && !headers['X-Shop-Token']) { store.set('session', null); location.reload(); } // 401 của tài khoản khách không đụng phiên nhân viên
+  if (!r.ok) throw Object.assign(new Error(LE(d.error) || L('Có lỗi xảy ra')), { status: r.status, price: d.price, raw: d.error });
+  return d;
+}
+
+function toast(msg, bad) {
+  $('.toast')?.remove();
+  const t = document.createElement('div');
+  t.className = 'toast' + (bad ? ' bad' : '');
+  t.setAttribute('role', 'status');
+  t.textContent = msg;
+  t.popover = 'manual';
+  document.body.append(t);
+  t.showPopover?.();
+  setTimeout(() => t.remove(), bad ? 5000 : 2200);
+}
+
+// Một kiểu popup duy nhất, big là bản rộng cho form dài. buttons: [{label, cls, act(pop)}]; act ném lỗi thì hiện trong popup.
+// cls: lớp thêm cho popup, ví dụ 'wide' rộng hơn
+function popup({ title, body, buttons = [], onClose, big, cls }) {
+  const d = document.createElement('dialog'); d.className = [big ? 'big' : '', cls || ''].join(' ').trim();
+  d.innerHTML = `<div class="pop"><header><h2>${esc(title)}</h2><button class="x" aria-label="${L('Đóng')}">×</button></header><main></main><footer></footer></div>`;
+  const main = $('main', d), foot = $('footer', d);
+  const pop = {
+    el: d, main, locked: false,
+    close() { d.close(); },
+    set(html) { main.innerHTML = html; },
+    lock(v) { pop.locked = v; $('.x', d).hidden = v; },
+    buttons(list) {
+      foot.innerHTML = ''; foot.hidden = !list.length;
+      for (const b of list) {
+        const e = document.createElement('button');
+        e.className = 'btn ' + (b.cls || ''); e.textContent = b.label;
+        e.onclick = async () => {
+          e.disabled = true; $('.err', main)?.remove();
+          try { await b.act(pop); } catch (x) {
+            const p = document.createElement('p'); p.className = 'err'; p.setAttribute('role', 'alert'); p.textContent = x.message;
+            main.append(p); p.scrollIntoView({ block: 'nearest' });
+          }
+          e.disabled = false;
+        };
+        foot.append(e);
+      }
+    },
+  };
+  pop.set(body || ''); pop.buttons(buttons);
+  $('.x', d).onclick = () => pop.close();
+  d.addEventListener('cancel', (e) => { if (pop.locked) e.preventDefault(); });
+  d.addEventListener('close', () => { d.remove(); onClose?.(); });
+  document.body.append(d); d.showModal();
+  return pop;
+}
+const field = (label, name, value = '', attr = '') => `<label class="f"><span>${label}</span><input name="${name}" value="${esc(attr.includes('data-vnd') ? vnd(value) : value)}" ${attr}></label>`;
+const check = (label, name, on) => `<label class="chk"><input type="checkbox" name="${name}" ${on ? 'checked' : ''}>${label}</label>`;
+// Ô chọn người: bấm mở danh sách có ảnh, tên và nhãn nhỏ (đang trong ca, quản lý). people: [{ n, tag, pic, on }]. Dùng chung cho mọi chỗ cần chọn nhân viên
+const pickPerson = (label, name, people, v = '', none = L('Chọn người')) => `<div class="f pf" data-pf='${esc(JSON.stringify(people))}' data-none="${esc(none)}"><span>${label}</span><input type="hidden" name="${name}" value="${esc(v)}"><button type="button" class="pfb" aria-haspopup="listbox" aria-expanded="false">${pfShow(people.find((p) => p.n === v), none)}</button></div>`;
+const pfShow = (p, none) => (p ? `${face(p.n, p.pic)}<span class="g">${esc(p.n)}${p.tag ? `<small class="${p.on ? 'onn' : 'mut'}">${esc(p.tag)}</small>` : ''}</span>` : `<span class="g mut">${esc(none)}</span>`) + '<i class="pfa" aria-hidden="true"></i>';
+document.addEventListener('click', (e) => {
+  const open = document.querySelector('.pfl'), item = e.target.closest('.pfl [data-p]'), btn = e.target.closest('.pfb'), close = () => { open.closest('.pf').querySelector('.pfb').setAttribute('aria-expanded', false); open.remove(); };
+  if (item) { const w = item.closest('.pf'), p = JSON.parse(w.dataset.pf)[item.dataset.p], inp = w.querySelector('input'); inp.value = p.n; w.querySelector('.pfb').innerHTML = pfShow(p, w.dataset.none); close(); inp.dispatchEvent(new Event('change', { bubbles: true })); return; }
+  if (open && !open.contains(e.target)) { const same = btn && btn.closest('.pf') === open.closest('.pf'); close(); if (same) return; }
+  if (!btn) return;
+  const w = btn.closest('.pf'), cur = w.querySelector('input').value, l = document.createElement('div'); l.className = 'pfl'; l.setAttribute('role', 'listbox');
+  l.innerHTML = JSON.parse(w.dataset.pf).map((p, i) => `<button type="button" role="option" data-p="${i}" aria-selected="${p.n === cur}">${face(p.n, p.pic)}<span class="g">${esc(p.n)}${p.tag ? `<small class="${p.on ? 'onn' : 'mut'}">${esc(p.tag)}</small>` : ''}</span></button>`).join('');
+  w.append(l); btn.setAttribute('aria-expanded', true); l.scrollIntoView({ block: 'nearest' }); l.querySelector('[aria-selected=true]')?.scrollIntoView({ block: 'nearest' });
+});
+document.addEventListener('keydown', (e) => { if (e.key === 'Escape' && document.querySelector('.pfl')) { e.preventDefault(); e.stopPropagation(); document.querySelector('.pfl').remove(); } }, true);
+const select = (label, name, opts, v) => `<label class="f"><span>${label}</span><select name="${name}">${opts.map(([k, t]) => `<option value="${esc(k)}" ${k === v ? 'selected' : ''}>${esc(t)}</option>`).join('')}</select></label>`;
+// Nút chọn: one là chọn một, không thì chọn nhiều, nút mã '' nghĩa là tất cả. picked() đọc các mã đang chọn.
+const chips = (label, name, opts, on, one) => `<div class="f" data-f="${name}"><span>${label}</span><div class="opts" role="group" aria-label="${label}" data-chips="${name}" ${one ? 'data-one' : ''}>${opts.map(([k, t, sun]) => `<button type="button" ${sun ? `class="sp sp-${sun}"` : ''} data-v="${esc(k)}" aria-pressed="${on.includes(k)}">${sun ? sunIcon(sun) : ''}${esc(t)}</button>`).join('')}</div></div>`;
+const picked = (root, n) => [...root.querySelectorAll(`[data-chips="${n}"] [aria-pressed=true]`)].map((b) => b.dataset.v);
+const chipTaps = (root, after) => root.querySelectorAll('[data-chips]').forEach((g) => { const all = [...g.querySelectorAll('button')], set = (b, v) => b.setAttribute('aria-pressed', v), is = (b) => b.getAttribute('aria-pressed') === 'true'; all.forEach((b) => (b.onclick = () => {
+  if ('one' in g.dataset || !b.dataset.v) all.forEach((x) => set(x, x === b));
+  else { set(b, !is(b)); const any = all.find((x) => !x.dataset.v); if (any) set(any, !all.some((x) => x !== any && is(x))); }
+  after?.(g.dataset.chips);
+})); });
+const val = (root, n) => { const e = root.querySelector(`[name="${n}"]`); return e.type === 'checkbox' ? e.checked : e.value.trim(); };
+
+function failScreen(e) {
+  $('#app').innerHTML = `<div class="login"><div><p>${esc(e.message)}</p><button class="btn" onclick="location.reload()">${L('Thử lại')}</button></div></div>`;
+  return new Promise(() => {});
+}
+
+// Đăng nhập: chọn tên, bấm PIN. Trả về user.
+// Topping của một món: tops chứa mã nhóm (được cả nhóm) hoặc mã từng option
+const topsOf = (p, groups) => groups.map((g) => ({ ...g, list: p.tops.includes(g.id) ? g.list : g.list.filter((a) => p.tops.includes(a.id)) })).filter((g) => g.list.length);
+// Quyền theo vai trò: sell, orders, report, refund, menu, promo, staff, pay, settings
+const can = (u, ...ps) => u.role === 'owner' || ps.some((p) => u.perms?.includes(p)); // chủ quán có mọi quyền, kể cả quyền mới thêm sau lúc đăng nhập
+// Bàn phím PIN dùng chung cho đăng nhập và chấm công. submit ném lỗi thì hiện lỗi và cho nhập lại.
+function pinPad(box, title, submit, back, backText = L('Chọn người khác')) {
+  let p = '';
+  box.innerHTML = `<div class="pinbox">${title ? `<h1>${esc(title)}</h1>` : ''}<div class="dots"></div><p class="err" role="alert"></p><div class="pad">${[1, 2, 3, 4, 5, 6, 7, 8, 9, '⌫', 0, 'OK'].map((k) => `<button type="button" ${k === '⌫' ? `aria-label="${L('Xoá')}"` : ''}>${k}</button>`).join('')}</div><p><button type="button" class="btn" id="back">${backText}</button></p></div>`;
+  $('#back', box).onclick = back;
+  box.querySelectorAll('.pad button').forEach((b) => (b.onclick = async () => {
+    const k = b.textContent;
+    if (k === '⌫') p = p.slice(0, -1);
+    else if (k === 'OK') { try { return await submit(p); } catch (e) { p = ''; $('.err', box).textContent = e.message; } } else if (p.length < 6) p += k;
+    $('.dots', box).innerHTML = '<i></i>'.repeat(p.length); $('.pad button:last-child', box).classList.toggle('full', p.length === 6); // đủ 6 số thì nút OK đổi màu để khỏi quên bấm
+  }));
+}
+// Ai được vào phần nào. Đăng nhập nằm ở màn hình chính, vào Cashier hay Admin thì đã có sẵn tài khoản.
+const ADMIN = ['report', 'orders', 'menu', 'promo', 'clients', 'staff', 'pay', 'settings', 'stock', 'money'];
+const spacesFor = (u) => [...(can(u, 'sell') ? ['cashier', 'waiter', 'kitchen', 'screen'] : []), ...(can(u, ...ADMIN) ? ['admin'] : []), ...(u.role !== 'cashier' ? ['me'] : [])];
+// Gõ tên, rồi PIN. box: chỗ để vẽ. Nhớ tên đăng nhập lần trước trên máy này.
+function signIn(box, done) {
+  const ask = () => {
+    box.innerHTML = `<form><h2>${L('Đăng nhập')}</h2><p>${L('Nhập tên, rồi PIN của bạn')}</p>${field(L('Tên'), 'name', store.get('name') || '', 'maxlength="40" autocomplete="off" autocapitalize="words" spellcheck="false" required')}<button class="btn main wide">${L('Tiếp tục')}</button></form>`;
+    $('form', box).onsubmit = (e) => { e.preventDefault(); const name = val(box, 'name'); if (name) pin(name); };
+  };
+  const pin = (name) => pinPad(box, name, async (p) => {
+    const r = await api('POST', '/login', { name, pin: p });
+    if (r.need_pin) return newPin(name, p);
+    enter(r);
+  }, ask);
+  const enter = (r) => { store.set('name', r.user.name); store.set('session', { token: r.token, user: r.user }); done(); };
+  // Nhân viên vào lần đầu bằng 123456: đặt PIN riêng, nhập hai lần
+  const newPin = (name, old) => {
+    pinPad(box, L('Tạo PIN riêng của bạn'), async (a) => {
+      if (a.length !== 6 || a === old) throw new Error(L('Chọn PIN 6 số khác 123456'));
+      pinPad(box, L('Nhập lại PIN mới'), async (b) => { if (a !== b) { newPin(name, old); $('.err', box).textContent = L('Hai lần nhập không giống nhau, làm lại nhé'); return; } enter(await api('POST', '/login', { name, pin: old, new_pin: a })); }, () => newPin(name, old), L('Quay lại'));
+      hint(L('Nhập thêm một lần để chắc chắn'));
+    }, ask, L('Quay lại'));
+    hint(L('6 số, dùng để đăng nhập và check in'));
+  };
+  const hint = (t) => $('h1', box).insertAdjacentHTML('afterend', `<p class="pinh">${t}</p>`);
+  ask();
+}
+// Người đang đăng nhập. Không có quyền ở đây thì về màn hình chính.
+const login = (ps) => { const s = store.get('session'); if (s && can(s.user, ...ps)) return s.user; goTo(''); return new Promise(() => {}); };
+// Tải bảng ra CSV mở bằng Excel
+function saveCsv(name, rows) {
+  const cell = (v) => { const t = String(v); return `"${(/^[=+\-@\t]/.test(t) && typeof v !== 'number' ? "'" + t : t).replace(/"/g, '""')}"`; };
+  const a = document.createElement('a');
+  a.href = URL.createObjectURL(new Blob(['\ufeff' + rows.map((r) => r.map(cell).join(',')).join('\r\n')], { type: 'text/csv' }));
+  a.download = name + '.csv'; a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 60000);
+}
+// Mở từ icon trên iPad/iPhone: đổi địa chỉ trong trang làm thanh trình duyệt hiện lại, nên chỗ đang đứng cất trong sessionStorage và tải lại trang.
+const ICON = navigator.standalone === true;
+const addr = () => (ICON && sessionStorage.getItem('at')) || location.hash;
+const setAddr = (h) => (ICON ? sessionStorage.setItem('at', h || '#') : history.replaceState(null, '', h || '#'));
+const goTo = (h) => { if (ICON) { setAddr(h); location.reload(); } else location.hash = h; };
+// Dòng chuyển màn hình trong menu tài khoản, dùng chung: Trang chủ, rồi Cashier, Bếp, Admin nếu người này được vào (bỏ màn hình đang mở)
+// Bấm tên thương hiệu trên thanh trên cùng: về Trang chủ
+const homeTitle = (el, before = () => {}) => { if (!el) return; el.classList.add('home'); el.title = L('Trang chủ'); el.onclick = () => { before(); goTo(''); }; };
+const spaceLinks = (u, here, before = () => {}) => [[L('Trang chủ'), () => { before(); goTo(''); }, 1], ...[['cashier', 'Cashier'], ['waiter', 'Order App'], ['kitchen', L('Bếp')], ['admin', 'Admin'], ['me', 'Staff App']].filter(([k]) => k !== here && spacesFor(u).includes(k)).map(([k, t]) => [t, () => { before(); goTo('#' + k); }])];
+if (ICON) document.addEventListener('click', (e) => { const a = e.target.closest('a[href^="#"]'); if (a) { e.preventDefault(); goTo(a.getAttribute('href')); } });
+// Ô tìm kiếm dùng chung: có chữ thì hiện nút × để xoá, xoá xong vẫn gõ tiếp được
+const findBox = (id, label, hint, v = '', cls = '') => `<span class="fbox ${cls}"><input class="in" type="search" id="${id}" aria-label="${label}" placeholder="${hint}" value="${esc(v)}" autocomplete="off" enterkeyhint="search"><button type="button" class="fx" aria-label="${L('Xoá chữ đang tìm')}"><svg viewBox="0 0 22 22" aria-hidden="true"><circle cx="11" cy="11" r="11"/><path d="M7.500 7.500l7 7M14.500 7.500l-7 7"/></svg></button></span>`;
+document.addEventListener('mousedown', (e) => { if (e.target.closest?.('.fx')) e.preventDefault(); });
+document.addEventListener('click', (e) => { const b = e.target.closest?.('.fx'); if (!b) return; const i = b.previousElementSibling; i.value = ''; i.dispatchEvent(new Event('input', { bubbles: true })); i.focus(); });
+const picUrl = (i) => `/api/shop/photo/${i.id}?v=${i.pic}`; // ảnh món
+const logoUrl = (c) => (c?.pic ? `/api/shop/logo/${c.id}?v=${c.pic}` : ''); // logo kênh bán
+const logoImg = (c, cls = 'lg') => (c?.pic ? `<img class="${cls}" alt="" src="${logoUrl(c)}">` : '');
+// Bàn phím trên iPad: bấm ẩn bàn phím, bấm Tìm/Enter, chạm ra ngoài hay cuộn danh sách thì ô đang gõ phải thôi nhận chữ, nếu không bàn phím cứ bật lại
+const typing = () => { const e = document.activeElement; return e?.matches?.('textarea, input:not([type=checkbox], [type=radio], [type=date], [type=time], [type=month], [type=file])') ? e : null; };
+const hideKeys = (e) => { const i = typing(); if (i && !(e && (i.parentNode.contains(e.target) || e.target.closest?.('label')?.contains(i)))) i.blur(); };
+document.addEventListener('click', hideKeys, true); document.addEventListener('touchmove', hideKeys, { passive: true });
+document.addEventListener('keydown', (e) => { if (e.key === 'Enter' && !e.isComposing && !e.defaultPrevented && typing()?.matches('input') && !e.target.form) e.target.blur(); });
+if (window.visualViewport) { let h = visualViewport.height, w = innerWidth; visualViewport.addEventListener('resize', () => { const n = visualViewport.height; if (n - h > 120 && w === innerWidth) hideKeys(); h = n; w = innerWidth; }); }
+// Nút tên người dùng ở góc phải trên và menu xổ xuống của nó, dùng chung cho Cashier và Admin
+const ARROW = '<svg class="arr" viewBox="0 0 12 8" aria-hidden="true"><path d="M1.500 1.500L6 6l4.500-4.500"/></svg>';
+const meBtn = (u, cls = '') => `<button class="btn me ${cls}" id="me" aria-haspopup="menu" aria-expanded="false"><span>${esc(u.name)}</span>${ARROW}</button>`;
+// items: [[chữ, việc cần làm]]. Mục cuối (đăng xuất) có gạch ngăn phía trên.
+function dropMenu(btn, u, items) {
+  if ($('.drop')) return $('.drop').off();
+  const d = document.createElement('div'), r = btn.getBoundingClientRect(), left = r.left + r.width / 2 < innerWidth / 2;
+  d.className = 'drop'; d.style.cssText = `top:${r.bottom + 8}px;${left ? `left:${Math.max(8, r.left)}px` : `right:${Math.max(8, document.documentElement.clientWidth - r.right)}px`}`;
+  d.innerHTML = `<p><b>${esc(u.name)}</b>${u.role === 'cashier' || !u.role_name ? '' : `<span class="mut">${esc(L(u.role_name))}</span>`}</p><div role="menu">${items.map(([t, , sep], i) => `<button role="menuitem" data-m="${i}"${sep ? ' class="sep"' : ''}>${t}</button>`).join('')}</div>`;
+  // Lớp trong suốt phía sau: bấm ra ngoài chỉ đóng menu, không trúng món hay nút bên dưới
+  const back = document.createElement('div'); back.className = 'dropbg'; back.onclick = () => d.off();
+  const key = (e) => {
+    if (e.key === 'Escape') { d.off(); btn.focus(); }
+    if (e.key === 'ArrowDown' || e.key === 'ArrowUp') { e.preventDefault(); const l = [...d.querySelectorAll('button')]; l[(l.indexOf(document.activeElement) + (e.key === 'ArrowDown' ? 1 : l.length - 1)) % l.length].focus(); }
+  };
+  d.off = () => { back.remove(); d.remove(); btn.setAttribute('aria-expanded', false); document.removeEventListener('keydown', key); removeEventListener('resize', d.off); };
+  document.body.append(back, d); btn.setAttribute('aria-expanded', true);
+  document.addEventListener('keydown', key); addEventListener('resize', d.off);
+  d.querySelectorAll('[data-m]').forEach((b) => (b.onclick = async () => { d.off(); try { await items[b.dataset.m][1](); } catch (e) { toast(e.message, true); } }));
+  if (btn.matches(':focus-visible')) $('button', d).focus();
+}
+// Ô chọn dùng chung: thay ô <select> mặc định của trình duyệt bằng một nút mở danh sách nổi (cùng kiểu menu tài khoản).
+// Ô <select> gốc vẫn giữ (ẩn) nên val(), onchange, name vẫn chạy như cũ. Gọi fancySelects() sau khi vẽ, hoặc để MutationObserver tự gọi.
+const FX_LAYOUT = ['gridColumnStart', 'gridColumnEnd', 'gridRowStart', 'gridRowEnd', 'flexGrow', 'flexShrink', 'flexBasis', 'alignSelf', 'order'];
+function fancySelects(root = document) {
+  root.querySelectorAll('select:not([data-fx]):not([multiple])').forEach((sel) => {
+    const cs = getComputedStyle(sel), lay = Object.fromEntries(FX_LAYOUT.map((k) => [k, cs[k]]));
+    sel.dataset.fx = '1'; const b = document.createElement('button'); b.type = 'button'; b.setAttribute('aria-haspopup', 'listbox'); b.setAttribute('aria-expanded', 'false');
+    b.innerHTML = '<span class="fsv"></span>' + ARROW; sel.fxBtn = b; Object.assign(b.style, lay); sel.style.display = 'none'; sel.before(b); sel.addEventListener('change', () => fxSync(sel));
+    b.onclick = (e) => { e.preventDefault(); fxOpen(sel); }; fxSync(sel);
+  });
+  root.querySelectorAll('select[data-fx]').forEach(fxSync);
+}
+function fxSync(sel) {
+  const b = sel.fxBtn; if (!b) return; const t = sel.selectedOptions[0]?.textContent || '', lab = sel.getAttribute('aria-label') || sel.closest('label')?.querySelector('span')?.textContent || '';
+  const cls = 'fsel ' + [...sel.classList].join(' '); if (b.className !== cls) b.className = cls;
+  if (b.firstChild.textContent !== t) b.firstChild.textContent = t; if (b.disabled !== sel.disabled) b.disabled = sel.disabled; if (lab && b.getAttribute('aria-label') !== lab + ': ' + t) b.setAttribute('aria-label', lab + ': ' + t);
+}
+// Dùng chung cho Cashier và app khách.
+// Hình cho mức đá và mức ngọt, nhận theo tên lựa chọn. Ly có số viên đá, giọt đường tô đầy theo mức.
+const GLASS = '<path class="gl" d="M9 8h18l-2.500 25h-13z"/>', cube = (x, y, r = 0) => `<rect class="ic" x="${x}" y="${y}" width="7" height="7" rx="1.500" transform="rotate(${r} ${x + 3.5} ${y + 3.5})"/>`, NO = '<path class="no" d="M6 35L34 5"/>';
+const drops = (n) => [7, 20, 33].map((x, i) => `<path class="dr${i < n ? ' full' : ''}" d="M${x} 9c3.500 6 5.500 10 5.500 14a5.500 5.500 0 0 1-11 0c0-4 2-8 5.500-14z"/>`).join('');
+const PICS = [
+  [/^nong|^hot/, '<path class="ht" d="M7 17h21v9a8 8 0 0 1-8 8h-5a8 8 0 0 1-8-8zM28 19h2.500a4 4 0 0 1 0 8H28M13 12c-2-3 2-4 0-7M21 12c-2-3 2-4 0-7"/>'],
+  [/khong da|no ice/, GLASS + NO], [/da rieng/, '<path class="gl" d="M3 8h16l-2.500 25h-11z"/>' + cube(26, 25) + cube(29, 16, 12) + cube(22, 17, -10)],
+  [/it da/, GLASS + cube(14.5, 23, 10)], [/nhieu da/, GLASS + cube(12, 24, -8) + cube(18.5, 23, 10) + cube(12.5, 15.5, 8) + cube(19, 14, -12)], [/\bda\b/, GLASS + cube(12, 24, -8) + cube(18, 22, 12)],
+  [/khong (duong|ngot)/, drops(0) + NO], [/it (duong|ngot)/, drops(1)], [/nhieu (duong|ngot)|(duong|ngot) nhieu/, drops(3)], [/\b(duong|ngot)\b/, drops(2)],
+];
+const picOf = (name) => { const d = PICS.find(([k]) => k.test(plain(name))); return d ? `<svg viewBox="0 0 40 40" aria-hidden="true">${d[1]}</svg>` : ''; };
+// Form nhỏ nổi gắn vào một nút (cùng kiểu với danh sách chọn nổi): body là các ô nhập, check(root) kiểm tra rồi trả giá trị, ném lỗi thì hiện ngay trong form. Bấm ra ngoài thì trả null
+// Không có ok: form không có nút riêng, chính nút gắn vào vẫn bấm được (nổi trên nền mờ); onInput(root) chạy mỗi lần gõ
+function formAt(anchor, { title = '', body, ok, check, onInput }) {
+  return new Promise((done) => {
+    $('.dsel')?.off(); $('.frm')?.off(); const r = anchor.getBoundingClientRect(), host = anchor.closest('dialog') || document.body, up = innerHeight - r.bottom < 320;
+    const d = document.createElement('div'), back = document.createElement('div'); d.className = 'frm'; d.setAttribute('role', 'dialog'); back.className = 'dropbg dim'; // nền tối phía sau khung
+    d.style.cssText = `${up ? `bottom:${innerHeight - r.top + 8}px` : `top:${r.bottom + 8}px`};width:${Math.min(360, innerWidth - 16)}px`;
+    d.innerHTML = `<form novalidate>${title ? `<p class="frt">${esc(title)}</p>` : ''}${body}<p class="err" role="alert" hidden></p>${ok ? `<button class="btn main" type="submit">${esc(ok)}</button>` : ''}</form>`;
+    const key = (e) => { if (e.key === 'Escape') end(null); };
+    const lift = !ok && anchor.style.cssText; if (!ok) { anchor.style.position = 'relative'; anchor.style.zIndex = 21; } // nút gắn vào nổi trên nền mờ để bấm được
+    const end = (v) => { back.remove(); d.remove(); if (!ok) anchor.style.cssText = lift || ''; document.removeEventListener('keydown', key); done(v); };
+    d.off = () => end(null); back.onclick = () => end(null); host.append(back, d); d.style.left = Math.max(8, Math.min(r.left + r.width - d.offsetWidth, innerWidth - d.offsetWidth - 8)) + 'px'; document.addEventListener('keydown', key);
+    const er = $('.err', d), btn = $('[type=submit]', d);
+    d.err = (m) => { er.textContent = m || ''; er.hidden = !m; };
+    $('form', d).onsubmit = async (e) => { e.preventDefault(); if (!btn) return; er.hidden = true; btn.disabled = true; try { end(await check(d)); } catch (x) { er.textContent = x.message; er.hidden = false; btn.disabled = false; } };
+    if (onInput) { d.oninput = () => onInput(d); onInput(d); }
+    $('input', d)?.focus();
+  });
+}
+// Danh sách chọn nổi gắn vào một nút (cùng kiểu dropdown): list = [{ v, label, sub, off }], off: hiện mờ, không chọn được, trả về v đã chọn, hoặc null nếu bấm ra ngoài
+function pickAt(anchor, list, cur) {
+  return new Promise((done) => {
+    $('.dsel')?.off(); const r = anchor.getBoundingClientRect(), host = anchor.closest('dialog') || document.body, up = innerHeight - r.bottom < 60 + list.length * 46;
+    const d = document.createElement('div'), back = document.createElement('div'); d.className = 'drop dsel' + (list.some((o) => o.v === cur) ? '' : ' nosel'); d.setAttribute('role', 'listbox'); back.className = 'dropbg';
+    d.style.cssText = `${up ? `bottom:${innerHeight - r.top + 8}px` : `top:${r.bottom + 8}px`};left:${r.left}px;min-width:${Math.min(Math.max(r.width, 200), innerWidth - 16)}px;max-width:${innerWidth - 16}px`;
+    d.innerHTML = `<div class="dso">${list.map((o, i) => `<button type="button" role="option" data-i="${i}" aria-selected="${o.v === cur}" ${o.off ? 'disabled' : ''}>${esc(o.label)}${o.sub ? `<small>${esc(o.sub)}</small>` : ''}</button>`).join('')}</div>`;
+    const key = (e) => { if (e.key === 'Escape') end(null); };
+    const end = (v) => { back.remove(); d.remove(); document.removeEventListener('keydown', key); done(v); };
+    d.off = () => end(null); back.onclick = () => end(null); host.append(back, d); d.style.left = Math.max(8, Math.min(r.left, innerWidth - d.offsetWidth - 8)) + 'px'; document.addEventListener('keydown', key); // không lọt ra ngoài mép màn hình
+    d.querySelectorAll('[data-i]').forEach((x) => (x.onclick = () => end(list[x.dataset.i].v))); const sel = $('[aria-selected=true]', d); if (sel) sel.focus(); else { d.tabIndex = -1; d.focus({ preventScroll: true }); } // chưa chọn thì không tô sẵn dòng nào
+  });
+}
+function fxOpen(sel) {
+  if ($('.dsel')) return $('.dsel').off(); const b = sel.fxBtn, r = b.getBoundingClientRect(), host = b.closest('dialog') || document.body, all = [...sel.options].filter((o) => !o.hidden);
+  const d = document.createElement('div'), back = document.createElement('div'), below = innerHeight - r.bottom, up = below < 260 && r.top > below, maxH = Math.max(160, Math.min(360, (up ? r.top : below) - 16));
+  d.className = 'drop dsel'; d.setAttribute('role', 'listbox'); back.className = 'dropbg';
+  d.style.cssText = `${up ? `bottom:${innerHeight - r.top + 6}px` : `top:${r.bottom + 6}px`};left:${Math.max(8, Math.min(r.left, innerWidth - Math.max(r.width, 200) - 8))}px;min-width:${Math.max(r.width, 200)}px;max-height:${maxH}px`;
+  d.innerHTML = `${all.length > 10 ? `<input class="dsq" placeholder="${L('Tìm')}" aria-label="${L('Tìm')}">` : ''}<div class="dso">${all.map((o, i) => `<button type="button" role="option" data-i="${i}" aria-selected="${o.selected}" ${o.disabled ? 'disabled' : ''}>${esc(o.textContent)}</button>`).join('')}</div>`;
+  const key = (e) => { if (e.key === 'Escape') { d.off(); b.focus(); } if (e.key === 'ArrowDown' || e.key === 'ArrowUp') { e.preventDefault(); const l = [...d.querySelectorAll('.dso button:not([hidden])')]; l[(l.indexOf(document.activeElement) + (e.key === 'ArrowDown' ? 1 : l.length - 1)) % l.length]?.focus(); } };
+  d.off = () => { back.remove(); d.remove(); b.setAttribute('aria-expanded', false); document.removeEventListener('keydown', key); removeEventListener('resize', d.off); };
+  back.onclick = d.off; host.append(back, d); d.style.left = Math.max(8, Math.min(r.left, innerWidth - d.offsetWidth - 8)) + 'px'; b.setAttribute('aria-expanded', true); document.addEventListener('keydown', key); addEventListener('resize', d.off);
+  d.querySelectorAll('[data-i]').forEach((x) => (x.onclick = () => { const o = all[x.dataset.i]; d.off(); b.focus(); if (sel.value !== o.value) { sel.value = o.value; sel.dispatchEvent(new Event('input', { bubbles: true })); sel.dispatchEvent(new Event('change', { bubbles: true })); } fxSync(sel); }));
+  const q = $('.dsq', d); if (q) { q.oninput = () => { const w = plain(q.value); d.querySelectorAll('.dso button').forEach((x) => (x.hidden = !plain(x.textContent).includes(w))); }; q.focus(); } else ($('[aria-selected=true]', d) || $('.dso button', d))?.focus();
+  $('[aria-selected=true]', d)?.scrollIntoView({ block: 'nearest' });
+}
+function logout() { store.set('session', null); sessionStorage.removeItem('ord'); setAddr(''); location.reload(); }
+
+// ---- In: vẽ bill ra ảnh 1-bit ----
+function drawSlip(paper, lines) {
+  const W = { 40: 280, 58: 384 }[paper] || 576, c = document.createElement('canvas'), x = c.getContext('2d');
+  const font = (l) => `${l.b ? 700 : 500} ${l.s || 24}px -apple-system,"Segoe UI",Roboto,Arial,sans-serif`;
+  const wrap = (t, w) => {
+    const out = ['']; for (const k of String(t).split(' ')) { const n = out.at(-1) ? out.at(-1) + ' ' + k : k; if (x.measureText(n).width > w && out.at(-1)) out.push(k); else out[out.length - 1] = n; } return out;
+  };
+  const rows = []; let y = 6;
+  for (const l of lines) {
+    if (l.hr) { rows.push({ hr: 1, y: y + 8 }); y += 18; continue; }
+    if (l.qr) { const q = qrcode(0, 'M'); q.addData(l.qr); q.make(); const n = q.getModuleCount(), m = Math.max(3, Math.floor(Math.min(220, W * 0.5) / n)); rows.push({ q, n, m, y }); y += n * m + 10; continue; } // mã QR theo dõi đơn
+    x.font = font(l); const s = l.s || 24, rw = l.r ? x.measureText(l.r).width + 14 : 0;
+    wrap(l.t, W - rw - (l.in || 0)).forEach((t, i) => { rows.push({ ...l, t, r: i ? '' : l.r, y: y + s }); y += Math.round(s * 1.34); });
+  }
+  c.width = W; c.height = y + 8;
+  x.fillStyle = '#fff'; x.fillRect(0, 0, W, c.height); x.fillStyle = '#000';
+  for (const l of rows) {
+    if (l.hr) { x.fillRect(0, l.y, W, 2); continue; }
+    if (l.q) { const x0 = Math.round((W - l.n * l.m) / 2); for (let r = 0; r < l.n; r++) for (let k = 0; k < l.n; k++) if (l.q.isDark(r, k)) x.fillRect(x0 + k * l.m, l.y + r * l.m, l.m, l.m); continue; }
+    x.font = font(l); x.textAlign = l.c ? 'center' : 'left'; x.fillText(l.t, l.c ? W / 2 : l.in || 0, l.y);
+    if (l.r) { x.textAlign = 'right'; x.fillText(l.r, W, l.y); }
+  }
+  return c;
+}
+function packSlip(c) {
+  const d = c.getContext('2d').getImageData(0, 0, c.width, c.height).data, bpr = c.width / 8, bands = [];
+  for (let y0 = 0; y0 < c.height; y0 += 800) {
+    const h = Math.min(800, c.height - y0), o = new Uint8Array(bpr * h);
+    for (let i = 0; i < c.width * h; i++) if (d[(y0 * c.width + i) * 4] < 150) o[((i / c.width) | 0) * bpr + ((i % c.width) >> 3)] |= 128 >> (i % c.width & 7);
+    let t = ''; for (let i = 0; i < o.length; i += 8192) t += String.fromCharCode(...o.subarray(i, i + 8192));
+    bands.push([h, btoa(t)]);
+  }
+  return { width: c.width, bands };
+}
+const itemName = (l) => l.name + (l.size ? ` (${l.size})` : '');
+// Món theo giờ thì ghi '1,5 giờ', còn lại ghi số phần. Bill luôn tiếng Việt nên h mặc định là 'giờ'.
+const amount = (l, h = 'giờ') => String(l.qty).replace('.', ',') + (l.hour ? ' ' + h : '');
+const brief = (o) => o.lines.map((l) => `${amount(l, L('giờ'))} ${l.name}`).join(', ');
+// Cấu hình theo quán: địa chỉ trên bill, máy in, và tài khoản ngân hàng của công ty mà quán thuộc về
+const cfgAt = (cfg, s) => ({ ...cfg, store: s?.id, address: s?.address || s?.name || '', phone: s?.phone || '', printer: s?.printer ? '1' : '0', paper: s?.paper || '80', tprinter: s?.tprinter ? '1' : '0', tpaper: s?.tpaper || '58', tlate: String(s?.tlate === true ? 1 : s?.tlate || 0), ticket: s?.ticket ? '1' : '0', drawer: s?.drawer ? '1' : '0', bank_bin: s?.bank_bin || '', bank_acc: s?.bank_acc || '', bank_name: s?.bank_name || '', bill: s?.bill || 'print' });
+// Món con của combo, ví dụ '1 x Cà phê sữa (M)'
+const comboOf = (l) => (l.combo || []).map((c) => `${c.qty * (l.qty || 1)} x ${c.name}${c.size ? ` (${c.size})` : ''}`);
+// Tiền VAT đã gồm trong bill, theo từng mức có thuế
+const vatOf = (o) => { try { return Object.entries(JSON.parse(o.vat_json || '{}')).filter(([r, [, t]]) => r !== 'none' && t > 0); } catch { return []; } };
+function billLines(cfg, o) {
+  const L = [{ t: cfg.shop, s: 36, b: 1, c: 1 }];
+  if (cfg.address) L.push({ t: cfg.address, s: 22, c: 1 });
+  if (cfg.phone) L.push({ t: cfg.phone, s: 22, c: 1 });
+  L.push({ t: shortNo(o), s: 44, b: 1, c: 1 }, ...(o.tag || o.client_name ? [{ t: o.tag || 'Khách: ' + o.client_name, s: 22 }] : []), { t: o.app ? wayOf(o) : o.ch_name, r: new Date(o.at).toLocaleString('vi-VN', { timeZone: 'Asia/Ho_Chi_Minh', dateStyle: 'short', timeStyle: 'short' }), s: 22 }, { hr: 1 });
+  for (const l of o.lines) {
+    L.push({ t: `${amount(l)} x ${itemName(l)}`, r: money(l.sum) });
+    for (const c of comboOf(l)) L.push({ t: c, s: 21, in: 34 });
+    for (const t of l.tops) L.push({ t: '+ ' + t.name, s: 21, in: 34 });
+    if (l.note) L.push({ t: l.note, s: 21, in: 34 });
+    if (l.cut) L.push({ t: 'Giảm ' + (l.cut.kind === 'pct' ? l.cut.v + '%' : money(l.cut.v)), s: 21, in: 34 });
+  }
+  L.push({ hr: 1 });
+  if (o.discount) L.push({ t: 'Tạm tính', r: money(o.total + o.discount), s: 22 }, { t: o.promo, r: '-' + money(o.discount), s: 22 });
+  L.push({ t: 'Tổng cộng', r: money(o.total), s: 32, b: 1 }, { t: o.app ? 'Thanh toán qua app' : METHOD[o.mode], r: money(o.given), s: 22 });
+  if (o.given > o.total) L.push({ t: 'Tiền thối', r: money(o.given - o.total), s: 22 });
+  for (const [r, [, t]] of vatOf(o)) L.push({ t: `Giá đã gồm VAT ${r}%`, r: money(t), s: 21 });
+  L.push({ t: ' ', s: 10 }, { t: 'Cảm ơn quý khách!', s: 22, c: 1 });
+  if (cfg.web && o.id && !o.app && typeof qrcode === 'function') L.push({ t: ' ', s: 8 }, { qr: cfg.web + '?don=' + o.id }, { t: 'Quét mã để xem món nào xong, điện thoại sẽ báo khi xong', s: 20, c: 1 });
+  return L;
+}
+function ticketLines(o) {
+  const L = [{ t: shortNo(o), s: 60, b: 1, c: 1 }, { t: `${(o.app ? wayOf(o) : o.ch_name).toUpperCase()} · ${timeOf(o.at)}`, s: 28, b: 1, c: 1 }, ...(o.tag ? [{ t: o.tag, s: 34, b: 1, c: 1 }] : []), { hr: 1 }];
+  for (const l of o.lines.filter((x) => !x.hour)) {
+    L.push({ t: `${amount(l)} x ${itemName(l)}`, s: 34, b: 1 });
+    for (const t of l.tops) L.push({ t: '+ ' + t.name, s: 28, in: 40 });
+    if (l.note) L.push({ t: l.note, s: 28, in: 40 });
+  }
+  return L;
+}
+// Tem dán ly: mỗi ly một tem, gồm số đơn, ly thứ mấy, tên món, topping và ghi chú. cfg.noTem là các món không cần tem (bánh, cho thuê...)
+const cupsOf = (cfg, o) => o.lines.filter((l) => !l.hour && !cfg.noTem?.has(l.item || l.id)).flatMap((l) => Array(l.qty).fill(l));
+const noTemOf = (d) => new Set(d.items.filter((p) => d.cats.some((c) => c.id === p.cat && c.tem === 0)).map((p) => p.id)); // món thuộc nhóm không in tem
+const cupLines = (o, l, i, n) => [{ t: shortNo(o), r: `${i}/${n}`, s: 34, b: 1 }, { hr: 1 }, { t: itemName(l), s: 34, b: 1 }, ...(l.combo ? [{ t: comboOf({ ...l, qty: 1 }).join(', '), s: 25 }] : []), ...(l.tops.length ? [{ t: l.tops.map((t) => t.name).join(', '), s: 25 }] : []), ...(l.note ? [{ t: l.note, s: 25, b: 1 }] : []), { t: [o.app ? wayOf(o) : o.ch_name, o.tag || o.client_name, timeOf(o.at)].filter(Boolean).join(' · '), s: 20 }];
+// Xong đơn thì in: bill cho khách rồi phiếu bếp, ra liền nhau trên máy in bill. Tem dán ly ra máy in tem.
+const canPrint = (cfg) => cfg?.printer === '1' || cfg?.tprinter === '1';
+const printErrs = (cfg, r) => [cfg.printer === '1' && r.error ? LE(r.error) : '', cfg.tprinter === '1' && r.terror ? `${L('Máy in tem')}: ${LE(r.terror)}` : ''].filter(Boolean).join(' · ');
+// Tem của vài món chọn sẵn, có thể ở nhiều đơn. list: [{ o, i }], i là vị trí món trong đơn. Số 1/3 vẫn đếm theo cả đơn
+const temOf = (cfg, list) => (cfg.tprinter === '1' ? list.flatMap(({ o, i }) => cupsOf(cfg, o).map((l, k, all) => (l === o.lines[i] ? packSlip(drawSlip(cfg.tpaper, cupLines(o, l, k + 1, all.length))) : null)).filter(Boolean)) : []);
+// Quán có màn hình bếp thì tem chờ bếp bấm bắt đầu mới in (cfg.tlate), nên lúc thu tiền không in tem
+// Quán chọn bill QR (cfg.bill) thì không in bill giấy, chỉ in phiếu bếp; khách quét mã trên màn hình khách
+async function printOrder(cfg, o, { bill = true, ticket = true, cups = cfg.tlate === '0', drawer = false } = {}) {
+  const page = (paper, lines) => packSlip(drawSlip(paper, lines)), pages = [];
+  if (cfg.printer === '1') { if (bill && cfg.bill !== 'qr') pages.push(page(cfg.paper, billLines(cfg, o))); if (ticket && cfg.ticket === '1' && o.lines.some((l) => !l.hour)) pages.push(page(cfg.paper, ticketLines(o))); }
+  const tem = cups ? temOf(cfg, o.lines.map((l, i) => ({ o, i }))) : [];
+  const what = [...(cfg.printer === '1' && bill && cfg.bill !== 'qr' ? ['bill'] : []), ...(cfg.printer === '1' && ticket && cfg.ticket === '1' && o.lines.some((l) => !l.hour) ? ['kit'] : []), ...(tem.length ? ['tem'] : [])];
+  return sendSlips(cfg, pages, tem, drawer && cfg.drawer === '1' && cfg.printer === '1', { oid: o.id, what });
+}
+async function sendSlips(cfg, pages, tem, drawer = false, ref = {}) {
+  if (!pages.length && !tem.length) return;
+  let r = await api('POST', '/print', { store: cfg.store, pages, tem: tem.slice(0, 60), drawer, ...ref });
+  for (let i = 60; i < tem.length; i += 60) r = { ...r, ...(({ terror }) => ({ terror }))(await api('POST', '/print', { store: cfg.store, tem: tem.slice(i, i + 60), ...ref })) }; // đơn rất lớn thì gửi tem thành nhiều lần
+  const e = printErrs(cfg, r);
+  if (e) throw new Error(e + L(pages.length ? '. Bill đang chờ, sẽ tự in khi máy in sẵn sàng trong 30 phút.' : '. Tem đang chờ, sẽ tự in khi máy in sẵn sàng trong 30 phút.'));
+}
+// Phần tổng của bill, nền xám: tạm tính, giảm giá (nếu có), tổng
+const billSum = (o) => { const n = o.lines.reduce((t, l) => t + (l.hour ? 1 : l.qty), 0), row = (a, b, c = '') => `<div class="row ${c}"><span class="g">${a}</span><span class="num">${b}</span></div>`; return `<div class="bsum">${row(`${L('Tạm tính')} <span class="mut">${n === 1 ? L('(1 món)') : L('({0} món)', n)}</span>`, money(o.total + (o.discount || 0)))}${o.discount ? row(`${L('Giảm giá')}${o.promo ? ` <span class="mut">${esc(o.promo)}</span>` : ''}`, '−' + money(o.discount), 'less') : ''}${row(L('Tổng'), money(o.total), 'sum')}</div>`; };
+const itemsOf = (o) => `<div class="list">${o.lines.map((l) => `<div class="row"><span class="g">${amount(l, L('giờ'))} x ${esc(itemName(l))}${l.tops.length || l.note || l.combo ? `<br><span class="mut">${esc([...comboOf(l), ...l.tops.map((t) => t.name), l.note].filter(Boolean).join(', '))}</span>` : ''}${l.cut ? `<br><span class="mut">${esc(`−${l.cut.kind === 'pct' ? l.cut.v + '%' : money(l.cut.v)} · ${L(l.cut.why)}`)}</span>` : ''}</span><span class="num">${money(l.sum)}</span></div>`).join('')}${billSum(o)}</div>`;
+// Dòng phụ dưới danh sách món, dùng chung cho popup đơn ở Admin và cột chi tiết ở Cashier
+// Ghi chú riêng của đơn: tiền khách đưa, giữ giá, hoàn tiền
+const orderMore = (o) => `${o.tag ? `<br>${L('Đơn web')}: ${esc(o.tag)}` : ''}${o.given > o.total ? `<br>${L('Khách đưa {0}, thối {1}', money(o.given), money(o.given - o.total))}` : ''}${o.fixed ? `<br>${L('Giữ giá lúc bán')}` : ''}${o.refund_at ? `<br>${o.refund_how === 'void' ? L('Đã hủy bill ({0}): {1}', esc(o.refund_by || ''), esc(o.refund_why)) : L('Đã hoàn bằng {0}: {1}', L(METHOD[o.refund_how]).toLowerCase(), esc(o.refund_why))}` : ''}${o.wait_at && !o.refund_at ? `<br><span class="warnt">${L('Bill sai, chờ hủy ({0})', esc(o.wait_by || ''))}</span>` : ''}`;
+// Thao tác kho trên bill đã thanh toán, dùng chung Cashier và Admin: khách đổi sang mang đi, sửa hình thức thanh toán, đánh dấu bill sai, hủy bill
+// Trả về [[nhãn, hàm]] theo quyền và trạng thái bill. after(): vẽ lại sau khi làm xong
+function billActs(o, after) {
+  if (!o || o.refund_at || o.del_at || o.a) return [];
+  const l = [];
+  if (o.ch === 'dine_in' && can(user, 'togo', 'sell')) l.push([L('Khách đổi sang mang đi'), () => toGo(o, after)]);
+  if (o.mode !== 'app' && can(user, 'pay_fix')) l.push([L('Sửa hình thức thanh toán'), () => payFix(o, after)]);
+  if (can(user, 'pay_fix')) l.push([L('Đổi kênh bán'), () => chFix(o, after)]);
+  if (can(user, 'void_mark', 'void')) l.push(o.wait_at ? [L('Bỏ đánh dấu chờ hủy'), async () => { await api('POST', `/orders/${o.id}/wait`, { off: true }); toast(L('Đã bỏ đánh dấu')); after(); }] : [L('Bill sai, chờ hủy'), () => markWait(o, after)]);
+  if (can(user, 'void')) l.push([L('Hủy bill'), () => voidBill(o, after)]);
+  if (Date.now() - o.at < 864e5 && can(user, 'sell')) l.push([L('Báo lại khách món xong'), async () => { try { await api('POST', `/orders/${o.id}/ring`, {}); toast(L('Đã báo lại khách')); } catch (e) { toast(e.message, true); } }]); // khách bật thông báo thì điện thoại kêu lại
+  return l;
+}
+// Chọn món nào, mấy ly (mặc định cả bill). Chỉ trừ thêm bao bì mang đi, không đổi tiền
+function toGo(o, after) {
+  const ls = o.lines.map((x, i) => ({ ...x, i })).filter((x) => !x.hour && x.qty > 0);
+  const pop = popup({ title: L('Khách đổi sang mang đi'), body: `<p class="mut">${L('Trừ thêm ly, nắp, ống hút mang đi cho số ly chọn. Tiền bill giữ nguyên.')}</p><div class="list">${ls.map((x) => `<label class="row"><span class="g">${esc(x.name)}${x.size ? ' ' + esc(x.size) : ''}</span><input class="in num" data-tg="${x.i}" type="number" min="0" max="${x.qty}" value="${x.qty}" aria-label="${esc(x.name)}"><span class="mut">/ ${x.qty}</span></label>`).join('')}</div>`, buttons: [{ label: L('Đổi sang mang đi'), cls: 'main', act: async () => {
+    const lines = [...pop.main.querySelectorAll('[data-tg]')].map((e) => ({ line: Number(e.dataset.tg), n: Math.min(Number(e.max), Math.max(0, Math.floor(Number(e.value) || 0))) })).filter((x) => x.n);
+    if (!lines.length) throw new Error(L('Chọn ít nhất một ly')); const r = await api('POST', `/orders/${o.id}/togo`, { lines }); pop.close(); toast(L('Đã trừ bao bì mang đi cho {0} ly', r.n)); after(); } }] });
+}
+function payFix(o, after) {
+  const pop = popup({ title: L('Sửa hình thức thanh toán {0}', shortNo(o)), body: `<p class="mut">${L('Chỉ sửa cách ghi nhận trên POS, không gọi hoàn tiền tới ngân hàng hay ví. Kho không đổi.')}</p>${select(L('Khách đã trả bằng'), 'to', [['cash', L('Tiền mặt')], ['transfer', L('Chuyển khoản')]], o.mode === 'cash' ? 'transfer' : 'cash')}${field(L('Ghi chú'), 'note', '', 'maxlength="200"')}`, buttons: [{ label: L('Lưu'), cls: 'main', act: async () => { await api('POST', `/orders/${o.id}/paymode`, { to: val(pop.main, 'to'), note: val(pop.main, 'note') }); pop.close(); toast(L('Đã sửa')); after(); } }] });
+}
+// Đổi kênh bán: dùng chung pick list kênh. Từ kênh app sang quầy thì chọn lại cách khách trả
+async function chFix(o, after) {
+  const chs = ((await api('GET', '/menu')).channels || []).filter((c) => c.id !== o.ch);
+  const pop = popup({ title: L('Đổi kênh bán {0}', shortNo(o)), body: `<p class="mut">${L('Đang ở kênh {0}. Tiền bill giữ nguyên, kho không đổi.', esc(wayOf(o)))}</p>${select(L('Kênh mới'), 'to', chs.map((c) => [c.id, c.name]), chs[0]?.id)}${o.mode === 'app' ? select(L('Khách đã trả bằng'), 'mode', [['transfer', L('Chuyển khoản')], ['cash', L('Tiền mặt')]], 'transfer') : ''}${field(L('Ghi chú'), 'note', '', 'maxlength="150"')}`, buttons: [{ label: L('Lưu'), cls: 'main', act: async () => { await api('POST', `/orders/${o.id}/chfix`, { to: val(pop.main, 'to'), mode: o.mode === 'app' ? val(pop.main, 'mode') : undefined, note: val(pop.main, 'note') }); pop.close(); toast(L('Đã đổi kênh')); after(); } }] });
+  const sel = pop.main.querySelector('[name=to]'), md = pop.main.querySelector('[name=mode]')?.closest('label, .fld, div');
+  if (sel && md) { const app = new Set(chs.filter((c) => c.kind === 'app').map((c) => c.id)), sync = () => (md.hidden = app.has(sel.value)); sel.onchange = sync; sync(); }
+}
+function markWait(o, after) {
+  const pop = popup({ title: L('Bill sai, chờ hủy {0}', shortNo(o)), body: `<p class="mut">${L('Chỉ đánh dấu, chưa hủy và chưa đổi kho. Người có quyền hủy sẽ duyệt cuối ngày.')}</p>${field(L('Số bill thay thế (nếu đã bấm lại)'), 'no', '', 'inputmode="numeric" maxlength="6" placeholder="#"')}`, buttons: [{ label: L('Đánh dấu'), cls: 'main', act: async () => { await api('POST', `/orders/${o.id}/wait`, { no: val(pop.main, 'no').replace(/\D/g, '') }); pop.close(); toast(L('Đã đánh dấu chờ hủy')); after(); } }] });
+}
+function voidBill(o, after) {
+  const pop = popup({ title: L('Hủy bill {0}', shortNo(o)), body: `<p>${L('Bill {0} ra khỏi doanh thu của ngày bán. Kho được trả lại theo giờ bán.', money(o.total))}</p>${chips(L('Lý do'), 'why', [['wrong', L('Bấm sai, đã bấm lại bill khác')], ['not_made', L('Khách hủy, chưa pha')], ['made', L('Khách hủy, đã pha (tính vào hàng hủy)')]], [o.wait_at ? 'wrong' : ''], true)}${field(L('Số bill thay thế (nếu có)'), 'no', '', 'inputmode="numeric" maxlength="6"')}${field(L('Ghi chú'), 'note', '', 'maxlength="200"')}${field(L('PIN của bạn'), 'pin', '', 'type="password" inputmode="numeric" maxlength="6" autocomplete="off"')}`, buttons: [{ label: L('Hủy bill'), cls: 'bad', act: async () => {
+    const why = picked(pop.main, 'why')[0]; if (!why) throw new Error(L('Chọn lý do hủy'));
+    await api('POST', `/orders/${o.id}/void`, { why, no: val(pop.main, 'no').replace(/\D/g, ''), note: val(pop.main, 'note'), pin: val(pop.main, 'pin') }); pop.close(); toast(L('Đã hủy bill')); after(); } }] });
+  chipTaps(pop.main);
+}
+const orderNote = (o, place = '') => `<p class="mut">${[place, wayOf(o), o.seller, o.client_phone && L('Khách: {0}', [o.client_name, o.client_phone].filter(Boolean).join(' ')), o.mode === 'transfer' && o.memo, o.vat ? L('VAT {0}', money(o.vat)) + (typeof feeOf === 'function' && feeOf(o) ? ' · ' + L('Hoa hồng app {0}', money(feeOf(o))) + (o.fee_vat || o.fee_x ? ` (${[o.fee_x ? L('phí chương trình {0}', money(o.fee_x)) : '', o.fee_vat ? L('gồm VAT phí {0}', money(o.fee_vat)) : ''].filter(Boolean).join(', ')})` : '') : '') + ' · ' + L('Net {0}', money(o.total - o.vat - (typeof feeOf === 'function' ? feeOf(o) : 0))) : ''].filter(Boolean).map(esc).join(' · ')}${orderMore(o)}</p>`;
+const orderRow = (o, attr, tag = '') => `<button class="row" ${attr}><span class="g"><b>${shortNo(o)}</b> <span class="mut">${timeOf(o.at)} · ${esc(wayOf(o))}${o.no && o.label ? ' · Offline #' + esc(o.label) : ''}${o.refund_at ? ' · ' + L('đã hoàn') : ''}</span>${tag}<br><span class="mut">${esc(brief(o))}</span></span><span class="num">${money(o.total)}</span></button>`;
+
+Object.assign(EN, { 'Bán hàng': 'Sales', 'Số đơn': 'Orders', 'Doanh thu': 'Revenue', 'Giảm giá': 'Discounts', 'Hoàn tiền ({0} đơn)': 'Refunds ({0} orders)', 'Theo kênh': 'By channel', 'Tiền mặt trong két': 'Cash in drawer', 'Lệch': 'Difference', 'Mở ca: {0}, {1}': 'Opened: {0}, {1}', 'Kết ca: {0}, {1}': 'Closed: {0}, {1}', 'Lúc mở ca, két {0} so với ca trước để lại': 'At opening, drawer was {0} vs. what the last shift left', 'Cửa hàng này chưa cài máy in bill': 'This store has no receipt printer', 'Món đã bán ({0})': 'Items sold ({0})', 'Phải có lúc này': 'Expected now', 'Đơn hoàn tiền': 'Refunded orders', 'Đơn đã xoá': 'Deleted orders', 'Nhân viên trong ca': 'Staff on shift', 'đang làm': 'working', '{0} giờ': '{0} h', 'Xem lúc {0}, ca chưa kết': 'Viewed at {0}, shift still open', 'Báo cáo giữa ca': 'Mid-shift report', 'Số liệu': 'Numbers', 'Món ({0})': 'Items ({0})', 'Chưa bán món nào': 'No items sold yet' });
+// ---- Báo cáo ca: dùng chung cho Cashier (xem và in ngay khi kết ca) và Admin (xem lại). tr là hàm dịch, bản in luôn tiếng Việt ----
+const viT = (t, ...a) => t.replace(/\{(\d)\}/g, (_, i) => a[i]), dtOf = (t) => new Date(t).toLocaleString('vi-VN', { timeZone: 'Asia/Ho_Chi_Minh', dateStyle: 'short', timeStyle: 'short' });
+// r.counted trống là ca đang chạy (xem giữa ca): chỉ có số phải có, chưa có đếm và lệch. fold: mục dài, trên màn hình thì gập lại, bản in bỏ qua
+function shiftReport(r, tr = L) {
+  const s = typeof r.sum === 'string' ? JSON.parse(r.sum || '{}') : r.sum || {}, M = s.modes || {}, live = r.counted == null, want = live ? r.open + r.sales - r.backs - r.outs : r.counted - r.diff, d = (v) => (v ? (v > 0 ? '+' : '−') + money(Math.abs(v)) : tr('Khớp'));
+  const by = (x) => (x.by ? ' · ' + x.by : ''), num = (x) => '#' + String(x.no).padStart(3, '0');
+  return [...(s.orders === undefined ? [] : [{ h: tr('Bán hàng'), rows: [[tr('Số đơn'), String(s.orders)], [tr('Doanh thu'), money(s.total), 1], ...['cash', 'transfer', 'app'].filter((k) => M[k]).map((k) => ['· ' + tr(METHOD[k]) + ` (${M[k].n})`, money(M[k].t)]), ...(s.discount ? [[tr('Giảm giá'), '−' + money(s.discount)]] : []), ...(s.refunds?.n ? [[tr('Hoàn tiền ({0} đơn)', s.refunds.n), '−' + money(s.refunds.t)]] : [])] }, ...(s.chans?.length ? [{ h: tr('Theo kênh'), rows: s.chans.map((c) => [`${c.name} (${c.n})`, money(c.t)]) }] : [])]),
+    ...(s.items?.length ? [{ h: tr('Món đã bán ({0})', String(s.items.reduce((n, x) => n + x.n, 0)).replace('.', ',')), fold: 1, rows: s.items.map((x) => [`${String(x.n).replace('.', ',')} x ${x.name}`, money(x.t)]) }] : []),
+    ...(r.open == null ? [] : [{ h: tr('Tiền mặt trong két'), rows: [[tr('Tiền đầu ca'), money(r.open)], [tr('Bán tiền mặt'), money(r.sales)], ...(r.backs ? [[tr('Hoàn tiền mặt'), '−' + money(r.backs)]] : []), ...(r.outs ? [[tr('Chi từ két'), '−' + money(r.outs)]] : []), ...(live ? [[tr('Phải có lúc này'), money(want), 1]] : [[tr('Phải có'), money(want)], [tr('Đếm được'), money(r.counted)], [tr('Lệch'), d(r.diff), 1], [tr('Để lại'), money(r.keep)], [tr('Mang về'), money(r.counted - r.keep)]])] }]),
+    ...(s.outs?.length ? [{ h: tr('Chi từ két'), rows: s.outs.map((x) => [`${timeOf(x.at)} ${x.what}${x.note ? ': ' + x.note : ''}${by(x)}`, '−' + money(x.t)]) }] : []),
+    ...(s.backs?.length ? [{ h: tr('Đơn hoàn tiền'), rows: s.backs.map((x) => [`${num(x)} ${timeOf(x.at)} · ${tr(METHOD[x.how] || '')}${x.why ? ': ' + x.why : ''}${by(x)}`, money(x.t)]) }] : []),
+    ...(s.dels?.length ? [{ h: tr('Đơn đã xoá'), rows: s.dels.map((x) => [`${num(x)} ${timeOf(x.at)}${x.why ? ': ' + x.why : ''}${by(x)}`, money(x.t)]) }] : []),
+    ...(s.staff?.length ? [{ h: tr('Nhân viên trong ca'), rows: s.staff.map((x) => [`${x.name} · ${timeOf(x.t_in)}–${x.t_out ? timeOf(x.t_out) : tr('đang làm')}`, tr('{0} giờ', String(x.h).replace('.', ','))]) }] : [])];
+}
+const shiftWho = (r, tr = L) => [tr('Mở ca: {0}, {1}', r.open_by || '–', dtOf(r.from_at)), r.counted == null ? tr('Xem lúc {0}, ca chưa kết', dtOf(r.at)) : tr('Kết ca: {0}, {1}', r.by, dtOf(r.at)), ...(r.open_diff ? [tr('Lúc mở ca, két {0} so với ca trước để lại', (r.open_diff > 0 ? 'dư ' : 'thiếu ') + money(Math.abs(r.open_diff)))] : [])];
+const shiftRow = ([a, b, k]) => `<div class="row"><span class="g">${k ? `<b>${esc(a)}</b>` : esc(a)}</span><b class="num">${esc(b)}</b></div>`;
+const shiftHtml = (r, folds = true) => `<p class="mut">${shiftWho(r).map(esc).join('<br>')}</p>${shiftReport(r).filter((x) => folds || !x.fold).map((x) => (x.fold ? `<details class="sfold"><summary><h4>${esc(x.h)}</h4></summary><div class="list">${x.rows.map(shiftRow).join('')}</div></details>` : `<h4>${esc(x.h)}</h4><div class="list">${x.rows.map(shiftRow).join('')}</div>`)).join('')}${r.note ? `<p class="mut">${L('Ghi chú')}: ${esc(r.note)}</p>` : ''}`;
+// Báo cáo ca hai thẻ: Số liệu (tiền, kênh, chi, hoàn, nhân viên) và Món (món đã bán, nhiều nhất lên đầu)
+const shiftTabs = (r) => {
+  const s = typeof r.sum === 'string' ? JSON.parse(r.sum || '{}') : r.sum || {}, it = s.items || [], n = String(it.reduce((a, x) => a + x.n, 0)).replace('.', ',');
+  const items = it.length ? `<div class="list">${it.map((x) => `<div class="row"><span class="g"><b class="num">${String(x.n).replace('.', ',')}</b> × ${esc(x.name)}</span><span class="num">${money(x.t)}</span></div>`).join('')}</div>` : `<p class="mut">${L('Chưa bán món nào')}</p>`;
+  return `<div class="seg type stab" role="tablist"><button type="button" role="tab" data-stab="0" class="on">${L('Số liệu')}</button><button type="button" role="tab" data-stab="1">${L('Món ({0})', n)}</button></div><div data-sp="0">${shiftHtml(r, false)}</div><div data-sp="1" hidden>${items}</div>`;
+};
+// Thanh tab dùng chung trong popup: tabsBar(['A', 'B']) rồi các khung <div data-sp="0">, <div data-sp="1" hidden> ngay sau nó
+const tabsBar = (labels) => `<div class="seg type stab" role="tablist">${labels.map((t, i) => `<button type="button" role="tab" data-stab="${i}" class="${i ? '' : 'on'}">${esc(t)}</button>`).join('')}</div>`;
+document.addEventListener('click', (e) => { const b = e.target.closest('[data-stab]'); if (!b) return; const w = b.closest('.stab').parentElement; w.querySelectorAll('[data-stab]').forEach((x) => x.classList.toggle('on', x === b)); w.querySelectorAll(':scope > [data-sp]').forEach((p) => (p.hidden = p.dataset.sp !== b.dataset.stab)); });
+function shiftLines(cfg, r, place) {
+  const L2 = [{ t: r.counted == null ? 'BÁO CÁO GIỮA CA' : 'BÁO CÁO CA', s: 36, b: 1, c: 1 }, { t: place || cfg.address, s: 22, c: 1 }, { hr: 1 }, ...shiftWho(r, viT).map((t) => ({ t, s: 22 }))];
+  for (const x of shiftReport(r, viT).filter((y) => !y.fold)) L2.push({ hr: 1 }, { t: x.h.toUpperCase(), s: 24, b: 1 }, ...x.rows.map(([t, v, k]) => ({ t, r: v, s: k ? 26 : 22, b: k ? 1 : 0 })));
+  if (r.note) L2.push({ hr: 1 }, { t: 'Ghi chú: ' + r.note, s: 22 });
+  if (r.counted != null) L2.push({ t: ' ', s: 10 }, { t: 'Ký tên', s: 22, c: 1 }, { t: ' ', s: 60 });
+  return L2;
+}
+const printShift = (cfg, r, place) => { if (cfg.printer !== '1') throw new Error(L('Cửa hàng này chưa cài máy in bill')); return sendSlips(cfg, [packSlip(drawSlip(cfg.paper, shiftLines(cfg, r, place)))], []); };
+// ---- VietQR: tạo mã ngay trên máy nên mất mạng vẫn hiện được (chuẩn NAPAS/EMVCo) ----
+// Ảnh mã QR của một chữ hay một đường link
+const qrPic = (t, size = 8) => { const q = qrcode(0, 'M'); q.addData(t); q.make(); return q.createDataURL(size, size * 2); };
+let snd; // tiếng báo đơn mới, dùng ở Bếp và đơn web. iPad chỉ cho phát tiếng sau khi có người chạm vào màn hình
+const audio = () => { try { snd ||= new (window.AudioContext || window.webkitAudioContext)(); if (snd.state !== 'running') snd.resume(); } catch {} };
+const ding = () => { if (snd?.state !== 'running') return; [[880, 0], [1175, 0.16]].forEach(([f, t]) => { const o = snd.createOscillator(), g = snd.createGain(), at = snd.currentTime + t; o.frequency.value = f; g.gain.setValueAtTime(0.0001, at); g.gain.exponentialRampToValueAtTime(0.5, at + 0.02); g.gain.exponentialRampToValueAtTime(0.0001, at + 0.5); o.connect(g).connect(snd.destination); o.start(at); o.stop(at + 0.55); }); };
+function vietqr(cfg, amount, memo) {
+  const t = (id, v) => id + String(v.length).padStart(2, '0') + v;
+  const s = t('00', '01') + t('01', '12') + t('38', t('00', 'A000000727') + t('01', t('00', cfg.bank_bin) + t('01', cfg.bank_acc)) + t('02', 'QRIBFTTA')) + t('53', '704') + t('54', String(amount)) + t('58', 'VN') + t('62', t('08', memo)) + '6304';
+  let c = 0xffff;
+  for (const ch of s) { c ^= ch.charCodeAt(0) << 8; for (let i = 0; i < 8; i++) c = (c & 0x8000 ? (c << 1) ^ 0x1021 : c << 1) & 0xffff; }
+  const q = qrcode(0, 'M'); q.addData(s + c.toString(16).toUpperCase().padStart(4, '0')); q.make();
+  return q.createDataURL(10, 10);
+}
+// Đường link bill điện tử của một đơn: khách quét mã QR là mở trang đơn trên web của quán (món nào xong, tiền, giảm giá)
+const billLink = (cfg, o) => (cfg.web && o?.id && !o.app ? cfg.web + '?don=' + o.id : '');
+const billQr = (cfg, o) => { const u = billLink(cfg, o); return u && typeof qrcode === 'function' ? `<div class="qrc"><img alt="" src="${qrPic(u, 6)}"><span>${L('Quét mã để nhận bill trên điện thoại')}</span></div>` : ''; };

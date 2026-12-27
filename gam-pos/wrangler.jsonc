@@ -1,0 +1,14 @@
+{
+  "$schema": "node_modules/wrangler/config-schema.json",
+  "name": "gam-pos",
+  "main": "src/main.js",
+  "compatibility_date": "2026-12-01",
+  "compatibility_flags": ["nodejs_compat"],
+  "browser": { "binding": "BROWSER" },
+  "workers_dev": false,
+  "routes": [{ "pattern": "gc.gampos.com", "custom_domain": true }, { "pattern": "gamcoffee.gampos.com", "custom_domain": true }],
+  "assets": { "directory": "./public", "html_handling": "auto-trailing-slash" },
+  "send_email": [{ "name": "EMAIL" }],
+  "d1_databases": [{ "binding": "DB", "database_name": "gam-pos", "database_id": "ef550abc-5101-4e4d-880a-e5e238f2326c", "migrations_dir": "migrations" }],
+  "observability": { "enabled": false }
+}

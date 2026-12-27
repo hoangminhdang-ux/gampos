@@ -1,0 +1,436 @@
+// Admin: kho tự động. Nguyên liệu và giá, công thức theo size × nóng/đá × loại đơn, tác dụng option, tồn kho, sổ kho, kiểm kê, xuất kho theo mã
+Object.assign(EN, {
+  'Nguyên liệu & giá': 'Ingredients & prices', 'Sổ kho': 'Stock log', 'Kiểm kê': 'Stock count', 'Xuất kho': 'Stock out', 'Nhập xuất': 'Stock movements', 'ĐV': 'Unit', 'Đầu kỳ': 'Opening', 'Nhập': 'In', 'Hủy, test, nội bộ': 'Waste, test, internal', 'Chuyển, sản xuất': 'Transfers, production', 'Trả NCC': 'Returns', 'Điều chỉnh': 'Adjustments', 'Cuối kỳ': 'Closing', 'Tiền xuất': 'Out value', 'Mọi vận động kho trong khoảng đã chọn, theo mã. Bấm một dòng để truy vết. Điều chỉnh là chênh lệch ghi khi kiểm kê.': 'Every stock movement in the selected period, by item. Click a row to trace it. Adjustments are differences recorded at stock counts.', 'Không có vận động kho trong khoảng này': 'No stock movements in this period', 'Option & kho': 'Options & stock', 'Mã': 'Code', 'Đơn vị kho': 'Stock unit', 'Quy đổi': 'Conversions', 'Giá / đơn vị kho': 'Price / stock unit', 'Thiếu giá': 'No price', 'Ngưng dùng': 'Inactive',
+  'Nguyên liệu mua vào': 'Bought ingredient', 'GAM tự làm (P)': 'Made in-house (P)', 'Hàng bán sẵn': 'Ready-made goods', 'Đồ pha sẵn': 'Prep mix', 'Sửa giá': 'Change price', 'Lịch sử giá': 'Price history', 'Hiệu lực từ': 'Effective from', 'Sửa giá hàng loạt': 'Bulk prices', 'Chưa nhập': 'Not entered', 'Không dùng gì': 'Uses nothing',
+  'Tại chỗ': 'Dine-in', 'Mang đi': 'Takeaway', 'Giao hàng': 'Delivery', 'Đá': 'Iced', 'Nóng': 'Hot', 'Mọi size': 'All sizes', 'Nháp': 'Draft', 'Áp dụng': 'Apply', 'Lưu nháp': 'Save draft', 'Sao chép từ…': 'Copy from…', 'Đủ': 'Complete', 'Thiếu nguyên liệu': 'Missing ingredients', 'Thiếu bao bì': 'Missing packaging', 'Thiếu size L': 'Missing size L', 'Thiếu nóng': 'Missing hot', 'Có mã thiếu giá': 'Has unpriced codes',
+});
+const RR = Math.round;
+const KIND_NAME = { food: 'Nguyên liệu mua vào', own: 'GAM tự làm (P)', resale: 'Hàng bán sẵn', pack: 'Bao bì', prep: 'Đồ pha sẵn' }, KIND_CODE = { food: 'N', own: 'P', resale: 'H', pack: 'D', prep: 'B' };
+const TEMP_NAME = { '': 'Mọi loại', iced: 'Đá', hot: 'Nóng' }, OT_NAME = { '': 'Mọi loại đơn', dine_in: 'Tại chỗ', takeaway: 'Mang đi', delivery: 'Giao hàng' };
+const LEDGER_NAME = { SALE: 'Bán', PURCHASE: 'Nhập mua', TRANSFER_IN: 'Nhận chuyển', TRANSFER_OUT: 'Chuyển đi', PRODUCE_IN: 'Sản xuất ra', PRODUCE_OUT: 'Xuất sản xuất', RETURN: 'Trả NCC', WASTE: 'Hủy', TEST: 'Test', INTERNAL: 'Nội bộ', COUNT_ADJUST: 'Điều chỉnh kiểm kê', OPENING: 'Tồn đầu' };
+let K = null, KF = ''; // K: dữ liệu kho tải từ /kho. KF: bộ lọc trang công thức
+const kload = async () => (K = await api('GET', '/kho'));
+const kIng = (i) => K.ings.find((x) => x.id === i), seeCost = () => can(user, 'cost', 'price');
+const kUnits = (i) => { const x = kIng(i); return x ? [[x.unit, x.unit], ...K.units.filter((u) => u.ing === i).map((u) => [u.unit, `${u.unit} (${numOf(u.factor, 4)} ${x.unit})`])] : []; };
+const kFactor = (i, unit) => (unit === kIng(i)?.unit ? 1 : K.units.find((u) => u.ing === i && u.unit === unit)?.factor || 1);
+const qtyText = (q, i) => `${numOf(q, 4)} ${esc(kIng(i)?.unit || '')}`;
+// Giá một đơn vị kho đang hiệu lực; null = thiếu giá
+const priceNow = (i) => { const x = kIng(i); return x?.kind === 'prep' && !x.stocked ? prepCost(i) : x?.price ?? null; };
+
+// ---- Chọn công thức giống máy chủ: khớp cụ thể nhất, lùi về '' (mọi loại). Không lùi ngang ----
+const liveSet = (s, at = K.now) => s.st === 'active' && s.from_at != null && s.from_at <= at && (s.to_at == null || s.to_at > at);
+function kPick(owner, part, size, temp, otype) {
+  const l = K.sets.filter((s) => s.owner === owner && s.part === part && liveSet(s)), ss = [...new Set([size, ''])], ts = [...new Set([temp, ''])];
+  const os = part === 'pack' ? [...new Set(otype === 'delivery' ? ['delivery', 'takeaway', ''] : [otype, ''])] : [''];
+  for (const o of os) for (const s of ss) for (const t of ts) { const x = l.find((y) => y.otype === o && y.size === s && y.temp === t); if (x) return x; }
+  return null;
+}
+const draftOf = (owner, part, size, temp, otype) => K.sets.find((s) => s.st === 'draft' && s.owner === owner && s.part === part && s.size === size && s.temp === temp && s.otype === otype);
+// Món có cho chọn nóng không (có option tác dụng "nóng")
+const hotOpts = () => new Set(K.fx.filter((f) => f.fx === 'temp' && f.val === 'hot').map((f) => f.opt));
+const optGroup = (o) => D.tops.find((g) => g.list.some((x) => x.id === o));
+const itemHot = (p) => { const h = hotOpts(); return p.tops.some((t) => h.has(t) || [...h].some((x) => optGroup(x)?.id === t)); };
+const sizesOf = (p) => (p.sizes.length ? p.sizes.map((s) => [s.id, s.name]) : [['', L('Mọi size')]]);
+const tempsOf = (p) => (itemHot(p) ? [['iced', L('Đá')], ['hot', L('Nóng')]] : [['', '']]);
+// Giá vốn một bộ dòng (bung đồ pha sẵn). null nếu có mã thiếu giá
+function linesCost(lines, d = 0) {
+  let n = 0;
+  for (const l of lines) { const x = kIng(l.ing); if (!x) continue; const p = x.kind === 'prep' ? prepCost(l.ing, d + 1) : x.price; if (p == null) return null; n += l.qty * p; }
+  return n;
+}
+function prepCost(i, d = 0) { const x = kIng(i); if (d > 6) return null; const s = kPick(i, 'ing', '', '', ''); if (!s || !s.lines.length) return null; const c = linesCost(s.lines, d); return c == null ? null : c / (x.pack || 1); }
+const missPrice = (lines, d = 0) => lines.some((l) => { const x = kIng(l.ing); return x && (x.kind === 'prep' ? d < 6 && (() => { const s = kPick(l.ing, 'ing', '', '', ''); return !s || missPrice(s.lines, d + 1); })() : x.price == null); });
+
+// Tình trạng công thức của một món: những ô thiếu
+function coverage(p) {
+  if (p.combo?.length) { const l = p.combo.map((c) => byId(D.items, c.item)).filter(Boolean).map(coverage), out = { ing: l.flatMap((x) => x.ing), pack: l.flatMap((x) => x.pack), L: l.some((x) => x.L), hot: l.some((x) => x.hot), price: l.some((x) => x.price), combo: true }; out.ok = !out.ing.length && !out.pack.length; return out; }
+  const out = { ing: [], pack: [], L: false, hot: false, price: false, ok: true }, sz = sizesOf(p), tp = tempsOf(p);
+  for (const [s, sn] of sz) for (const [t] of tp) {
+    const a = kPick(p.id, 'ing', s, t, ''); if (!a) { out.ing.push([s, t]); if (sn === 'L') out.L = true; if (t === 'hot') out.hot = true; } else if (missPrice(a.lines)) out.price = true;
+    for (const o of ['dine_in', 'takeaway']) { const b = kPick(p.id, 'pack', s, t, o); if (!b) { out.pack.push([s, t, o]); if (sn === 'L') out.L = true; if (t === 'hot') out.hot = true; } else if (missPrice(b.lines)) out.price = true; }
+  }
+  out.ok = !out.ing.length && !out.pack.length; return out;
+}
+// Giá vốn tham khảo: size đầu, đá, mang đi
+function refCost(p) {
+  if (p.combo?.length) { let n = 0; for (const c of p.combo) { const q = byId(D.items, c.item); if (!q) return null; const sz = c.size || sizesOf(q)[0][0], [t] = tempsOf(q)[0], a = kPick(q.id, 'ing', sz, t, ''), b = kPick(q.id, 'pack', sz, t, 'takeaway'), x = a && linesCost(a.lines), y = b && linesCost(b.lines); if (x == null || y == null) return null; n += (x + y) * c.qty; } return n; }
+  const [s] = sizesOf(p)[0], [t] = tempsOf(p)[0], a = kPick(p.id, 'ing', s, t, ''), b = kPick(p.id, 'pack', s, t, 'takeaway');
+  if (!a || !b) return null; const x = linesCost(a.lines), y = linesCost(b.lines); return x == null || y == null ? null : x + y;
+}
+
+// ---- Trang Công thức ----
+function vRcp() {
+  acts();
+  show(['/kho'], (k) => {
+    K = k; const F = [['', 'Tất cả'], ['ok', 'Đủ'], ['ing', 'Thiếu nguyên liệu'], ['pack', 'Thiếu bao bì'], ['L', 'Thiếu size L'], ['hot', 'Thiếu nóng'], ['price', 'Có mã thiếu giá'], ['prep', 'Đồ pha sẵn']];
+    const items = D.items.filter((p) => !p.gone), cv = new Map(items.map((p) => [p.id, coverage(p)])), hit = (p) => { const c = cv.get(p.id); return !KF || (KF === 'ok' ? c.ok : KF === 'ing' ? c.ing.length : KF === 'pack' ? c.pack.length : c[KF]); };
+    const cnt = (f) => (f === 'prep' ? K.ings.filter((i) => i.kind === 'prep' && !i.gone).length : items.filter((p) => { const c = cv.get(p.id); return !f || (f === 'ok' ? c.ok : f === 'ing' ? c.ing.length : f === 'pack' ? c.pack.length : c[f]); }).length);
+    const bar = `<div class="bar flt"><nav class="pick">${F.map(([k2, t]) => `<button class="btn sm" data-kf="${k2}" aria-pressed="${k2 === KF}">${L(t)} (${cnt(k2)})</button>`).join('')}</nav></div>`;
+    const st = (c) => (c.ok ? pill(L('Đủ'), 'ok') : [c.ing.length ? pill(L('Thiếu nguyên liệu ({0})', c.ing.length), 'warn') : '', c.pack.length ? pill(L('Thiếu bao bì ({0})', c.pack.length), 'warn') : ''].join(' ')) + (c.price ? ' ' + pill(L('Thiếu giá'), 'warn') : '');
+    let body;
+    if (KF === 'prep') body = grid([[L('Đồ pha sẵn'), 'k'], [L('Một mẻ'), 'n'], [L('Trạng thái'), ''], ...(seeCost() ? [[L('Giá vốn / đơn vị'), 'n']] : [])], K.ings.filter((i) => i.kind === 'prep' && !i.gone).map((i) => { const s = kPick(i.id, 'ing', '', '', ''), c = prepCost(i.id); return { attr: `data-kp="${esc(i.id)}"`, c: [esc(i.name), `${numOf(i.pack)} ${esc(i.unit)}`, s ? (draftOf(i.id, 'ing', '', '', '') ? pill(L('Nháp'), 'warn') + ' ' : '') + pill(L('{0} dòng', s.lines.length), 'ok') : pill(L('Chưa nhập'), 'warn'), ...(seeCost() ? [c == null ? pill(L('Thiếu giá'), 'warn') : money(RR(c * 100) / 100)] : [])] }; }), L('Chưa có đồ pha sẵn. Thêm ở Kho › Nguyên liệu & giá, loại "Đồ pha sẵn".'));
+    else body = grid([[L('Món'), 'k'], [L('Giá'), 'n'], [L('Trạng thái'), 'w'], ...(seeCost() ? [[L('Giá vốn'), 'n'], [L('Tỷ lệ vốn'), 'n']] : [])], D.cats.flatMap((g) => { const l = items.filter((p) => p.cat === g.id && hit(p)); return l.length ? [{ head: esc(g.name) }, ...l.map((p) => { const c = refCost(p); return { attr: `data-ki="${esc(p.id)}"`, c: [esc(p.name), money(p.price), st(cv.get(p.id)), ...(seeCost() ? [c == null ? none : money(RR(c)), c == null ? '' : pctOf(c, p.sizes[0]?.price || p.price)] : [])] }; })] : []; }), L('Không có món nào'));
+    $('#sv').innerHTML = `${bar}<p class="mut">${L('Giá vốn tham khảo: size đầu, đá, mang đi. Bấm một món để nhập công thức theo size, nóng/đá và tại chỗ/mang đi.')}</p>${body}`;
+    each('kf', (f) => { KF = f; vRcp(); }); each('ki', (i) => { const p = byId(D.items, i); if (p.combo?.length) return toast(L('Combo trừ kho theo từng món con. Sửa công thức ở món con, sửa thành phần combo ở Menu › Món.')); recipeItem(p); }); each('kp', (i) => recipeCell({ owner: i, part: 'ing', size: '', temp: '', otype: '', title: kIng(i).name, prep: kIng(i) }, vRcp));
+  });
+}
+
+// Một món: hai phần tách riêng. Nguyên liệu theo size × nóng/đá; bao bì theo (size, nóng/đá) × loại đơn
+function recipeItem(p) {
+  let part = 'ing';
+  const pop = popup({ big: true, cls: 'wide', title: L('Công thức: {0}', p.name), body: '<div id="ri"></div>', buttons: [{ label: L('Đóng'), cls: 'main', act: () => pop.close() }] });
+  const draw = () => {
+    const sz = sizesOf(p), tp = tempsOf(p), cell = (s, t, o) => {
+      const pt = part, set = kPick(p.id, pt, s, t, o), dr = draftOf(p.id, pt, s, t, o), shared = set && (set.size !== s || set.temp !== t || set.otype !== o), c = set && seeCost() ? linesCost(set.lines) : null;
+      const txt = !set ? `<span class="warnt">${L('Chưa nhập')}</span>` : set.empty ? L('Không dùng gì') : `${L('{0} dòng', set.lines.length)}${seeCost() ? ' · ' + (c == null ? `<span class="warnt">${L('Thiếu giá')}</span>` : money(RR(c))) : ''}`;
+      return `<button class="btn rcell" data-rc="${esc(JSON.stringify([s, t, o]))}">${txt}${shared ? `<small class="mut">${L('dùng ô chung')}</small>` : ''}${dr ? ` ${pill(L('Nháp'), 'warn')}` : ''}</button>`;
+    };
+    const head = `<div class="seg type stab"><button type="button" data-rp2="ing" class="${part === 'ing' ? 'on' : ''}">${L('Nguyên liệu')}</button><button type="button" data-rp2="pack" class="${part === 'pack' ? 'on' : ''}">${L('Bao bì')}</button></div>`;
+    const rows = part === 'ing' ? sz.map(([s, sn]) => `<tr><th>${esc(sn)}</th>${tp.map(([t]) => `<td>${cell(s, t, '')}</td>`).join('')}</tr>`) : sz.flatMap(([s, sn]) => tp.map(([t, tn]) => `<tr><th>${esc(sn)}${tn ? ' ' + esc(tn) : ''}</th>${['dine_in', 'takeaway', 'delivery'].map((o) => `<td>${cell(s, t, o)}</td>`).join('')}</tr>`));
+    const cols = part === 'ing' ? tp.map(([, tn]) => `<th>${esc(tn || L('Mọi loại'))}</th>`) : ['Tại chỗ', 'Mang đi', 'Giao hàng'].map((x) => `<th>${L(x)}</th>`);
+    $('#ri', pop.main).innerHTML = `${head}<p class="mut">${part === 'ing' ? L('Mỗi ô là lượng nguyên liệu cho một ly. Thiếu ô nào thì món bán ra ở ô đó báo "chưa có công thức", không tự lấy của ô khác.') : L('Tại chỗ thường không dùng bao bì mang đi: bấm ô rồi chọn "Không dùng gì". Giao hàng để trống thì dùng của mang đi.')}</p><table class="rgrid"><thead><tr><th></th>${cols.join('')}</tr></thead><tbody>${rows.join('')}</tbody></table>${seeCost() ? `<div id="rsum2"></div>` : ''}`;
+    $('#ri', pop.main).querySelectorAll('[data-rp2]').forEach((b) => (b.onclick = () => { part = b.dataset.rp2; draw(); }));
+    $('#ri', pop.main).querySelectorAll('[data-rc]').forEach((b) => (b.onclick = () => { const [s, t, o] = JSON.parse(b.dataset.rc); recipeCell({ owner: p.id, part, size: s, temp: t, otype: o, title: `${p.name} · ${[sz.find((x) => x[0] === s)?.[1], tp.find((x) => x[0] === t)?.[1], o && L(OT_NAME[o])].filter(Boolean).join(' · ')}`, item: p }, async () => { await kload(); draw(); }); }));
+    if ($('#rsum2', pop.main)) { const [s] = sz[0], [t] = tp[0], a = kPick(p.id, 'ing', s, t, ''), price = p.sizes[0]?.price || p.price, line = (o) => { const b = kPick(p.id, 'pack', s, t, o), x = a && linesCost(a.lines), y = b && linesCost(b.lines); return x == null || y == null ? `<td>${none}</td><td></td><td></td>` : `<td class="num">${money(RR(x + y))}</td><td class="num">${money(RR(price - x - y))}</td><td class="num">${pctOf(x + y, price)}</td>`; };
+      $('#rsum2', pop.main).innerHTML = `<h4>${L('Giá vốn {0}', [sz[0][1], tp[0][1]].filter(Boolean).join(' '))}</h4><table class="rgrid sm"><thead><tr><th></th><th>${L('Giá vốn')}</th><th>${L('Lãi gộp')}</th><th>${L('Tỷ lệ vốn')}</th></tr></thead><tbody>${['dine_in', 'takeaway'].map((o) => `<tr><th>${L(OT_NAME[o])} · ${money(price)}</th>${line(o)}</tr>`).join('')}</tbody></table>`; }
+  };
+  draw();
+}
+
+// Một ô công thức: sửa thành bản nháp, áp dụng từ giờ chỉ định. Bản đang chạy giữ nguyên tới lúc đó
+function recipeCell(sc, after) {
+  const cur = kPick(sc.owner, sc.part, sc.size, sc.temp, sc.otype), exact = cur && cur.size === sc.size && cur.temp === sc.temp && cur.otype === sc.otype, dr0 = draftOf(sc.owner, sc.part, sc.size, sc.temp, sc.otype);
+  const base = dr0 || cur, mayEdit = can(user, 'recipe');
+  const ingList = K.ings.filter((i) => !i.gone && i.id !== sc.owner && (sc.part === 'pack' ? i.kind === 'pack' : i.kind !== 'pack')), hist = K.sets.filter((s) => s.owner === sc.owner && s.part === sc.part && s.size === sc.size && s.temp === sc.temp && s.otype === sc.otype && s.st === 'active').sort((a, z) => z.from_at - a.from_at);
+  const pop = popup({ big: true, cls: 'wide', title: sc.title, body: `<p class="mut">${sc.prep ? L('Ghi nguyên liệu cho một mẻ ra {0}. Bán ra trừ kho theo nguyên liệu gốc.', `${numOf(sc.prep.pack)} ${sc.prep.unit}`) : sc.part === 'pack' ? L('Bao bì cho một ly.') : L('Nguyên liệu cho một ly. Gõ theo đơn vị quen dùng, máy tự đổi ra đơn vị kho.')}</p>
+    ${cur && !exact ? `<p class="mut">${L('Ô này đang dùng công thức chung ({0}). Lưu ở đây sẽ tạo công thức riêng cho ô này.', [cur.size ? '' : L('Mọi size'), cur.temp ? '' : L('Mọi loại'), sc.part === 'pack' && !cur.otype ? L('Mọi loại đơn') : ''].filter(Boolean).join(', '))}</p>` : ''}
+    ${dr0 ? `<p>${pill(L('Nháp'), 'warn')} ${L('Đang sửa bản nháp, chưa áp dụng.')}</p>` : ''}
+    <div class="rl" id="rl"></div>${mayEdit ? `<div class="bar"><button class="btn sm" id="ra">${L('Thêm dòng')}</button><button class="btn sm" id="rcp">${L('Sao chép từ…')}</button>${check(L('Không dùng gì'), 'empty', base?.empty)}</div>` : ''}
+    <div id="rt"></div>${hist.length ? `<details class="sfold"><summary><h4>${L('Các bản đã áp dụng')}</h4></summary><div class="list">${hist.map((s) => `<div class="row"><span class="g">${L('Từ {0}', s.from_at ? when(s.from_at) : L('đầu'))}${s.to_at ? ' → ' + when(s.to_at) : ''} · ${esc(s.ok_by || s.by)}</span><span class="num">${L('{0} dòng', s.lines.length)}</span></div>`).join('')}</div></details>` : ''}
+    ${mayEdit ? `<div class="two">${field(L('Áp dụng từ'), 'from', '', 'type="datetime-local"')}</div>` : ''}`,
+  buttons: mayEdit ? [...(dr0 ? [{ label: L('Xóa nháp'), act: async () => { await api('DELETE', '/kho/set/' + dr0.id); pop.close(); await kload(); after(); } }] : []), ...(exact && cur && !dr0 ? [{ label: L('Ngừng ô này'), act: async () => { await api('POST', '/kho/stopset/' + cur.id, {}); pop.close(); await kload(); after(); } }] : []), { label: L('Lưu nháp'), act: () => save(false) }, { label: L('Áp dụng'), cls: 'main', act: () => save(true) }] : [{ label: L('Đóng'), cls: 'main', act: () => pop.close() }] });
+  const m = pop.main, box = $('#rl', m);
+  const row = (l = {}) => {
+    const d = document.createElement('div'); d.className = 'rr';
+    d.innerHTML = `<select data-g aria-label="${L('Mã')}" ${mayEdit ? '' : 'disabled'}>${opts([['', L('Chọn mã')], ...ingList.map((i) => [i.id, `${i.code ? i.code + ' · ' : ''}${i.name}${i.kind === 'prep' ? ' · ' + L('pha sẵn') : ''}`])], l.ing || '')}</select><input data-q inputmode="decimal" aria-label="${L('Số lượng')}" value="${l.in_qty != null ? numOf(l.in_qty, 6) : ''}" ${mayEdit ? '' : 'disabled'}><select data-u aria-label="${L('Đơn vị')}" ${mayEdit ? '' : 'disabled'}></select><span class="mut num" data-o></span>${mayEdit ? `<button class="btn sm" data-x aria-label="${L('Xóa dòng')}">×</button>` : ''}`;
+    const g = $('[data-g]', d), u = $('[data-u]', d), fill = (v) => { u.innerHTML = opts(kUnits(g.value), v || kIng(g.value)?.unit); };
+    fill(l.in_unit); g.onchange = () => { fill(); calc(); }; $('[data-q]', d).oninput = calc; u.onchange = calc; if ($('[data-x]', d)) $('[data-x]', d).onclick = () => { d.remove(); calc(); };
+    box.append(d);
+  };
+  const read = (soft) => [...box.children].map((d) => ({ ing: $('[data-g]', d).value, in_qty: dec($('[data-q]', d).value), in_unit: $('[data-u]', d).value, d })).filter((r) => r.ing || r.in_qty).map((r) => { if (!soft && (!r.ing || !(r.in_qty > 0))) throw new Error(L('Dòng thiếu mã hoặc số lượng')); return { ...r, qty: r.in_qty * kFactor(r.ing, r.in_unit) }; });
+  function calc() {
+    let tot = 0, miss = false;
+    for (const r of read(true)) { const o = $('[data-o]', r.d), x = kIng(r.ing); if (!x || !(r.in_qty > 0)) { o.textContent = ''; continue; } const p = priceNow(r.ing), money2 = p == null ? null : r.qty * p; if (money2 == null) miss = true; else tot += money2; o.innerHTML = `${r.in_unit !== x.unit ? qtyText(r.qty, r.ing) + ' · ' : ''}${seeCost() ? (money2 == null ? `<span class="warnt">${L('Thiếu giá')}</span>` : money(RR(money2 * 100) / 100)) : ''}`; }
+    $('#rt', m).innerHTML = seeCost() ? `<p><b>${sc.prep ? L('Giá vốn một mẻ') : L('Giá vốn ô này')}: ${miss ? `<span class="warnt">${L('chưa đủ, có mã thiếu giá')}</span>` : money(RR(tot))}</b>${sc.prep && !miss ? ` · ${money(RR((tot / (sc.prep.pack || 1)) * 100) / 100)}/${esc(sc.prep.unit)}` : ''}</p>` : '';
+  }
+  (base?.lines.length ? base.lines : [{}]).forEach((l) => row(l)); calc();
+  if (mayEdit) {
+    $('#ra', m).onclick = () => row(); $('#rcp', m).onclick = () => copyFrom(sc, (lines) => { box.innerHTML = ''; (lines.length ? lines : [{}]).forEach((l) => row(l)); calc(); });
+  }
+  async function save(apply) {
+    const lines = read(false), empty = val(m, 'empty');
+    if (!lines.length && !empty) throw new Error(L('Thêm dòng, hoặc chọn "Không dùng gì"'));
+    const sid = dr0?.id || uid();
+    await api('PUT', '/kho/set/' + sid, { owner: sc.owner, part: sc.part, size: sc.size, temp: sc.temp, otype: sc.otype, empty: !lines.length && empty, lines: lines.map(({ ing, in_qty, in_unit }) => ({ ing, in_qty, in_unit })) });
+    if (apply) { const f = val(m, 'from'); await api('POST', '/kho/apply/' + sid, { from_at: f ? new Date(f).getTime() : 0 }); toast(L('Đã áp dụng')); } else toast(L('Đã lưu nháp'));
+    pop.close(); await kload(); after();
+  }
+}
+// Sao chép: từ ô khác của món này, hoặc từ món khác. Bản chép thành nháp chờ sửa
+function copyFrom(sc, done) {
+  const src = K.sets.filter((s) => s.part === sc.part && (liveSet(s) || s.st === 'draft') && s.lines.length && !(s.owner === sc.owner && s.size === sc.size && s.temp === sc.temp && s.otype === sc.otype));
+  const nameOf = (s) => { const p = byId(D.items, s.owner), g = kIng(s.owner), o = D.tops.flatMap((t) => t.list).find((x) => x.id === s.owner); return [(p || g || o)?.name || '?', p?.sizes.find((z) => z.id === s.size)?.name, s.temp && L(TEMP_NAME[s.temp]), s.otype && L(OT_NAME[s.otype]), s.st === 'draft' ? L('nháp') : ''].filter(Boolean).join(' · '); };
+  const l = src.map((s) => [s.id, nameOf(s)]).sort((a, z) => (a[1].startsWith(nameOf({ ...sc, st: '' }).split(' · ')[0]) ? -1 : 0) - (z[1].startsWith(nameOf({ ...sc, st: '' }).split(' · ')[0]) ? -1 : 0) || a[1].localeCompare(z[1], 'vi'));
+  const pop = popup({ title: L('Sao chép từ…'), body: `${field(L('Tìm'), 'q', '', 'autocomplete="off"')}<div class="list" id="cpl"></div>`, buttons: [] });
+  const draw = () => { const q2 = plain(val(pop.main, 'q')); $('#cpl', pop.main).innerHTML = l.filter(([, t]) => plain(t).includes(q2)).slice(0, 60).map(([id2, t]) => `<button class="row" data-cs="${esc(id2)}"><span class="g">${esc(t)}</span></button>`).join('') || `<p class="mut">${L('Không có')}</p>`; pop.main.querySelectorAll('[data-cs]').forEach((b) => (b.onclick = () => { done(K.sets.find((s) => s.id === b.dataset.cs).lines.map(({ ing, in_qty, in_unit }) => ({ ing, in_qty, in_unit }))); pop.close(); })); };
+  $('[name=q]', pop.main).oninput = draw; draw();
+}
+
+// ---- Option & kho: mỗi option chọn một tác dụng. Option chưa chọn nằm đầu danh sách, có cảnh báo ----
+function vOptFx() {
+  acts();
+  show(['/kho'], (k) => {
+    K = k; const fx = new Map(K.fx.map((f) => [f.opt, f])), all = D.tops.flatMap((g) => g.list.map((o) => ({ ...o, g: g.name }))), unset = all.filter((o) => !fx.has(o.id)).length;
+    const FXN = [['', L('Chưa chọn')], ['none', L('Không ảnh hưởng kho')], ['add', L('Cộng thêm công thức')], ['temp:hot', L('Chọn nóng')], ['temp:iced', L('Chọn đá')], ['item', L('Là một món khác (bán kèm)')]];
+    $('#sv').innerHTML = `${unset ? `<p class="warnt">${L('{0} option chưa chọn tác dụng. Bán vẫn được nhưng giá vốn báo thiếu.', unset)}</p>` : ''}${grid([[L('Option'), 'k'], [L('Nhóm'), ''], [L('Tác dụng'), 'w'], [L('Chi tiết'), 'w']], all.map((o) => { const f = fx.get(o.id), v = f ? (f.fx === 'temp' ? 'temp:' + f.val : f.fx) : ''; return { c: [esc(o.name), esc(o.g), can(user, 'recipe') ? `<select data-fx="${esc(o.id)}" aria-label="${L('Tác dụng')}">${opts(FXN, v)}</select>` : esc(FXN.find((x) => x[0] === v)?.[1] || ''), f?.fx === 'item' ? (can(user, 'recipe') ? `<select data-fi="${esc(o.id)}">${opts([['', L('Chọn món')], ...D.items.filter((p) => !p.gone).map((p) => [p.id, p.name])], f.val)}</select>` : esc(byId(D.items, f.val)?.name || '')) : f?.fx === 'add' ? `<button class="btn sm" data-fr="${esc(o.id)}">${kPick(o.id, 'ing', '', '', '') ? L('Sửa công thức') : L('Nhập công thức')}</button>` : ''] }; }))}`;
+    document.querySelectorAll('[data-fx]').forEach((s) => (s.onchange = async () => { const [f, v] = s.value.split(':'); if (!f) return; if (f === 'item') { const it = D.items.find((p) => plain(p.name) === plain(D.tops.flatMap((g) => g.list).find((o) => o.id === s.dataset.fx)?.name)); if (!it) { toast(L('Chọn món bán kèm ở cột Chi tiết'), true); await api('PUT', '/kho/fx/' + s.dataset.fx, { fx: 'none' }); } else await api('PUT', '/kho/fx/' + s.dataset.fx, { fx: 'item', val: it.id }); } else await api('PUT', '/kho/fx/' + s.dataset.fx, { fx: f, val: v || '' }); vOptFx(); }));
+    document.querySelectorAll('[data-fi]').forEach((s) => (s.onchange = async () => { if (s.value) { await api('PUT', '/kho/fx/' + s.dataset.fi, { fx: 'item', val: s.value }); vOptFx(); } }));
+    each('fr', (o) => recipeCell({ owner: o, part: 'ing', size: '', temp: '', otype: '', title: L('Công thức option: {0}', all.find((x) => x.id === o).name) }, vOptFx));
+  });
+}
+
+// ---- Nguyên liệu & giá ----
+let KK = '', KP = false;
+// Nhóm nguyên liệu: lọc, xếp theo thứ tự nhóm, chèn dòng tiêu đề nhóm vào bảng
+let KG = '';
+const grpOf = (i) => (i.grp && byId(K.groups, i.grp)) || null;
+const groupSort = (l) => { const pos = (i) => { const g = grpOf(i); return g ? K.groups.indexOf(g) : 999; }; return [...l].sort((a, z) => pos(a) - pos(z) || a.name.localeCompare(z.name, 'vi')); };
+// Ô lọc nhóm dùng chung (Nguyên liệu & giá, Tồn kho), lọc theo nhóm đang chọn
+const grpPick = () => select(L('Nhóm'), 'kg', [['', L('Tất cả nhóm')], ...K.groups.map((g) => [g.id, g.name]), ['-', L('Chưa xếp nhóm')]], KG);
+const inGrp = (i) => !KG || (KG === '-' ? !grpOf(i) : i.grp === KG);
+const grpWire = (redraw) => { if (KG && KG !== '-' && !byId(K.groups, KG)) KG = ''; const s = $('[name=kg]'); if (s) s.onchange = (e) => { KG = e.target.value; redraw(); }; };
+const withHeads = (l, row) => { let cur; return l.flatMap((i) => { const g = grpOf(i)?.name || L('Chưa xếp nhóm'), out = g !== cur ? [{ fold: 'k:' + (grpOf(i)?.id || '-'), head: `${esc(g)} <span class="mut">${numOf(l.filter((x) => (grpOf(x)?.name || L('Chưa xếp nhóm')) === g).length)}</span>` }] : []; cur = g; return [...out, row(i)]; }); };
+// Sửa danh sách nhóm: đổi tên, xếp thứ tự, thêm, bỏ. Bỏ nhóm thì mã trong nhóm về Chưa xếp nhóm
+function editGroups() {
+  const pop = popup({ title: L('Nhóm nguyên liệu'), body: `<p class="mut">${L('Nhóm để sắp xếp, lọc và kiểm kê theo kệ. Thứ tự ở đây là thứ tự trong danh sách và phiếu kiểm kê.')}</p><div id="grs"></div><button class="btn sm" id="gra">${L('Thêm nhóm')}</button>`, buttons: [{ label: L('Lưu'), cls: 'main', act: async () => {
+    const list = [...$('#grs', pop.main).children].map((d) => ({ id: d.dataset.id, name: $('input', d).value.trim() })).filter((r) => r.name);
+    const gone = K.groups.filter((g) => !list.some((r) => r.id === g.id)), used = gone.reduce((n, g) => n + K.ings.filter((i) => i.grp === g.id).length, 0);
+    if (used && !confirm(L('Bỏ {0} nhóm, {1} mã sẽ về Chưa xếp nhóm. Tiếp tục?', gone.length, used))) return;
+    await api('PUT', '/kho/groups', { list }); pop.close(); toast(L('Đã lưu')); vIngs();
+  } }] });
+  const box = $('#grs', pop.main), add = (g = {}) => {
+    const d = document.createElement('div'); d.className = 'grow'; d.dataset.id = g.id || uid();
+    d.innerHTML = `<input aria-label="${L('Tên nhóm')}" maxlength="40" placeholder="${L('Tên nhóm')}" value="${esc(g.name || '')}"><span class="mut num">${g.id ? numOf(K.ings.filter((i) => i.grp === g.id && !i.gone).length) : ''}</span><button class="x" aria-label="${L('Lên trên')}">↑</button><button class="x" aria-label="${L('Xoá dòng')}">×</button>`;
+    const [up, x] = d.querySelectorAll('button'); up.onclick = () => d.previousElementSibling && box.insertBefore(d, d.previousElementSibling); x.onclick = () => d.remove(); box.append(d); return d;
+  };
+  K.groups.forEach(add); $('#gra', pop.main).onclick = () => $('input', add()).focus();
+}
+function vIngs() {
+  acts(...(can(user, 'catalog') ? [['gm', L('Nhóm')], ['ni', L('Thêm mã')], ['ii', L('Nhập danh sách')]] : []));
+  show(['/kho'], (k) => {
+    K = k; if (KG && KG !== '-' && !byId(K.groups, KG)) KG = '';
+    const l = groupSort(K.ings.filter((i) => (!KK || (KK === 'gone' ? i.gone : KK === 'noprice' ? !i.gone && i.kind !== 'prep' && !i.has_price : !i.gone && i.kind === KK)) && inGrp(i)));
+    const F = [['', L('Tất cả')], ['food', L('Nguyên liệu')], ['pack', L('Bao bì')], ['prep', L('Đồ pha sẵn')], ['own', L('GAM tự làm (P)')], ['resale', L('Hàng bán sẵn')], ['gone', L('Ngưng dùng')]];
+    $('#sv').innerHTML = `<div class="bar flt"><nav class="pick">${F.map(([k2, t]) => `<button class="btn sm" data-kk="${k2}" aria-pressed="${k2 === KK}">${t}</button>`).join('')}</nav>${grpPick()}</div>${grid([[L('Mã'), ''], [L('Tên'), 'k'], [L('Loại'), 'lo'], [L('Đơn vị kho'), ''], [L('Quy đổi'), 'lo w']], withHeads(l, (i) => ({ attr: `data-ii="${esc(i.id)}"`, off: !!i.gone, c: [esc(i.code || ''), esc(i.name), L(KIND_NAME[i.kind] || i.kind), esc(i.unit), esc(i.kind === 'prep' ? L('mẻ {0}', numOf(i.pack) + i.unit) : K.units.filter((u) => u.ing === i.id).map((u) => `1 ${u.unit} = ${numOf(u.factor, 4)} ${i.unit}`).join(', '))] })), L('Chưa có mã nào'))}<p class="mut">${L('Giá nhập nằm ở Mua hàng › Giá nguyên liệu, tự cập nhật theo phiếu nhập.')}</p>`;
+    each('kk', (f) => { KK = f; vIngs(); }); each('ii', (i) => editIng2(kIng(i))); grpWire(vIngs);
+  });
+  if ($('#gm')) $('#gm').onclick = () => K && editGroups();
+  if ($('#ni')) $('#ni').onclick = () => K && editIng2(null); if ($('#ii')) $('#ii').onclick = importIngs;
+}
+function editIng2(i) {
+  const units = i ? K.units.filter((u) => u.ing === i.id) : [], may = can(user, 'catalog');
+  const pop = popup({ big: true, title: i ? i.name : L('Thêm mã'), body: `<div class="two">${field(L('Mã (để trống thì tự đặt)'), 'code', i?.code, 'maxlength="20"')}${select(L('Loại '), 'kind', Object.entries(KIND_NAME).map(([k2, t]) => [k2, L(t)]), i?.kind || 'food')}</div>${field(L('Tên'), 'name', i?.name, 'maxlength="80"')}${select(L('Nhóm'), 'grp', [['', L('Chưa xếp nhóm')], ...K.groups.map((g) => [g.id, g.name])], i?.grp || (KG !== '-' ? KG : ''))}
+    <div class="two">${select(L('Đơn vị kho'), 'unit', [['g', 'g'], ['ml', 'ml'], ['cái', L('cái')]], i?.unit || 'g')}<span id="pk">${field(L('Sản lượng một mẻ'), 'pack', i?.kind === 'prep' ? numOf(i.pack) : '', 'inputmode="decimal"')}</span></div>
+    <div id="cvb"><p class="lab">${L('Quy đổi (1 đơn vị mua = bao nhiêu đơn vị kho)')}</p><div id="cv"></div><button class="btn sm" id="cva">${L('Thêm quy đổi')}</button></div>
+    <div class="two">${field(L('Tồn tối thiểu (đơn vị kho)'), 'low', i?.low ? numOf(i.low) : '', 'inputmode="decimal"')}${select(L('Nhà cung cấp'), 'sup', [['', L('Chưa chọn')], ...K.sups.map((s) => [s.id, s.short || s.name])], i?.sup)}</div>
+    <div id="stk">${check(L('Sản xuất ở kho tổng, nhập kho thành phẩm (bán thì trừ thành phẩm, không bung công thức)'), 'stocked', i?.stocked)}</div>
+    ${i ? check(L('Ngưng dùng (ẩn khỏi danh sách chọn, giữ lịch sử)'), 'gone', i.gone) : ''}
+    `,
+  buttons: may ? [...(i ? [{ label: L('Xóa'), cls: 'bad', act: async () => { await api('DELETE', '/kho/ing/' + i.id); pop.close(); vIngs(); } }] : []), { label: L('Lưu'), cls: 'main', act: async () => {
+    const v = (k2) => val(pop.main, k2), cv = [...$('#cv', pop.main).children].map((d) => ({ unit: $('[data-cu]', d).value.trim(), factor: dec($('[data-cf]', d).value) })).filter((r) => r.unit || r.factor);
+    if (cv.some((r) => !r.unit || !(r.factor > 0))) throw new Error(L('Quy đổi thiếu tên đơn vị hoặc số'));
+    const kind = v('kind'), pk = dec(v('pack')); if (kind === 'prep' && !(pk > 0)) throw new Error(L('Nhập sản lượng một mẻ'));
+    await api('PUT', '/kho/ing/' + (i?.id || uid()), { code: v('code'), kind, name: v('name'), unit: v('unit'), pack: kind === 'prep' ? pk : 1, units: kind === 'prep' ? [] : cv, low: dec(v('low') || '0') || 0, sup: v('sup'), grp: v('grp'), gone: !!v('gone'), stocked: !!v('stocked') }); pop.close(); vIngs(); } }] : [{ label: L('Đóng'), cls: 'main', act: () => pop.close() }] });
+  const m = pop.main, addCv = (r = {}) => { const d = document.createElement('div'); d.className = 'rr'; d.innerHTML = `<input data-cu placeholder="${L('hộp, thùng, kg…')}" value="${esc(r.unit || '')}" maxlength="20"><input data-cf inputmode="decimal" placeholder="${L('bằng bao nhiêu')}" value="${r.factor ? numOf(r.factor, 6) : ''}"><span class="mut" data-cx></span><button class="btn sm" aria-label="${L('Xóa dòng')}">×</button>`; $('button', d).onclick = () => d.remove(); $('#cv', m).append(d); };
+  units.forEach(addCv); $('#cva', m).onclick = () => addCv();
+  const sync = () => { const prep = val(m, 'kind') === 'prep'; $('#pk', m).hidden = !prep; $('#cvb', m).hidden = prep; $('#stk', m).hidden = !prep; if (!val(m, 'code') && !i) $('[name=code]', m).placeholder = L('Tự đặt: {0}', KIND_CODE[val(m, 'kind')] + '…'); };
+  $('[name=kind]', m).onchange = sync; sync();
+  if ($('#pc', m)) $('#pc', m).onclick = () => editPrice(i, () => { pop.close(); vIngs(); });
+  if ($('#ph', m)) $('#ph', m).onclick = async () => { const { rows } = await api('GET', '/kho/prices/' + i.id); popup({ title: L('Lịch sử giá: {0}', i.name), body: grid([[L('Hiệu lực từ'), ''], [L('Giá nhập'), 'n'], [L('Giá / đơn vị kho'), 'n'], [L('Người nhập'), '']], rows.map((r) => ({ c: [r.from_at ? when(r.from_at) : L('đầu'), r.in_price != null ? `${money(RR(r.in_price))}/${esc(r.in_unit || i.unit)}` : '', money(RR(r.price * 100) / 100), esc(r.by)] })), L('Chưa có giá')), buttons: [] }); };
+}
+// Gõ giá theo đơn vị mua, máy chia ra và hiện để người nhập kiểm. Lệch hơn 30% thì hỏi lại
+// Mua hàng › Bảng giá: giá nhập hiện tại của từng mã (theo đơn vị kho), tự cập nhật theo phiếu nhập; sửa tay khi cần
+function vPrices() {
+  acts(...(can(user, 'price') ? [['bp', L('Sửa giá hàng loạt')]] : []));
+  show(['/kho'], (k) => {
+    K = k; if (KG && KG !== '-' && !byId(K.groups, KG)) KG = '';
+    const l = groupSort(K.ings.filter((i) => !i.gone && i.kind !== 'prep' && inGrp(i) && (!KP || !i.has_price)));
+    $('#sv').innerHTML = `<div class="bar flt"><nav class="pick">${[['', L('Tất cả')], ['no', L('Thiếu giá ({0})', K.ings.filter((i) => !i.gone && i.kind !== 'prep' && !i.has_price).length)]].map(([k2, t]) => `<button class="btn sm" data-kp="${k2}" aria-pressed="${(k2 === 'no') === KP}">${t}</button>`).join('')}</nav>${grpPick()}</div>${grid([[L('Mã'), ''], [L('Tên'), 'k'], [L('Đơn vị kho'), 'lo'], [L('Giá / đơn vị kho'), 'n'], [L('Lần trước'), 'n lo'], [L('Thay đổi'), 'n'], [L('Giá mua gần nhất'), 'n'], [L('Từ ngày'), 'lo']], withHeads(l, (i) => { const p = i.price, h = i.last, q = i.prev, d = p != null && q ? ((p - q) / q) * 100 : null; return { attr: `data-pi="${esc(i.id)}"`, c: [esc(i.code || ''), esc(i.name), esc(i.unit), p == null ? pill(L('Thiếu giá'), 'warn') : money(RR(p * 100) / 100), q != null ? money(RR(q * 100) / 100) : none, d == null ? none : Math.abs(d) < 0.5 ? `<span class="mut">=</span>` : `<span class="${d > 0 ? 'warnt' : 'okt'}">${d > 0 ? '▲' : '▼'} ${Math.abs(d).toFixed(d >= 10 || d <= -10 ? 0 : 1)}%</span>`, h?.in_price != null ? `${money(RR(h.in_price))}/${esc(h.in_unit || i.unit)}` : none, h?.from_at ? dm2(new Date(h.from_at + 7 * 36e5).toISOString().slice(0, 10)) : none] }; }), L('Chưa có mã nào'))}<p class="mut">${L('Mỗi phiếu nhập tự ghi giá mới cho mã đó. Công thức và lãi lỗ tính theo giá có hiệu lực tại ngày bán.')}</p>`;
+    each('kp', (f) => { KP = f === 'no'; vPrices(); }); grpWire(vPrices);
+    each('pi', (id) => { const i = kIng(id); api('GET', '/kho/prices/' + id).then(({ rows }) => popup({ title: i.name, body: `<p class="mut">${L('Giá hiện tại')}: <b>${i.price == null ? L('Thiếu giá') : money(RR(i.price * 100) / 100) + '/' + esc(i.unit)}</b></p>${grid([[L('Hiệu lực từ'), ''], [L('Giá nhập'), 'n'], [L('Giá / đơn vị kho'), 'n'], [L('Nguồn'), '']], rows.map((r) => ({ c: [r.from_at ? when(r.from_at) : L('đầu'), r.in_price != null ? `${money(RR(r.in_price))}/${esc(r.in_unit || i.unit)}` : '', money(RR(r.price * 100) / 100), esc(r.note || r.by)] })), L('Chưa có giá'), 'sm')}`, buttons: can(user, 'price') ? [{ label: L('Sửa giá'), cls: 'main', act: (pop) => { pop.close(); editPrice(i, vPrices); } }] : [] })); });
+  });
+  if ($('#bp')) $('#bp').onclick = () => K && bulkPrice();
+}
+function editPrice(i, after) {
+  const pop = popup({ title: L('Sửa giá: {0}', i.name), body: `<div class="two">${field(L('Giá'), 'p', '', 'inputmode="numeric"')}${select(L('Theo đơn vị'), 'u', kUnits(i.id), K.units.find((u) => u.ing === i.id)?.unit || i.unit)}</div><p class="mut" id="pv"></p><div class="two">${field(L('Hiệu lực từ'), 'from', '', 'type="datetime-local"')}${field(L('Ghi chú'), 'note', '', 'maxlength="120"')}</div>`, buttons: [{ label: L('Lưu giá'), cls: 'main', act: async () => {
+    const p = parseMoney(val(pop.main, 'p')), u = val(pop.main, 'u'), f = val(pop.main, 'from'), b = { price: p, unit: u, from_at: f ? new Date(f).getTime() : 0, note: val(pop.main, 'note') };
+    const r = await api('POST', '/kho/price/' + i.id, b);
+    if (r.confirm) { const ok = popup({ title: L('Giá lệch {0}%', r.pct), body: `<p>${L('Giá trước {0}/{1}, giá mới {2}/{1}. Chắc chắn đúng?', money(RR(r.prev * 100) / 100), esc(i.unit), money(RR(r.per * 100) / 100))}</p>`, buttons: [{ label: L('Đúng, lưu'), cls: 'main', act: async () => { await api('POST', '/kho/price/' + i.id, { ...b, sure: true }); ok.close(); pop.close(); toast(L('Đã lưu giá')); after(); } }] }); return; }
+    pop.close(); toast(L('Đã lưu giá')); after(); } }] });
+  const m = pop.main, show2 = () => { const p = parseMoney(val(m, 'p')), u = val(m, 'u'), f = kFactor(i.id, u); $('#pv', m).textContent = p ? (f === 1 ? L('{0}/{1}', money(p), i.unit) : L('1 {0} {1} ÷ {2} = {3}/{4}', u, money(p), numOf(f, 4), money(RR((p / f) * 100) / 100), i.unit)) : ''; };
+  $('[name=p]', m).oninput = show2; $('[name=u]', m).onchange = show2;
+}
+function bulkPrice() {
+  const l = K.ings.filter((i) => !i.gone && i.kind !== 'prep');
+  const pop = popup({ big: true, cls: 'wide', title: L('Sửa giá hàng loạt'), body: `<p class="mut">${L('Giá theo đơn vị kho, hiệu lực từ lúc lưu. Ô để nguyên thì không đổi.')}</p>${grid([[L('Mã'), ''], [L('Tên'), 'k'], [L('Đơn vị kho'), ''], [L('Giá hiện tại'), 'n'], [L('Giá mới'), 'n']], l.map((i) => ({ c: [esc(i.code || ''), esc(i.name), esc(i.unit), i.price == null ? pill(L('Thiếu giá'), 'warn') : numOf(i.price, 4), `<input class="in num" data-bp="${esc(i.id)}" inputmode="decimal" aria-label="${esc(i.name)}">`] })))}`, buttons: [{ label: L('Lưu'), cls: 'main', act: async () => {
+    const rows = [...pop.main.querySelectorAll('[data-bp]')].filter((e) => e.value.trim()).map((e) => { const p = dec(e.value); if (!(p >= 0)) throw new Error(`${kIng(e.dataset.bp).name}: ${e.value}?`); return { ing: e.dataset.bp, price: p }; });
+    if (!rows.length) throw new Error(L('Chưa nhập giá mới nào')); await api('PUT', '/kho/prices', { rows }); pop.close(); toast(L('Đã lưu {0} giá', rows.length)); vIngs(); } }] });
+}
+
+// ---- Tồn kho theo sổ ----
+let KS = '';
+function vStock2() {
+  acts(...(can(user, 'count') ? [['kc', L('Kiểm kê')]] : []), ...(can(user, 'waste') ? [['kw', L('Ghi hủy / test / nội bộ')]] : []), ...(can(user, 'purchase') ? [['kt', L('Chuyển kho')]] : []), ...(can(user, 'stock') ? [['kp', depotFor(SH || myStores()[0]?.id) ? L('Yêu cầu cấp hàng') : L('Yêu cầu mua')]] : [])); pickedStore();
+  show(['/kho', '/kho/stock'], (k, { rows, pending }) => {
+    K = k; if (KG && KG !== '-' && !byId(K.groups, KG)) KG = ''; const shops = myStores().filter((s) => s.active && (!SH || s.id === SH)), at = (i, s) => rows.find((x) => x.ing === i && x.store === s)?.qty;
+    const l0 = K.ings.filter((i) => !i.gone && (i.kind !== 'prep' || i.stocked)), low = (i) => i.low && shops.some((s) => (at(i.id, s.id) ?? 0) < i.low), neg = (i) => shops.some((s) => (at(i.id, s.id) ?? 0) < -1e-9);
+    const l = groupSort(l0.filter((i) => inGrp(i) && (!KS || (KS === 'low' ? low(i) : KS === 'neg' ? neg(i) : rows.some((x) => x.ing === i.id)))));
+    const F = [['', L('Tất cả')], ['has', L('Có số')], ['low', L('Sắp hết ({0})', l0.filter(low).length)], ['neg', L('Tồn âm ({0})', l0.filter(neg).length)]];
+    $('#sv').innerHTML = `${topBar()}${pending ? `<p class="mut">${L('{0} bill đang chờ ghi kho', pending)}</p>` : ''}<div class="bar flt"><nav class="pick">${F.map(([k2, t]) => `<button class="btn sm" data-ks="${k2}" aria-pressed="${k2 === KS}">${t}</button>`).join('')}</nav>${grpPick()}</div>${grid([[L('Mã'), ''], [L('Tên'), 'k'], ...shops.map((s) => [esc(s.name), 'n']), ...(seeCost() ? [[L('Giá trị'), 'n']] : [])], withHeads(l, (i) => ({ attr: `data-ti="${esc(i.id)}"`, c: [esc(i.code || ''), esc(i.name), ...shops.map((s) => { const q = at(i.id, s.id); return q == null ? none : `<span class="${q < 0 ? 'warnt' : i.low && q < i.low ? 'warnt' : ''}">${qtyText(q, i.id)}</span>`; }), ...(seeCost() ? [money(RR(shops.reduce((n, s) => n + Math.max(0, at(i.id, s.id) || 0) * (i.price || 0), 0)))] : [])] })), L('Chưa có số tồn. Ghi tồn đầu bằng một lần kiểm kê.'))}`;
+    wire(vStock2); each('ks', (f) => { KS = f; vStock2(); }); each('ti', (i) => trace(i)); grpWire(vStock2);
+    if ($('#kc')) $('#kc').onclick = () => startCount(); if ($('#kw')) $('#kw').onclick = () => moveForm('waste'); if ($('#kt')) $('#kt').onclick = () => moveForm('transfer');
+    // Yêu cầu mua từ tồn kho: mở sẵn các mã sắp hết của quán đang chọn (thiếu bao nhiêu so với mức tối thiểu), kho hàng gửi, Mua hàng duyệt và lên đơn
+    if ($('#kp')) $('#kp').onclick = async () => { if (!B) await loadB(); const st = SH || shops[0]?.id, supply = !!depotFor(st), lines = l0.filter((i) => ['food', 'pack', 'resale'].includes(i.kind) && i.low && (at(i.id, st) ?? 0) < i.low).map((i) => ({ ing: i.id, qty: Math.max(i.low - (at(i.id, st) ?? 0), 0) })); editPr(null, () => { toast(supply ? L('Đã gửi kho tổng') : L('Đã gửi Mua hàng')); }, { store: st, lines, kind: supply ? 'supply' : 'buy' }); };
+  });
+}
+// Sản xuất (bếp tổng): thành phẩm × số mẻ, trừ nguyên liệu theo công thức, cộng thành phẩm theo giá vốn thật
+function vProds() {
+  acts(...(can(user, 'stock') ? [['mk', L('Phiếu sản xuất')]] : [])); pickedStore();
+  show(['/kho', `/kho/prods?${spanQ()}`], (k, { rows }) => {
+    K = k; const l = rows.filter((r) => !SH || r.store === SH), made = K.ings.filter((i) => !i.gone && i.kind === 'prep' && i.stocked);
+    $('#sv').innerHTML = `${topBar(spanBar())}${made.length ? '' : `<p class="mut">${L('Chưa có thành phẩm nào đánh dấu "Sản xuất ở kho tổng, nhập kho thành phẩm". Đánh dấu ở Nguyên liệu, loại Đồ pha sẵn.')}</p>`}${grid([[L('Ngày '), 'k'], [L('Kho '), ''], [L('Thành phẩm'), 'w'], [L('Số mẻ'), 'n'], [L('Ra'), 'n'], [L('Nguyên liệu'), 'w2'], [L('Giá vốn'), 'n v'], [L('Người ghi'), '']], l.map((r) => ({ attr: `data-mk="${esc(r.id)}"`, c: [dm2(r.day), esc(shopOf(r.store)), esc(kIng(r.ing)?.name || '?'), numOf(r.batches), qtyText(r.qty, r.ing), esc(r.lines.map((x) => `${kIng(x.ing)?.name || '?'} ${qtyText(x.qty, x.ing)}`).join(', ')), money(r.cost), esc(r.by)] })), L('Chưa có phiếu sản xuất nào'))}`;
+    wire(vProds); if ($('#mk')) $('#mk').onclick = () => makeForm(made);
+    each('mk', (i) => { const r = byId(l, i); popup({ big: true, title: `${L('Phiếu sản xuất')} · ${kIng(r.ing)?.name || '?'}`, body: `<p class="mut">${dm2(r.day)} · ${esc(shopOf(r.store))} · ${L('{0} mẻ', numOf(r.batches))} → ${qtyText(r.qty, r.ing)}${r.note ? ' · ' + esc(r.note) : ''} · ${esc(r.by)}</p>${grid([[L('Nguyên liệu'), 'k'], [L('Số lượng'), 'n'], [L('Giá vốn'), 'n'], [L('Thành tiền'), 'n v']], r.lines.map((x) => ({ c: [esc(kIng(x.ing)?.name || '?'), qtyText(x.qty, x.ing), money(x.cost), money(x.qty * x.cost)] })), '', 'sm')}<p><b>${L('Giá vốn thành phẩm')}: ${money(r.qty ? r.cost / r.qty : 0)}/${esc(kIng(r.ing)?.unit || '')}</b></p>`, buttons: can(user, 'stock') ? [{ label: L('Xoá phiếu'), cls: 'bad', act: async () => { await api('DELETE', '/kho/prods/' + r.id); toast(L('Đã xoá')); vProds(); } }] : [] }); });
+  });
+}
+function makeForm(made) {
+  const pop = popup({ title: L('Phiếu sản xuất'), body: `<div class="two">${select(L('Kho '), 'store', storeOpts(), SH || depotsAll()[0]?.id)}${select(L('Thành phẩm'), 'ing', [['', L('Chọn thành phẩm')], ...made.map((i) => [i.id, `${i.code ? i.code + ' · ' : ''}${i.name}`])])}</div>${field(L('Số mẻ'), 'batches', '1', 'inputmode="decimal" maxlength="6"')}<div id="mkp"></div>${field(L('Ghi chú'), 'note', '', 'maxlength="200"')}`, buttons: [{ label: L('Ghi sản xuất'), cls: 'main', act: async () => {
+    const b = { store: val(pop.main, 'store'), ing: val(pop.main, 'ing'), batches: dec(val(pop.main, 'batches')), note: val(pop.main, 'note') }; if (!b.ing) throw new Error(L('Chọn thành phẩm')); if (!(b.batches > 0)) throw new Error(L('Số mẻ') + '?');
+    const r = await api('POST', '/kho/make', b);
+    if (r.confirm) { const ok = popup({ title: L('Thiếu giá nguyên liệu'), body: `<p>${L('Chưa có giá: {0}. Giá vốn thành phẩm sẽ thiếu phần này. Vẫn ghi?', r.miss.join(', '))}</p>`, buttons: [{ label: L('Vẫn ghi'), cls: 'main', act: async () => { await api('POST', '/kho/make', { ...b, sure: true }); ok.close(); pop.close(); toast(L('Đã ghi')); vProds(); } }] }); return; }
+    pop.close(); toast(L('Đã ghi')); vProds(); } }] });
+  const prev = () => { const i = kIng(val(pop.main, 'ing')), n = dec(val(pop.main, 'batches')) || 0, s = i && kPick(i.id, 'ing', '', '', ''); $('#mkp', pop.main).innerHTML = !i ? '' : !s || !s.lines.length ? `<p class="warnt">${L('Thành phẩm chưa có công thức mẻ')}</p>` : `<p class="mut">${L('Một mẻ ra {0}', qtyText(i.pack, i.id))} · ${L('{0} mẻ', numOf(n))} → <b>${qtyText(i.pack * n, i.id)}</b></p><div class="list">${s.lines.map((z) => `<div class="row"><span class="g">${esc(kIng(z.ing)?.name || '?')}</span><span class="num">${qtyText(z.qty * n, z.ing)}</span></div>`).join('')}</div>`; };
+  ['ing', 'batches'].forEach((k) => { const el = $(`[name=${k}]`, pop.main); el.onchange = prev; el.oninput = prev; }); prev();
+}
+// Chuyển kho: nội bộ (cùng công ty) hoặc bán cho công ty khác (nhượng quyền) — sinh hoá đơn mua bên nhận
+const coName = (c) => byId(D.cos || [], c)?.name || '';
+function vXfers() {
+  acts(...(can(user, 'purchase') ? [['kt', L('Chuyển kho')]] : [])); pickedStore();
+  show(['/kho', `/kho/xfers?${spanQ()}`, `/prs?kind=supply&${spanQ()}`], (k, { rows }, { rows: prs }) => {
+    K = k; const l = rows.filter((r) => !SH || r.src === SH || r.dst === SH), sale = l.filter((r) => r.kind === 'sale'), sum = (x) => x.reduce((n, r) => n + r.total, 0);
+    const asks = prs.filter((r) => r.st === 'open' && (!SH || r.store === SH || depotFor(r.store)?.id === SH)), askL = (x) => x.map((y) => `${kIng(y.ing)?.name || '?'} ${qtyText(y.qty, y.ing)}`).join(', ');
+    const askBox = asks.length ? `<h3>${L('Cửa hàng xin hàng')} · ${asks.length}</h3>${grid([[L('Ngày '), 'k'], [L('Cửa hàng '), ''], [L('Hàng'), 'w2'], [L('Cần trước'), 'nw'], [L('Người gửi'), '']], asks.map((r) => ({ attr: `data-ask="${esc(r.id)}"`, c: [dm2(r.day), esc(shopOf(r.store)), esc(askL(r.lines)), r.need ? dm2(r.need) : '', esc(r.by)] })), '', 'sm')}` : '';
+    $('#sv').innerHTML = `${topBar(spanBar())}${askBox}<div class="kpis svk"><div class="kpi on"><span>${L('Chuyển nội bộ')}</span><b>${money(sum(l.filter((r) => r.kind === 'move')))}</b><small>${L('{0} phiếu', l.length - sale.length)}</small></div><div class="kpi"><span>${L('Bán cho công ty khác')}</span><b>${money(sum(sale))}</b><small>${L('{0} phiếu', sale.length)}${sale.some((r) => r.paid < r.total) ? ' · ' + L('còn nợ {0}', money(sale.reduce((n, r) => n + r.total - (r.paid || 0), 0))) : ''}</small></div></div>${grid([[L('Ngày '), 'k'], [L('Từ'), ''], [L('Đến'), ''], [L('Loại'), ''], [L('Hàng'), 'w2'], [L('Giá vốn'), 'n'], [L('Thành tiền'), 'n v'], [L('Hoá đơn'), ''], [L('Người ghi'), '']], l.map((r) => ({ attr: `data-xf="${esc(r.id)}"`, c: [dm2(r.day), esc(shopOf(r.src)), esc(shopOf(r.dst)), r.kind === 'sale' ? pill(L('Bán'), 'ok') : pill(L('Nội bộ')), esc(r.lines.map((x) => `${kIng(x.ing)?.name || '?'} ${qtyText(x.qty, x.ing)}`).join(', ')), money(r.cost), money(r.total), r.inv ? (r.paid >= r.total ? L('Đã trả') : r.paid ? L('Trả một phần') : L('Chưa trả')) : none, esc(r.by)] })), L('Chưa có phiếu chuyển kho nào'))}`;
+    wire(vXfers); if ($('#kt')) $('#kt').onclick = () => moveForm('transfer');
+    each('ask', (i) => { const r = byId(asks, i); const pop = popup({ title: `${L('Xin hàng')} · ${shopOf(r.store)} · ${dm2(r.day)}`, body: `<p class="mut">${[r.need ? L('cần trước {0}', dm2(r.need)) : '', L('bởi {0}', r.by), r.note].filter(Boolean).map(esc).join(' · ')}</p><div class="list">${r.lines.map((x) => `<div class="row"><span class="g">${esc(kIng(x.ing)?.name || '?')}</span><span class="num">${qtyText(x.qty, x.ing)}</span></div>`).join('')}</div>`,
+      buttons: can(user, 'purchase') ? [{ label: L('Từ chối'), cls: 'bad', act: async () => { await api('POST', '/prs/' + r.id, { act: 'no' }); pop.close(); vXfers(); } }, { label: L('Xuất kho'), cls: 'main', act: () => { pop.close(); moveForm('transfer', { pr: r.id, from: depotFor(r.store)?.id, to: r.store, lines: r.lines }); } }] : [] }); });
+    each('xf', (i) => { const r = byId(l, i); popup({ big: true, title: `${L('Chuyển kho')} · ${shopOf(r.src)} → ${shopOf(r.dst)}`, body: `<p class="mut">${dm2(r.day)} · ${r.kind === 'sale' ? L('Bán cho công ty khác, giá vốn + {0}%', r.markup) : L('Chuyển nội bộ theo giá vốn')}${r.note ? ' · ' + esc(r.note) : ''} · ${esc(r.by)}</p>${grid([[L('Nguyên liệu'), 'k'], [L('Số lượng'), 'n'], [L('Giá vốn'), 'n'], ...(r.kind === 'sale' ? [[L('Giá bán'), 'n']] : []), [L('Thành tiền'), 'n v']], r.lines.map((x) => ({ c: [esc(kIng(x.ing)?.name || '?'), qtyText(x.qty, x.ing), money(x.cost), ...(r.kind === 'sale' ? [money(x.price)] : []), money(x.qty * (r.kind === 'sale' ? x.price : x.cost))] })), '', 'sm')}`, buttons: can(user, 'purchase') ? [{ label: L('Xoá phiếu'), cls: 'bad', act: async () => { await api('DELETE', '/kho/xfers/' + r.id); toast(L('Đã xoá')); vXfers(); } }] : [] }); });
+  });
+}
+// Truy vết một mã: các dòng sổ 14 ngày gần nhất
+async function trace(i) {
+  const t = day(), f = new Date(Date.now() - 13 * 864e5 + 7 * 36e5).toISOString().slice(0, 10), { rows } = await api('GET', `/kho/ledger?from=${f}&to=${t}&ing=${i}${SH ? '&store=' + SH : ''}`);
+  popup({ big: true, cls: 'wide', title: L('Truy vết: {0}', kIng(i).name), body: `<p class="mut">${L('14 ngày gần nhất. Bấm số bill để xem ở Đơn hàng.')}</p>${grid([[L('Giờ'), ''], [L('Cửa hàng'), 'lo'], [L('Loại'), ''], [L('Số lượng'), 'n'], [L('Nguồn'), 'w']], rows.map((r) => ({ c: [when(r.at), esc(shopOf(r.store)), L(LEDGER_NAME[r.kind] || r.kind) + (r.rev ? ' · ' + L('đảo') : ''), qtyText(r.qty, i), esc(r.no ? '#' + String(r.no).padStart(3, '0') : r.label ? '#' + r.label : r.note || r.by || '')] })), L('Không có dòng nào'))}`, buttons: [] });
+}
+// Hủy / test / nội bộ theo mã, hoặc chuyển giữa các quán
+const depotOf = () => D.stores.find((s) => s.depot && s.active);
+function moveForm(kind, pre) {
+  const tr = kind === 'transfer', l = K.ings.filter((i) => !i.gone && (i.kind !== 'prep' || i.stocked));
+  const pop = popup({ big: true, title: tr ? L('Chuyển kho') : L('Ghi hủy / test / nội bộ'), body: `${tr ? `<div class="two">${select(L('Cửa hàng gửi'), 'store', storeOpts(), pre?.from || SH || depotOf()?.id)}${select(L('Cửa hàng nhận'), 'to', D.stores.filter((s) => s.active).map((s) => [s.id, s.name]), pre?.to || D.stores.find((s) => s.active && s.id !== SH && !s.depot)?.id)}</div>` : `<div class="two">${select(L('Cửa hàng'), 'store', storeOpts(), SH)}${select(L('Loại'), 'kind', [['waste', L('Hủy')], ['test', L('Test')], ['internal', L('Nội bộ')]])}</div>`}<div class="rl" id="ml"></div><button class="btn sm" id="ma">${L('Thêm dòng')}</button>${field(tr ? L('Ghi chú') : L('Lý do'), 'note', '', 'maxlength="200"')}`, buttons: [{ label: L('Lưu'), cls: 'main', act: async () => {
+    const rows = [...$('#ml', pop.main).children].map((d) => ({ ing: $('[data-g]', d).value, qty: dec($('[data-q]', d).value), unit: $('[data-u]', d).value })).filter((r) => r.ing || r.qty);
+    if (!rows.length || rows.some((r) => !r.ing || !(r.qty > 0))) throw new Error(L('Dòng thiếu mã hoặc số lượng'));
+    const r = await api('POST', '/kho/move', { kind: tr ? 'transfer' : val(pop.main, 'kind'), store: val(pop.main, 'store'), to: val(pop.main, 'to'), note: val(pop.main, 'note'), rows, pr: pre?.pr || '' }); pop.close(); toast(r.kind === 'sale' ? L('Đã xuất bán {0}', money(r.total)) : L('Đã ghi')); (tab === 'xfers' ? vXfers : vStock2)(); } }] });
+  if (tr) { const hint = () => { const a = byId(D.stores, val(pop.main, 'store')), z = byId(D.stores, val(pop.main, 'to')), el = $('#xh', pop.main); if (!el) return; el.textContent = a && z && a.company && z.company && a.company !== z.company ? L('Khác công ty: {0} bán cho {1} theo giá vốn + {2}%, bên nhận có hoá đơn mua.', coName(a.company), coName(z.company), z.markup ?? D.cfg?.xfer_markup ?? 0) : L('Cùng công ty: chuyển nội bộ theo giá vốn.'); }; $('#ml', pop.main).insertAdjacentHTML('beforebegin', '<p class="mut" id="xh"></p>'); ['store', 'to'].forEach((k) => ($(`[name=${k}]`, pop.main).onchange = hint)); hint(); }
+  const add = (r) => { const d = document.createElement('div'); d.className = 'rr'; d.innerHTML = `<select data-g aria-label="${L('Mã')}">${opts([['', L('Chọn mã')], ...l.map((i) => [i.id, `${i.code ? i.code + ' · ' : ''}${i.name}`])], r?.ing)}</select><input data-q inputmode="decimal" aria-label="${L('Số lượng')}" value="${r?.qty ? numOf(r.qty) : ''}"><select data-u aria-label="${L('Đơn vị')}"></select><button class="btn sm" aria-label="${L('Xóa dòng')}">×</button>`; const g = $('[data-g]', d); g.onchange = () => ($('[data-u]', d).innerHTML = opts(kUnits(g.value))); if (r?.ing) { $('[data-u]', d).innerHTML = opts(kUnits(r.ing)); $('[data-u]', d).value = kIng(r.ing)?.unit || ''; } $('button', d).onclick = () => d.remove(); $('#ml', pop.main).append(d); };
+  (pre?.lines?.length ? pre.lines : [null]).forEach(add); $('#ma', pop.main).onclick = () => add();
+}
+
+// ---- Kiểm kê: phiếu đếm theo quán. Ô trống = chưa đếm, khác số 0. Duyệt mới ghi điều chỉnh ----
+function vCounts() {
+  acts(...(can(user, 'count') ? [['kc', L('Phiếu đếm mới')]] : [])); pickedStore();
+  show(['/kho', '/kho/counts'], (k, { rows }) => {
+    K = k; const l = rows.filter((c) => !SH || c.store === SH);
+    $('#sv').innerHTML = `${topBar()}${grid([[L('Giờ đếm'), ''], [L('Cửa hàng'), ''], [L('Loại'), 'lo'], [L('Đã đếm'), 'n'], [L('Người đếm'), 'lo'], [L('Trạng thái'), '']], l.map((c) => ({ attr: `data-ci="${esc(c.id)}"`, c: [when(c.at), esc(shopOf(c.store)), c.scope === 'full' ? L('Cuối tháng') : L('Hằng ngày'), `${c.lines.filter((x) => x.qty != null).length}/${c.lines.length}`, esc(c.by), c.st === 'done' ? pill(L('Đã duyệt'), 'ok') : c.lines.some((x) => x.ok) ? pill(L('Duyệt một phần'), 'warn') : pill(L('Chờ duyệt'), 'warn')] })), L('Chưa có phiếu đếm'))}`;
+    wire(vCounts); each('ci', (i) => countForm(l.find((c) => c.id === i)));
+    if ($('#kc')) $('#kc').onclick = () => startCount();
+  });
+}
+function startCount() {
+  const pop = popup({ title: L('Phiếu đếm mới'), body: `${select(L('Cửa hàng'), 'store', storeOpts(), SH || myStores()[0]?.id)}${select(L('Loại'), 'scope', [['daily', L('Hằng ngày')], ['full', L('Cuối tháng (đếm hết)')]])}${field(L('Giờ đếm'), 'at', '', 'type="datetime-local"')}<p class="mut">${L('Để trống giờ đếm là lấy giờ bây giờ.')}</p>`, buttons: [{ label: L('Bắt đầu đếm'), cls: 'main', act: async () => {
+    const id2 = uid(), f = val(pop.main, 'at'), l = K.ings.filter((i) => !i.gone && (i.kind !== 'prep' || i.stocked));
+    await api('PUT', '/kho/count/' + id2, { store: val(pop.main, 'store'), scope: val(pop.main, 'scope'), at: f ? new Date(f).getTime() : 0, lines: l.map((i) => ({ ing: i.id, qty: null })) });
+    pop.close(); const { rows } = await api('GET', '/kho/counts'); countForm(rows.find((c) => c.id === id2)); } }] });
+}
+// Màn hình đếm: ô "nguyên" theo đơn vị mua + ô "lẻ" theo đơn vị kho, hiện số quy đổi. Lưu từng dòng, không đè dòng người khác
+function countForm(c) {
+  const open = c.st === 'open', okAll = can(user, 'adjust'), see = c.lines.some((x) => x.book !== undefined);
+  const pop = popup({ big: true, cls: 'wide', title: `${L('Kiểm kê')} · ${shopOf(c.store)} · ${when(c.at)}`, body: `${field(L('Tìm mã'), 'q', '', 'autocomplete="off"')}<p class="mut" id="cn"></p><div id="cg"></div>`, buttons: [...(open && can(user, 'count') ? [{ label: L('Lưu số đếm'), act: () => saveC(false) }] : []), ...(open && okAll ? [{ label: L('Duyệt'), cls: 'main', act: () => saveC(true) }] : []), ...(!open ? [{ label: L('Đóng'), cls: 'main', act: () => pop.close() }] : [])] });
+  const m = pop.main, line = (l) => {
+    const i = kIng(l.ing); if (!i) return ''; const u = K.units.find((x) => x.ing === i.id), whole = u && l.qty != null ? Math.floor(l.qty / u.factor + 1e-9) : '', loose = l.qty != null ? (u ? l.qty - whole * u.factor : l.qty) : '';
+    const diff = see && l.qty != null && l.book != null ? l.qty - l.book : null;
+    return `<div class="row cl" data-cl="${esc(i.id)}" data-n="${esc(plain(i.code + ' ' + i.name))}"><span class="g">${esc(i.code ? i.code + ' · ' : '')}${esc(i.name)}${l.ok ? ' ' + pill(L('Đã duyệt'), 'ok') : ''}</span>${u ? `<input class="in num" data-w inputmode="decimal" aria-label="${esc(u.unit)}" placeholder="${esc(u.unit)}" value="${whole === '' ? '' : numOf(whole, 4)}" ${open && !l.ok ? '' : 'disabled'}>` : ''}<input class="in num" data-l inputmode="decimal" aria-label="${esc(i.unit)}" placeholder="${esc(i.unit)}" value="${loose === '' ? '' : numOf(loose, 4)}" ${open && !l.ok ? '' : 'disabled'}><span class="num mut" data-cv>${l.qty != null ? qtyText(l.qty, i.id) : L('chưa đếm')}</span>${see ? `<span class="num ${diff && diff < 0 ? 'warnt' : ''}">${l.book == null ? '' : L('sổ {0}', numOf(l.book, 4))}${diff ? ` · ${diff > 0 ? '+' : ''}${numOf(diff, 4)}${seeCost() && i.price != null ? ' · ' + money(RR(diff * i.price)) : ''}` : ''}</span>` : ''}</div>`;
+  };
+  { const lines = groupSort(c.lines.map((l) => ({ ...kIng(l.ing), l })).filter((x) => x.id)); let cur; $('#cg', m).innerHTML = `<div class="list">${lines.map((x) => { const g = grpOf(x)?.name || L('Chưa xếp nhóm'), h = g !== cur ? `<p class="lab cgh">${esc(g)}</p>` : ''; cur = g; return h + line(x.l); }).join('')}</div>`; }
+  const val2 = (d) => { const i = kIng(d.dataset.cl), u = K.units.find((x) => x.ing === i.id), w = $('[data-w]', d)?.value.trim(), lo = $('[data-l]', d).value.trim(); if (!w && !lo) return null; const q = (w ? dec(w) * (u?.factor || 1) : 0) + (lo ? dec(lo) : 0); if (!(q >= 0)) throw new Error(`${i.name}?`); return { q, raw: [w && `${w} ${u.unit}`, lo && `${lo} ${i.unit}`].filter(Boolean).join(' + ') }; };
+  const count = () => { $('#cn', m).textContent = L('Đã đếm {0}/{1} mã', [...m.querySelectorAll('[data-cl]')].filter((d) => val2(d) != null).length, c.lines.length); };
+  m.querySelectorAll('[data-cl] input').forEach((e) => (e.oninput = () => { const d = e.closest('[data-cl]'); try { const v = val2(d); $('[data-cv]', d).textContent = v == null ? L('chưa đếm') : `= ${numOf(v.q, 4)} ${kIng(d.dataset.cl).unit}`; } catch { $('[data-cv]', d).textContent = '?'; } count(); }));
+  $('[name=q]', m).oninput = () => { const q2 = plain(val(m, 'q')); m.querySelectorAll('[data-cl]').forEach((d) => (d.hidden = !d.dataset.n.includes(q2))); m.querySelectorAll('.cgh').forEach((h) => (h.hidden = !!q2)); };
+  count();
+  async function saveC(approve) {
+    const lines = [...m.querySelectorAll('[data-cl]')].filter((d) => !$('[data-l]', d).disabled).map((d) => { const v = val2(d); return { ing: d.dataset.cl, qty: v ? v.q : null, raw: v?.raw || '' }; });
+    if (lines.length) await api('PUT', '/kho/count/' + c.id, { lines });
+    if (approve) { const r = await api('POST', '/kho/countok/' + c.id, { close: true }); toast(L('Đã duyệt {0} mã', r.n)); } else toast(L('Đã lưu'));
+    pop.close(); vCounts();
+  }
+}
+
+// ---- Sổ kho: mọi dòng trong khoảng ngày, lọc theo loại ----
+let KL = '';
+function vLedger() {
+  acts(); pickedStore();
+  show(['/kho', `/kho/ledger?${spanQ()}&kind=${KL}${SH ? '&store=' + SH : ''}`], (k, { rows }) => {
+    K = k; const F = [['', L('Tất cả')], ...Object.entries(LEDGER_NAME).map(([k2, t]) => [k2, L(t)])];
+    $('#sv').innerHTML = `${topBar(spanBar(`<select id="kl" class="in" aria-label="${L('Loại')}">${opts(F, KL)}</select>`))}${grid([[L('Giờ'), ''], [L('Cửa hàng'), 'lo'], [L('Mã'), 'k'], [L('Loại'), ''], [L('Số lượng'), 'n'], ...(seeCost() ? [[L('Tiền'), 'n']] : []), [L('Nguồn'), 'w lo']], rows.slice(0, 1000).map((r) => ({ c: [when(r.at), esc(shopOf(r.store)), esc(kIng(r.ing)?.name || r.ing), L(LEDGER_NAME[r.kind] || r.kind) + (r.rev ? ' · ' + L('đảo') : ''), qtyText(r.qty, r.ing), ...(seeCost() ? [r.cost == null ? pill(L('Thiếu giá'), 'warn') : money(RR(r.qty * r.cost))] : []), esc(r.no ? '#' + String(r.no).padStart(3, '0') : r.label ? '#' + r.label : r.note || r.by || '')] })), L('Không có dòng nào'))}`;
+    wire(vLedger); $('#kl').onchange = (e) => { KL = e.target.value; vLedger(); };
+  });
+}
+// ---- Xuất kho theo mã: thay sheet TQD/DGTQD của Excel ----
+function vOut() {
+  acts(); pickedStore();
+  show(['/kho', `/kho/out?${spanQ()}${SH ? '&store=' + SH : ''}`], (k, { rows, open }) => {
+    K = k; const by = Map.groupBy(rows, (r) => r.ing), op = new Map(open.map((r) => [r.ing, r.qty]));
+    const IN = ['PURCHASE', 'TRANSFER_IN', 'PRODUCE_IN', 'OPENING'], OUT = ['WASTE', 'TEST', 'INTERNAL'], MOVE = ['TRANSFER_OUT', 'PRODUCE_OUT'];
+    const q = (l, ks) => l.filter((r) => ks.includes(r.kind)).reduce((n, r) => n + r.qty, 0), end = (i, l) => (op.get(i) || 0) + l.reduce((n, r) => n + r.qty, 0), miss = (l) => l.some((r) => r.nocost);
+    const outAmt = (l) => -l.filter((r) => r.qty < 0).reduce((n, r) => n + (r.amt || 0), 0), ids = new Set([...by.keys(), ...op.keys()]), list = [...ids].map((i) => [i, by.get(i) || []]).filter(([i, l]) => l.length || op.get(i));
+    const cols = [[L('Mã'), ''], [L('Tên'), 'k'], [L('ĐV'), 'lo'], [L('Đầu kỳ'), 'n'], [L('Nhập'), 'n'], [L('Bán'), 'n'], [L('Hủy, test, nội bộ'), 'n'], [L('Chuyển, sản xuất'), 'n'], [L('Trả NCC'), 'n'], [L('Điều chỉnh'), 'n'], [L('Cuối kỳ'), 'n'], ...(seeCost() ? [[L('Tiền xuất'), 'n']] : [])];
+    const row = (i, l) => [kIng(i)?.code || '', kIng(i)?.name || i, kIng(i)?.unit || '', op.get(i) || 0, q(l, IN), -q(l, ['SALE']), -q(l, OUT), -q(l, MOVE), -q(l, ['RETURN']), q(l, ['COUNT_ADJUST']), end(i, l)];
+    const csv = list.map(([i, l]) => [...row(i, l).map((v, k) => (k < 3 ? v : RR(v * 1e4) / 1e4)), ...(seeCost() ? [RR(outAmt(l))] : [])]);
+    $('#sv').innerHTML = `${topBar(spanBar(`<button class="btn sm" id="xo">${L('Tải CSV')}</button>`))}<p class="mut">${L('Mọi vận động kho trong khoảng đã chọn, theo mã. Bấm một dòng để truy vết. Điều chỉnh là chênh lệch ghi khi kiểm kê.')}</p>${grid(cols, list.sort((a, z) => outAmt(z[1]) - outAmt(a[1])).map(([i, l]) => { const r = row(i, l); return { attr: `data-ti="${esc(i)}"`, c: [esc(r[0]), esc(r[1]), esc(r[2]), ...r.slice(3).map((v) => (v ? numOf(v, 4) : `<span class="mut">–</span>`)), ...(seeCost() ? [miss(l) ? pill(L('Thiếu giá'), 'warn') : money(RR(outAmt(l)))] : [])] }; }), L('Không có vận động kho trong khoảng này'))}`;
+    wire(vOut); each('ti', (i) => trace(i));
+    $('#xo').onclick = () => downloadCsv('nhap-xuat.csv', [['Mã', 'Tên', 'Đơn vị', 'Đầu kỳ', 'Nhập', 'Bán', 'Hủy/test/nội bộ', 'Chuyển/sản xuất', 'Trả NCC', 'Điều chỉnh', 'Cuối kỳ', ...(seeCost() ? ['Tiền xuất'] : [])], ...csv]);
+  });
+}
+const downloadCsv = (name, rows) => { const a = document.createElement('a'); a.href = URL.createObjectURL(new Blob(['\ufeff' + rows.map((r) => r.map((x) => `"${String(x).replace(/"/g, '""')}"`).join(',')).join('\n')], { type: 'text/csv' })); a.download = name; a.click(); };
+// Tài chính › Thuế VAT: giá bán đã gồm VAT, tiền thuế phải nộp = phần VAT tách ra từ doanh thu, theo tháng, quán và mức thuế
+// Tài chính › Thuế: VAT bán ra (từ bill, theo quán × mức thuế) trừ VAT mua vào (hoá đơn NCC có VAT) = VAT phải nộp; xem theo tháng hoặc quý
+let TXQ = false; // false: theo tháng (MO), true: theo quý chứa MO
+// Thuế thu nhập doanh nghiệp: chưa có, để trống chờ kế toán cho cách tính (tạm tính theo quý trên lợi nhuận P&L?)
+// Thuế TNDN tạm tính theo quý, từng công ty: lợi nhuận = EBITDA trong P&L của công ty (quán của công ty + văn phòng, phí quản lý), x thuế suất (Thiết lập, mặc định 20%). Số cuối cùng do kế toán quyết toán
+function vCit() {
+  MO ||= day().slice(0, 7); const y = MO.slice(0, 4), rate = Number(D.cfg?.cit_rate ?? 20), cos = coOf() ? D.cos.filter((c) => c.id === coOf()) : D.cos;
+  acts(...(can(user, 'settings') ? [['cs', L('Thuế suất')]] : [])); if ($('#cs')) $('#cs').onclick = () => cfgPop(L('Thuế TNDN'), [['cit_rate', L('Thuế suất, %'), 'inputmode="decimal" maxlength="5"']], vCit, L('Thuế suất phổ thông 20%. Doanh nghiệp doanh thu năm dưới 3 tỷ: 15%, từ 3 tới 50 tỷ: 17% (Luật thuế TNDN 2025, áp dụng từ 1/10/2025) — kế toán xác nhận mức áp dụng.'));
+  show(cos.map((c) => `/pnl?month=${y}-12&n=12&company=${c.id}`), (...all) => {
+    const Q = [1, 2, 3, 4], qn = (m) => Math.ceil(+m.slice(5) / 3), ebit = (x) => (x.food == null ? null : x.net - x.food - x.vat - x.pack - x.ads - x.fee - x.pay - x.ga + (x.mfee || 0));
+    const blocks = cos.map((c, i) => { const rows = all[i].rows.filter((x) => x.m.startsWith(y)), per = Q.map((q) => { const l = rows.filter((x) => qn(x.m) === q), rev = l.reduce((n, x) => n + x.net - x.vat, 0), p = l.some((x) => ebit(x) == null) ? null : l.reduce((n, x) => n + ebit(x), 0); return { q, rev, p, tax: p == null ? null : Math.round(Math.max(0, p) * rate / 100), n: l.length }; }).filter((r) => r.n);
+      const tot = per.reduce((t, r) => ({ rev: t.rev + r.rev, p: t.p == null || r.p == null ? null : t.p + r.p, tax: t.tax == null || r.tax == null ? null : t.tax + r.tax }), { rev: 0, p: 0, tax: 0 });
+      const mo = (v) => (v == null ? none : v < 0 ? '-' + money(-v) : money(v));
+      return `<h3>${esc(c.name)} · ${y}</h3>${grid([[L('Quý'), 'k'], [L('Doanh thu thuần'), 'n'], [L('Lợi nhuận trước thuế'), 'n'], [L('Thuế TNDN tạm tính'), 'n v b']], [...per.map((r) => ({ c: [L('Quý {0}/{1}', r.q, y), money(r.rev), mo(r.p), mo(r.tax)] })), { on: true, c: [L('Cả năm'), money(tot.rev), mo(tot.p), mo(tot.tax)] }])}`; });
+    $('#sv').innerHTML = `${topBar(monthBar())}${blocks.join('')}<p class="mut">${L('Tạm tính {0}% trên lợi nhuận P&L (EBITDA) của công ty, tính theo quý, quý lỗ thì tạm tính 0. Chưa có khấu hao, lãi vay, chi phí không được trừ và lỗ chuyển năm trước — kế toán chốt số nộp.', rate)}</p>`;
+    $('[name=mo]').onchange = (e) => { if (e.target.value) { MO = e.target.value; vCit(); } };
+  });
+}
+// Tài chính › Phí quản lý: 12 tháng của từng franchise — doanh thu căn cứ, mức phí, phí + VAT; Chốt tháng ghi vào Chi phí của franchise (loại "Phí quản lý"), bên công ty mẹ là khoản thu. Ghi số hoá đơn VAT giữa hai công ty vào ô HĐ
+function vFees() {
+  MO ||= day().slice(0, 7); acts();
+  into('/fees?month=' + MO, ({ hq, rows, vat_pct }) => {
+    const mine = rows.filter((r) => !coOf() || r.payer === coOf() || D.cos.find((c) => c.id === coOf())?.hq), mm = (m) => L('T{0}', +m.slice(5)) + '/' + m.slice(2, 4);
+    $('#sv').innerHTML = `${topBar(monthBar())}<p class="mut">${L('Franchise trả {0} theo mức ghi trong Thiết lập › Công ty. Chốt tháng thì phí (+{1}% VAT dịch vụ) được ghi vào Chi tiêu của franchise, P&L hai bên lấy số đã chốt. Doanh thu căn cứ gồm cả cho thuê, đặt phòng.', esc(hq), vat_pct)}</p>${grid([[L('Tháng'), 'k'], [L('Franchise'), ''], [L('Doanh thu căn cứ'), 'n'], [L('Mức phí'), ''], [L('Phí'), 'n'], ['VAT', 'n'], [L('Tổng'), 'n b'], [L('HĐ VAT'), ''], ['', 'v']], [...mine].reverse().map((r) => ({ c: [mm(r.month), esc(r.name), money(r.base), esc(r.rule), money(r.fee), money(r.vat), money(r.fee + r.vat), r.id ? `<button class="tk" data-inv="${esc(r.id)}">${r.inv ? esc(r.inv) : L('Ghi số HĐ')}</button>` : '', r.id ? `${pill(L('Đã chốt'), 'ok')} <button class="btn sm" data-undo="${esc(r.id)}">${L('Huỷ chốt')}</button>` : r.month <= day().slice(0, 7) && r.fee ? `<button class="btn sm main" data-close="${esc(r.month + '|' + r.payer)}">${L('Chốt tháng')}</button>` : ''] })), L('Chưa công ty nào đặt phí quản lý'))}`;
+    $('[name=mo]').onchange = (e) => { if (e.target.value) { MO = e.target.value; vFees(); } };
+    document.querySelectorAll('[data-close]').forEach((b) => (b.onclick = async () => { const [month, payer] = b.dataset.close.split('|'), r = rows.find((x) => x.month === month && x.payer === payer); if (!confirm(L('Chốt phí {0} của {1}: {2} + VAT {3}? Sẽ ghi vào Chi tiêu của {1}.', mm(month), r.name, money(r.fee), money(r.vat)))) return; await api('POST', '/fees', { month, payer }); toast(L('Đã chốt')); vFees(); }));
+    document.querySelectorAll('[data-undo]').forEach((b) => (b.onclick = async () => { if (!confirm(L('Huỷ chốt tháng này? Khoản chi đã ghi sẽ bị xoá.'))) return; await api('DELETE', '/fees/' + b.dataset.undo); vFees(); }));
+    document.querySelectorAll('[data-inv]').forEach((b) => (b.onclick = async () => { const r = rows.find((x) => x.id === b.dataset.inv), v = prompt(L('Số hoá đơn VAT giữa hai công ty'), r.inv || ''); if (v == null) return; await api('PUT', '/fees/' + r.id, { inv: v.trim() }); vFees(); }));
+  });
+}
+function vTax() {
+  MO ||= day().slice(0, 7); acts(...(can(user, 'settings') ? [['vs', L('Thiết lập VAT')]] : []));
+  if ($('#vs')) $('#vs').onclick = () => cfgPop(L('Thiết lập VAT'), [['vat_plan', L('Mức VAT chung theo ngày, ví dụ 2025-07-01=8, 2027-01-01=10'), 'maxlength="300"']], vTax, L('Giá bán đã gồm VAT. Mỗi bill tự tách tiền thuế theo mức của ngày bán. Nhóm món có mức riêng thì đặt ở Menu, bấm tên nhóm.'));
+  const y = MO.slice(0, 4), qn = Math.floor((+MO.slice(5) - 1) / 3), qf = `${y}-${String(qn * 3 + 1).padStart(2, '0')}-01`, qt = `${y}-${String(qn * 3 + 3).padStart(2, '0')}-31`, label = TXQ ? L('Quý {0}/{1}', qn + 1, y) : L('Tháng {0}/{1}', +MO.slice(5), y);
+  show([TXQ ? `/vat?from=${qf}&to=${qt}` : '/vat?month=' + MO], ({ rows, late, buys }) => {
+    const l = rows.filter((x) => !SH || x.store === SH), b = buys.filter((x) => !SH || !x.store || x.store === SH), tag = (r) => (r === 'none' ? L('Không chịu thuế') : r + '%'), sum = (k) => l.reduce((n, x) => n + x[k], 0), bsum = (k) => b.reduce((n, x) => n + x[k], 0), due = sum('vat') - bsum('vat');
+    $('#sv').innerHTML = `${topBar(select(L('Kỳ'), 'txq', [['m', L('Theo tháng')], ['q', L('Theo quý')]], TXQ ? 'q' : 'm') + monthBar())}
+      <div class="kpis"><div class="kpi"><span>${L('VAT bán ra')} · ${label}</span><b>${money(sum('vat'))}</b></div><div class="kpi"><span>${L('VAT mua vào được khấu trừ')}</span><b>${money(bsum('vat'))}</b></div><div class="kpi"><span>${due >= 0 ? L('VAT phải nộp') : L('VAT còn được khấu trừ')}</span><b>${money(Math.abs(due))}</b></div></div>
+      <h3>${L('Bán ra')}</h3><p class="mut">${L('Giá bán đã gồm VAT. Tiền thuế = doanh thu × mức / (100 + mức). Bill hủy không tính.')}${late ? ' ' + L('{0} bill bán trước khi có VAT được tính lại theo nhóm món hiện tại.', numOf(late)) : ''}</p>
+      ${grid([[L('Cửa hàng '), 'k'], [L('Mức thuế'), ''], [L('Số bill'), 'n'], [L('Doanh thu gồm VAT'), 'n'], [L('Chưa VAT'), 'n'], [L('VAT'), 'n b']], l.map((x) => ({ c: [esc(shopOf(x.store)), tag(x.rate), numOf(x.n), money(x.gross), money(x.gross - x.vat), money(x.vat)] })), L('Kỳ này chưa có bill'))}
+      <h3>${L('Mua vào')}</h3><p class="mut">${L('Hoá đơn nhà cung cấp có ghi VAT ở Mua hàng › Hoá đơn, và VAT app thu trên hoa hồng (Grab, Shopee… gộp theo kỳ, cần hoá đơn app xuất để khấu trừ). Chi phí bên Chi tiêu chưa có VAT nên không nằm ở đây.')}</p>
+      ${grid([[L('Ngày'), ''], [L('Số HĐ'), ''], [L('Nhà cung cấp'), 'k'], [L('Cửa hàng'), ''], [L('Chưa VAT'), 'n'], [L('VAT'), 'n b'], [L('Tổng'), 'n']], b.map((x) => ({ c: [x.app ? L('Kỳ này') : x.day.split('-').reverse().join('/'), esc(x.no || '–'), esc(x.sup || '–'), x.store ? esc(shopOf(x.store)) : L('Chung'), money(x.net), money(x.vat), money(x.total)] })), L('Kỳ này chưa có hoá đơn mua vào có VAT'))}
+      <p><button class="btn sm" id="xv">${L('Tải bảng kê bán ra')}</button> <button class="btn sm" id="xb">${L('Tải bảng kê mua vào')}</button></p>`;
+    const tagF = TXQ ? `Q${qn + 1}-${y}` : MO;
+    $('#xv').onclick = () => downloadCsv(`vat-ban-ra-${tagF}.csv`, [['Cửa hàng', 'Mức thuế', 'Số bill', 'Doanh thu gồm VAT', 'Chưa VAT', 'VAT'], ...l.map((x) => [shopOf(x.store), tag(x.rate), x.n, x.gross, x.gross - x.vat, x.vat])]);
+    $('#xb').onclick = () => downloadCsv(`vat-mua-vao-${tagF}.csv`, [['Ngày', 'Số HĐ', 'Nhà cung cấp', 'Cửa hàng', 'Chưa VAT', 'VAT', 'Tổng'], ...b.map((x) => [x.day, x.no, x.sup || '', x.store ? shopOf(x.store) : '', x.net, x.vat, x.total])]);
+    if ($('[name=txq]')) $('[name=txq]').onchange = (e) => { TXQ = e.target.value === 'q'; vTax(); };
+    wire(vTax);
+  });
+}
+Object.assign(EN, { 'Quý {0}/{1}': 'Q{0}/{1}', 'Tháng {0}/{1}': '{0}/{1}', 'Kỳ': 'Period', 'Theo tháng': 'Monthly', 'Theo quý': 'Quarterly', 'VAT bán ra': 'Output VAT', 'VAT mua vào được khấu trừ': 'Deductible input VAT', 'VAT phải nộp': 'VAT payable', 'VAT còn được khấu trừ': 'VAT credit carried', 'Bán ra': 'Sales', 'Mua vào': 'Purchases', 'Kỳ này chưa có bill': 'No bills this period', 'Hoá đơn nhà cung cấp có ghi VAT ở Mua hàng › Hoá đơn. Chi phí bên Chi tiêu chưa có VAT nên không nằm ở đây.': 'Supplier invoices with VAT entered in Purchasing › Invoices. Spending expenses have no VAT field yet, so they are not included.', 'Kỳ này chưa có hoá đơn mua vào có VAT': 'No input invoices with VAT this period', 'Tải bảng kê bán ra': 'Download sales listing', 'Tải bảng kê mua vào': 'Download purchase listing', 'Số HĐ': 'Invoice no.', 'Chung': 'Shared', 'Thuế': 'Tax' });
+Object.assign(EN, { 'Phí quản lý': 'Management fee', 'Thuế suất': 'Tax rate', 'Thuế suất, %': 'Tax rate, %', 'Quý': 'Quarter', 'Quý {0}/{1}': 'Q{0}/{1}', 'Cả năm': 'Full year', 'Doanh thu thuần': 'Net revenue', 'Lợi nhuận trước thuế': 'Profit before tax', 'Thuế TNDN tạm tính': 'Estimated CIT', 'Tạm tính {0}% trên lợi nhuận P&L (EBITDA) của công ty, tính theo quý, quý lỗ thì tạm tính 0. Chưa có khấu hao, lãi vay, chi phí không được trừ và lỗ chuyển năm trước — kế toán chốt số nộp.': 'Estimate: {0}% of company P&L profit (EBITDA) by quarter; a loss-making quarter estimates 0. Depreciation, interest, non-deductible costs and carried-forward losses are not included — the accountant finalises the amount.', 'Thuế suất phổ thông 20%. Doanh nghiệp doanh thu năm dưới 3 tỷ: 15%, từ 3 tới 50 tỷ: 17% (Luật thuế TNDN 2025, áp dụng từ 1/10/2025) — kế toán xác nhận mức áp dụng.': 'Standard rate 20%. Annual revenue under 3 bn VND: 15%, 3–50 bn: 17% (CIT Law 2025, from 1 Oct 2025) — confirm with the accountant.', 'Franchise trả {0} theo mức ghi trong Thiết lập › Công ty. Chốt tháng thì phí (+{1}% VAT dịch vụ) được ghi vào Chi tiêu của franchise, P&L hai bên lấy số đã chốt. Doanh thu căn cứ gồm cả cho thuê, đặt phòng.': 'Franchises pay {0} at the rate set in Settings › Companies. Closing a month books the fee (+{1}% service VAT) as an expense of the franchise; both P&Ls then use the closed figure. The revenue base includes rentals and bookings.', 'Franchise': 'Franchise', 'Doanh thu căn cứ': 'Revenue base', 'Mức phí': 'Rate', 'Phí': 'Fee', 'HĐ VAT': 'VAT invoice', 'Ghi số HĐ': 'Enter invoice no.', 'Đã chốt': 'Closed', 'Huỷ chốt': 'Reopen', 'Chốt tháng': 'Close month', 'Chưa công ty nào đặt phí quản lý': 'No company has a management fee set', 'Chốt phí {0} của {1}: {2} + VAT {3}? Sẽ ghi vào Chi tiêu của {1}.': 'Close {0} fee for {1}: {2} + VAT {3}? It will be booked in {1}\'s expenses.', 'Đã chốt': 'Closed', 'Huỷ chốt tháng này? Khoản chi đã ghi sẽ bị xoá.': 'Reopen this month? The booked expense will be deleted.', 'Số hoá đơn VAT giữa hai công ty': 'VAT invoice number between the two companies', 'Thuế TNDN': 'CIT', 'Chưa có. Thuế thu nhập doanh nghiệp sẽ làm sau khi thống nhất cách tính với kế toán.': 'Not yet. Corporate income tax will be added once the method is agreed with the accountant.' });
+Object.assign(EN, { 'Kỳ này': 'This period', 'Hoá đơn nhà cung cấp có ghi VAT ở Mua hàng › Hoá đơn, và VAT app thu trên hoa hồng (Grab, Shopee… gộp theo kỳ, cần hoá đơn app xuất để khấu trừ). Chi phí bên Chi tiêu chưa có VAT nên không nằm ở đây.': 'Supplier invoices with VAT from Purchasing › Invoices, plus VAT the apps charge on commission (Grab, Shopee… grouped per period; the app invoice is needed to deduct). Spending has no VAT field yet, so it is not here.' });

@@ -1,0 +1,253 @@
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+<meta charset="utf-8">
+<title>Meet at Cafe</title>
+<meta name="description" content="Đặt phòng riêng, khu vực riêng hoặc cả quán cà phê cho họp nhóm, workshop, sinh nhật. Xem quán nào còn phòng theo ngày giờ và đặt ngay.">
+<link rel="icon" href="favicon.svg">
+<meta name="theme-color" content="#ffc629">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Be+Vietnam+Pro:wght@400;500;600;700;800&display=swap">
+<style>
+:root{color-scheme:light dark;--sun:#ffc629;--on:#1d1a16;--bg:light-dark(#fff,#171512);--box:light-dark(#fff,#211e1a);--soft:light-dark(#f5f4f1,#2a2621);--ink:light-dark(#1d1a16,#f6f2ea);--mute:light-dark(#67615a,#b3aba0);--line:light-dark(#e3e0da,#3a352e);--red:light-dark(#b83220,#ff8a75)}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.5 "Be Vietnam Pro",system-ui,sans-serif;overflow-x:clip}
+h1{font-size:clamp(32px,5vw,48px);line-height:1.1;letter-spacing:-.02em;margin:0;font-weight:800;text-wrap:balance}
+h2{font-size:22px;line-height:1.25;margin:0;font-weight:700}h3{font-size:17px;margin:0;font-weight:700}p{margin:0}
+a{color:inherit}.w{max-width:1160px;margin:auto;padding-inline:20px}.mute{color:var(--mute)}.sm{font-size:14px}
+button,input,select,textarea{font:inherit;color:inherit}
+input:not([type=checkbox]),select,textarea{width:100%;min-height:46px;padding:9px 12px;border:1px solid var(--line);border-radius:10px;background:var(--box)}
+input[type=checkbox]{width:20px;height:20px;accent-color:var(--on);flex:none}
+:root[data-theme=dark] input[type=checkbox]{accent-color:var(--sun)}
+label{display:block;font-size:14px;font-weight:600}label>:is(input,select,textarea){margin-top:5px;font-weight:400;font-size:16px}
+.b{min-height:46px;padding:9px 18px;border:1px solid var(--line);border-radius:10px;background:var(--box);font-weight:600;cursor:pointer}
+.b.go{background:var(--sun);border-color:var(--sun);color:var(--on)}.b.dark{background:var(--on);border-color:var(--on);color:#fff}.b.red{color:var(--red)}.b:disabled{opacity:.45;cursor:default}
+:focus-visible{outline:3px solid #2f6fed;outline-offset:2px}
+.row{display:flex;gap:10px;align-items:center;flex-wrap:wrap}.sp{justify-content:space-between}
+.tag{display:inline-block;padding:2px 10px;border-radius:99px;font-size:13px;font-weight:600;border:1px solid var(--line);white-space:nowrap}
+.tag.wait{background:var(--sun);border-color:var(--sun);color:var(--on)}.tag.ok{background:var(--ink);color:var(--bg);border-color:var(--ink)}
+@media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
+</style>
+</head>
+<body>
+<style>
+header{border-bottom:1px solid var(--line);background:var(--bg)}
+header .w{display:flex;align-items:center;gap:6px;min-height:64px}
+.logo{display:flex;align-items:center;gap:9px;font-weight:800;font-size:19px;letter-spacing:-.02em;text-decoration:none;margin-right:auto;min-height:44px}
+.logo svg{width:34px;height:34px}
+header nav{display:flex;gap:2px}header nav a{padding:10px 12px;border-radius:10px;text-decoration:none;font-weight:600;font-size:15px;white-space:nowrap}
+header nav a[aria-current]{background:var(--soft)}
+@media(max-width:520px){.logo span{display:none}header nav a{padding:10px 9px;font-size:14px}}
+</style>
+<header><div class="w">
+<a class="logo" href="#home" aria-label="Meet at Cafe"><svg viewBox="0 0 34 34"><rect width="34" height="34" rx="9" fill="#ffc629"/><circle cx="15" cy="17" r="9.5" fill="#1d1a16"/><path d="M24 13.5h2.5a3.5 3.5 0 0 1 0 7H24" fill="none" stroke="#1d1a16" stroke-width="2.6"/><circle cx="15" cy="17" r="5.6" fill="#ffc629"/></svg><span>Meet at Cafe</span></a>
+<nav aria-label="Chính"><a href="#home">Tìm quán</a><a href="#mine">Đã đặt</a><a href="#for-cafes" id="navm">Chủ quán</a></nav>
+</div></header>
+
+<style>
+.hero{background:var(--sun);color:var(--on);--box:#fff;--ink:#1d1a16;--line:#d9d3c6;--mute:#5d4a12;color-scheme:light}
+.hero .top{display:grid;grid-template-columns:1.1fr 1fr;gap:24px;align-items:end;padding-top:36px}
+.hero .top p{margin:12px 0 28px;font-size:17px;max-width:44ch}
+.hero .top svg{width:100%;height:auto;display:block;align-self:end}
+.find{background:#fff;border-radius:16px;padding:16px;display:grid;grid-template-columns:1.3fr 1.2fr 1fr 1fr .9fr;gap:12px;position:relative}.hero>.w{padding-bottom:28px}
+main section{padding-block:28px 56px}
+.cards{display:grid;grid-template-columns:repeat(auto-fill,minmax(290px,1fr));gap:28px 20px;margin-top:20px}
+.card{text-decoration:none;display:block}
+.pic{aspect-ratio:4/3;border-radius:14px;overflow:hidden;background:var(--soft);display:block}.pic>*{width:100%;height:100%;object-fit:cover;display:block}
+.card h3{margin-top:12px}.card .pr{margin-top:4px;font-weight:700}
+.chips{display:flex;gap:8px;flex-wrap:wrap}.chip{min-height:44px;padding:8px 16px;border-radius:99px;border:1px solid var(--line);background:none;font-weight:600;font-size:15px;cursor:pointer}.chip[aria-pressed=true]{background:var(--ink);color:var(--bg);border-color:var(--ink)}
+.none{padding:40px 20px;text-align:center;background:var(--soft);border-radius:14px;margin-top:20px}
+@media(max-width:820px){.hero .top{grid-template-columns:1fr;padding-top:28px}.hero .top svg{display:none}.hero .top p{margin-bottom:20px}.find{grid-template-columns:1fr 1fr}.find label:first-child{grid-column:1/-1}}
+/* phòng */
+.panel{border:1px solid var(--line);border-radius:16px;padding:20px;background:var(--box)}
+.hrs{display:grid;grid-template-columns:repeat(auto-fill,minmax(72px,1fr));gap:6px;margin:12px 0}
+.hr{min-height:44px;border-radius:9px;border:1px solid var(--line);background:none;font-weight:600;font-size:15px;cursor:pointer;font-variant-numeric:tabular-nums}
+.hr[aria-pressed=true]{background:var(--sun);border-color:var(--sun);color:var(--on)}.hr:disabled{background:var(--soft);color:var(--mute);border-color:transparent;text-decoration:line-through;cursor:default;opacity:.75}
+.cafe{display:grid;grid-template-columns:200px 1fr;gap:20px;align-items:center}
+.rm{display:grid;grid-template-columns:230px 1fr;grid-template-rows:auto 1fr;gap:0 22px;padding:20px 0;border-top:1px solid var(--line)}.rm>.pic{grid-row:1/3;align-self:start}
+.menu{columns:3;column-gap:40px;margin-top:16px}.menu>div{break-inside:avoid;padding-bottom:24px}.mi{display:flex;justify-content:space-between;gap:14px;width:100%;padding:7px 0;border:0;border-bottom:1px solid var(--line);background:none;text-align:left;font-size:15px}button.mi{min-height:44px;cursor:pointer}.mi b{font-weight:600;white-space:nowrap}
+@media(max-width:900px){.menu{columns:2}}
+@media(max-width:600px){.cafe{grid-template-columns:104px 1fr;gap:14px}.cafe h1{font-size:24px!important}.rm{grid-template-columns:104px 1fr;gap:0 14px}.rm>.pic{grid-row:auto}.slot{grid-column:1/-1}.menu{columns:1}.rm .hrs{grid-template-columns:repeat(5,1fr)}}
+/* danh sách dùng chung */
+.list{margin-top:18px;border-top:1px solid var(--line)}
+.it{display:grid;grid-template-columns:96px 1fr auto;gap:16px;align-items:center;padding:14px 0;border-bottom:1px solid var(--line)}.it .pic{border-radius:10px}
+@media(max-width:600px){.it{grid-template-columns:72px 1fr}.it>.row{grid-column:1/-1}.it>.row .b{flex:1}}
+/* chủ quán */
+.tabs{display:flex;gap:22px;border-bottom:1px solid var(--line);margin-top:18px}.tabs button{border:0;background:none;padding:12px 0;font-weight:600;color:var(--mute);cursor:pointer;border-bottom:3px solid transparent;margin-bottom:-1px}.tabs button[aria-selected=true]{color:var(--ink);border-color:var(--sun)}
+.bar{display:flex;gap:10px;align-items:end;justify-content:space-between;flex-wrap:wrap;margin:22px 0 14px}
+.cal{overflow-x:auto;border:1px solid var(--line);border-radius:14px}
+.cal>div{display:grid;grid-template-columns:130px 1fr;min-width:900px}.cal>div+div{border-top:1px solid var(--line)}
+.cal .nm{padding:12px;font-weight:600;font-size:14px;position:sticky;left:0;background:var(--box);z-index:2;border-right:1px solid var(--line)}
+.lane{position:relative;display:grid;grid-auto-flow:column;grid-auto-columns:1fr}
+.lane span{font-size:13px;color:var(--mute);padding:8px 0 8px 5px;font-variant-numeric:tabular-nums}
+.lane .c{min-height:64px;border:0;border-left:1px solid var(--line);background:none;cursor:pointer}.lane .c:hover{background:var(--soft)}.lane .c:first-child{border-left:0}
+.bk{position:absolute;top:5px;bottom:5px;border:0;border-radius:8px;text-align:left;padding:5px 9px;font-size:13px;line-height:1.35;cursor:pointer;overflow:hidden;white-space:nowrap;text-overflow:ellipsis;background:var(--ink);color:var(--bg)}.bk.wait{background:var(--sun);color:var(--on)}.bk b{display:block;overflow:hidden;text-overflow:ellipsis}
+.pitch{background:var(--sun);color:var(--on);--line:#1d1a1640;--box:#fff}.pitch .w{display:grid;grid-template-columns:1.1fr 1fr;gap:40px;align-items:center;padding-block:48px}.pitch p{font-size:17px;margin:14px 0 24px;max-width:46ch}.pitch svg{width:100%;display:block}
+.how{display:grid;grid-template-columns:repeat(3,1fr);gap:32px}.how p{margin-top:6px;color:var(--mute)}
+@media(max-width:820px){.pitch .w{grid-template-columns:1fr;gap:20px}.how{grid-template-columns:1fr;gap:22px}}
+/* popup dùng chung */
+dialog{border:0;border-radius:18px;padding:0;width:min(520px,calc(100vw - 24px));max-height:calc(100dvh - 24px);background:var(--box);color:var(--ink)}dialog::backdrop{background:#0008}
+.pop{padding:22px;display:grid;gap:15px}.pop .two{display:grid;grid-template-columns:1fr 1fr;gap:12px}.pop .ck{display:flex;gap:10px;align-items:center;min-height:36px;font-weight:500;font-size:15px}.pop .ck input{margin:0}
+.x{border:0;background:var(--soft);border-radius:50%;width:44px;height:44px;font-size:22px;line-height:1;cursor:pointer;flex:none}.err{color:var(--red);font-weight:600;font-size:15px}.err:empty{display:none}
+.sum{background:var(--soft);border-radius:12px;padding:12px 14px}.sum .row+.row{margin-top:4px}.pop .row.end>*{flex:1}
+footer{border-top:1px solid var(--line);padding-block:22px 40px}
+</style>
+<style>
+.toast{position:fixed;left:50%;bottom:24px;transform:translateX(-50%);background:var(--ink);color:var(--bg);padding:10px 16px;border-radius:12px;font-weight:600;z-index:9;max-width:calc(100vw - 32px)}.toast.bad{background:var(--red);color:#fff}
+a.b{text-decoration:none;display:inline-flex;align-items:center;justify-content:center}
+@media(max-width:600px){.hero .top{padding-top:22px}h1{font-size:30px}.find{padding:12px;gap:10px}.cards{grid-template-columns:1fr;gap:22px}.row.sp h2{font-size:19px}.chips{width:100%}.chip{flex:1;padding:8px 10px;font-size:14px}.tabs{gap:14px;overflow-x:auto}.bar{align-items:start}.cal>div{grid-template-columns:96px 1fr;min-width:720px}.hrs{grid-template-columns:repeat(4,1fr)}.sum.row{flex-direction:column;align-items:stretch}.sum .b{width:100%}dialog{width:100vw;max-width:100vw;height:100dvh;max-height:100dvh;border-radius:0;margin:0}.pop{padding:18px 16px 26px}.pop .two{grid-template-columns:1fr}.pop .row.end{flex-direction:column-reverse}.pop .row.end>*{width:100%}}
+</style>
+<main id="app"></main>
+<footer><div class="w sm mute">Meet at Cafe · đặt phòng riêng ở quán cà phê. Quán muốn nhận đặt phòng: <a href="#for-cafes">đăng ký ở đây</a>. Liên hệ: hello@meetatcafe.com</div></footer>
+<dialog id="dlg" aria-labelledby="dt"></dialog>
+<script>
+{
+const $=s=>document.querySelector(s),app=$('#app'),dlg=$('#dlg');
+const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const vnd=n=>Number(n).toLocaleString('vi-VN')+'đ',hh=h=>String(h).padStart(2,'0')+':00';
+const iso=d=>d.getFullYear()+'-'+String(d.getMonth()+1).padStart(2,'0')+'-'+String(d.getDate()).padStart(2,'0');
+const plus=n=>{const d=new Date();d.setDate(d.getDate()+n);return iso(d)};
+const dayText=s=>{const[y,m,d]=s.split('-');return new Date(y,m-1,d).toLocaleDateString('vi-VN',{weekday:'long',day:'numeric',month:'numeric'})};
+const KIND={private:'Phòng riêng',zone:'Khu vực riêng',whole:'Cả quán'};
+const LAY={meeting:'Bàn họp dài',class:'Lớp học',group:'Bàn nhóm',theater:'Hàng ghế',stand:'Tiệc đứng'};
+const HAS=['TV hoặc máy chiếu','Bảng trắng','Loa và micro','Máy lạnh','Ổ điện từng bàn','Chỗ đậu ô tô'];
+const PURP=['Họp','Workshop, lớp học','Sinh nhật, tiệc nhỏ','Sự kiện','Khác'];
+const ST={wait:'Chờ quán duyệt',ok:'Đã xác nhận',no:'Quán từ chối',off:'Đã huỷ'};
+const GAMPOS='https://gc.gampos.com/';
+
+/* ---------- máy chủ ---------- */
+async function api(method,path,body){const r=await fetch('/api/'+path,{method,headers:body?{'Content-Type':'application/json'}:{},body:body?JSON.stringify(body):undefined,credentials:'same-origin'});const d=await r.json().catch(()=>({}));if(!r.ok)throw new Error(d.error||('Lỗi '+r.status));return d}
+const get=p=>api('GET',p),post=(p,b)=>api('POST',p,b||{}),put=(p,b)=>api('PUT',p,b||{}),del=p=>api('DELETE',p);
+const store={get:k=>{try{return JSON.parse(localStorage.getItem('mac_'+k))}catch{return null}},set:(k,v)=>{try{localStorage.setItem('mac_'+k,JSON.stringify(v))}catch{}}};
+let ME=store.get('me');if(!ME){ME=crypto.randomUUID();store.set('me',ME)}
+const ids=()=>store.get('ids')||[];
+const toast=(m,bad)=>{const t=document.createElement('div');t.className='toast'+(bad?' bad':'');t.textContent=m;document.body.append(t);setTimeout(()=>t.remove(),3200)};
+const busy=(html='<p class="mute">Đang tải…</p>')=>{app.innerHTML=`<section class="w">${html}</section>`};
+
+/* ---------- phòng ---------- */
+const past=(day,h)=>day<plus(0)||(day===plus(0)&&h<=new Date().getHours());
+const isFree=(c,r,day,a,b)=>a>=c.open&&b<=c.close&&!past(day,a)&&!(r.busy||[]).some(x=>x[0]<b&&a<x[1]);
+const people=r=>r.hi?'tối đa '+r.hi+' người':'chưa ghi sức chứa';
+const price=r=>r.per==='once'?vnd(r.once)+' / lần':[r.price?vnd(r.price)+' / giờ':r.min?'Miễn phí phòng':'Miễn phí',r.min?'gọi nước từ '+vnd(r.min):''].filter(Boolean).join(', ');
+const total=(r,a,b,ex=[])=>r.per==='once'?r.once:(r.price+ex.reduce((s,n)=>s+((r.ex||[]).find(e=>e.n===n)?.p||0),0))*(b-a);
+function plan(r){
+ const n=Math.min(r.hi||12,60),lay=r.lay||'meeting',W=400,H=300,T='#ffc629',C='#1d1a16';let s='';
+ const ch=(x,y,z=16)=>`<rect x="${(x-z/2).toFixed(1)}" y="${(y-z/2).toFixed(1)}" width="${z}" height="${z}" rx="${z*.32}" fill="${C}"/>`;
+ const tb=(x,y,w,h)=>`<rect x="${x}" y="${y}" width="${w}" height="${h}" rx="9" fill="${T}"/>`;
+ if(lay==='meeting'){const k=Math.max(1,Math.ceil((n-2)/2)),st=Math.min(38,270/k),w=Math.max(80,k*st),x=(W-w)/2;s=tb(x,116,w,68);for(let i=0;i<k;i++){const cx=x+(i+.5)*w/k;s+=ch(cx,98,22);if(i<n-2-k)s+=ch(cx,202,22)}s+=ch(x-19,150,22)+ch(x+w+19,150,22)}
+ else if(lay==='class'){s=`<rect x="110" y="34" width="180" height="9" rx="4" fill="${C}"/>`;const rows=Math.ceil(n/6);for(let i=0;i<n;i++){const t=i%6,c=t>>1,ro=(i/6)|0,x=64+c*98,y=76+ro*Math.min(52,200/rows);if(t%2===0)s+=tb(x,y,76,18);s+=ch(x+20+(t%2)*36,y+32)}}
+ else if(lay==='group'){const g=Math.ceil(n/6),co=g<5?Math.min(2,g):Math.min(4,Math.ceil(Math.sqrt(g*1.2))),ro=Math.ceil(g/co);for(let i=0;i<g;i++){const x=30+(W-60)/co*((i%co)+.5),y=20+(H-40)/ro*(((i/co)|0)+.5);s+=`<circle cx="${x}" cy="${y}" r="28" fill="${T}"/>`;const m=Math.min(6,n-i*6);for(let j=0;j<m;j++){const a=j/m*6.283;s+=ch(x+Math.cos(a)*42,y+Math.sin(a)*42,17)}}}
+ else if(lay==='theater'){s=`<rect x="100" y="28" width="200" height="38" rx="9" fill="${T}"/>`;const co=12,ro=Math.ceil(n/co);for(let i=0;i<n;i++){const c=i%co;s+=ch(58+c*24+(c>5?20:0),102+((i/co)|0)*Math.min(40,180/ro),15)}}
+ else{s=tb(40,28,320,26);for(const[x,y]of[[90,120],[200,110],[310,120],[90,222],[200,232],[310,222]]){s+=`<circle cx="${x}" cy="${y}" r="19" fill="${T}"/>`;for(let j=0;j<Math.min(5,Math.ceil(n/8));j++){const a=j*1.4+x;s+=`<circle cx="${(x+Math.cos(a)*34).toFixed(1)}" cy="${(y+Math.sin(a)*34).toFixed(1)}" r="8" fill="${C}"/>`}}}
+ return `<svg viewBox="0 0 400 300" preserveAspectRatio="xMidYMid slice" role="img" aria-label="Sơ đồ ${esc(LAY[lay])}, ${n} chỗ"><rect width="400" height="300" fill="#efe9dc"/><rect x="14" y="14" width="372" height="272" rx="10" fill="#fffdf8" stroke="#d8cfbb" stroke-width="3"/>${s}</svg>`}
+const pic=r=>`<span class="pic">${r.pic?`<img alt="${esc(r.name)}" loading="lazy" src="${esc(r.pic)}">`:plan(r)}</span>`;
+const cover=c=>c.pic?`<span class="pic"><img alt="${esc(c.name)}" loading="lazy" src="${esc(c.pic)}"></span>`:c.rooms?.length?pic(c.rooms.reduce((a,b)=>b.hi>a.hi?b:a)):'<span class="pic"></span>';
+const HERO=`<svg viewBox="0 0 520 210" aria-hidden="true"><g fill="#1d1a16">${[70,165,260,355,450].map(x=>`<rect x="${x-27}" y="14" width="54" height="46" rx="15"/>`).join('')}</g><path d="M10 210V88a22 22 0 0 1 22-22h456a22 22 0 0 1 22 22v122z" fill="#fffaf0"/>${[[70,112],[355,106],[448,150]].map(([x,y])=>`<circle cx="${x}" cy="${y}" r="24" fill="#e9dcc0"/><circle cx="${x}" cy="${y}" r="16" fill="#1d1a16"/><circle cx="${x}" cy="${y}" r="11.5" fill="#a4622c"/><path d="M${x+15} ${y-5}h6a5 5 0 0 1 0 10h-6" fill="none" stroke="#1d1a16" stroke-width="4"/>`).join('')}<rect x="122" y="92" width="96" height="62" rx="7" fill="#1d1a16"/><rect x="128" y="98" width="84" height="50" rx="3" fill="#d8e6f7"/><path d="M137 112h42M137 122h58M137 132h30" stroke="#1d1a16" stroke-width="4" stroke-linecap="round"/><rect x="116" y="157" width="108" height="42" rx="7" fill="#c9c2b4"/><rect x="262" y="104" width="52" height="70" rx="4" fill="#fff" stroke="#1d1a16" stroke-width="3" transform="rotate(-9 288 139)"/><path d="M274 126l28-4M276 138l28-4M278 150l18-3" stroke="#b83220" stroke-width="4" stroke-linecap="round"/></svg>`;
+
+/* ---------- popup dùng chung ---------- */
+let pop=null;
+function open(title,html,ok,onOk,extra=''){
+ dlg.innerHTML=`<form class="pop" novalidate><div class="row sp" style="flex-wrap:nowrap"><h2 id="dt">${esc(title)}</h2><button type="button" class="x" data-x aria-label="Đóng">×</button></div>${html}<p class="err" role="alert"></p>${ok||extra?`<div class="row end">${extra}${ok?`<button class="b go">${ok}</button>`:''}</div>`:''}</form>`;
+ dlg.querySelector('form').onsubmit=async e=>{e.preventDefault();const f=Object.fromEntries(new FormData(e.target)),b=e.target.querySelector('.b.go'),err=e.target.querySelector('.err');err.textContent='';if(b)b.disabled=true;try{const m=await onOk?.(f,e.target);if(m)err.textContent=m}catch(x){err.textContent=x.message}if(b)b.disabled=false};
+ if(!dlg.open)dlg.showModal()}
+const shut=()=>{pop=null;if(dlg.open)dlg.close()};
+dlg.addEventListener('close',()=>pop=null);
+dlg.addEventListener('click',e=>{if(e.target.closest('[data-x]'))shut()});
+const F=(l,name,o={})=>`<label>${l}${o.opts?`<select id="f-${name}" name="${name}">${o.opts.map(([v,t])=>`<option value="${esc(v)}"${String(v)===String(o.v)?' selected':''}>${esc(t)}</option>`).join('')}</select>`:o.area?`<textarea id="f-${name}" name="${name}" rows="2">${esc(o.v)}</textarea>`:`<input id="f-${name}" name="${name}" type="${o.t||'text'}" value="${esc(o.v??'')}" ${o.a||''}>`}</label>`;
+const ck=(l,name,v,on)=>`<label class="ck"><input type="checkbox" name="${name}" value="${esc(v)}"${on?' checked':''}>${esc(l)}</label>`;
+const hours=(a,b)=>Array.from({length:b-a+1},(_,i)=>[a+i,hh(a+i)]);
+const okPhone=p=>/^0\d{9}$/.test(p.replace(/[\s.]/g,''));
+const line=(a,b)=>`<div class="row sp"><span class="mute">${a}</span><b>${b}</b></div>`;
+const readPic=(file,done)=>{if(!file?.size)return done(undefined);const im=new Image();im.onload=()=>{const k=Math.min(1,800/im.width),c=document.createElement('canvas');c.width=im.width*k;c.height=im.height*k;c.getContext('2d').drawImage(im,0,0,c.width,c.height);URL.revokeObjectURL(im.src);done(c.toDataURL('image/jpeg',.8))};im.onerror=()=>done(undefined,'Không đọc được ảnh này. Thử ảnh JPG hoặc PNG.');im.src=URL.createObjectURL(file)};
+
+/* ---------- khách ---------- */
+const ui={q:{area:'',day:plus(new Date().getHours()>17?1:0),at:'',len:2,n:'',kind:''},sel:null,cafe:null,data:null,areas:[],tab:'cal',cal:plus(0),my:null};
+let findT=null;
+function home(){const q=ui.q;app.innerHTML=`<div class="hero"><div class="w"><div class="top"><div><h1>Đặt phòng riêng ở quán cà phê</h1><p>Họp nhóm, workshop hay sinh nhật. Chọn ngày giờ, xem ngay quán nào còn phòng.</p></div>${HERO}</div>
+<div class="find" id="find">${F('Khu vực','area',{v:q.area,opts:[['','Tất cả khu vực'],...ui.areas.map(a=>[a,a])]})}${F('Ngày','day',{t:'date',v:q.day,a:`min="${plus(0)}"`})}${F('Bắt đầu','at',{v:q.at,opts:[['','Giờ nào cũng được'],...hours(6,22)]})}${F('Thuê trong','len',{v:q.len,opts:[1,2,3,4,5,6,8].map(n=>[n,n+' giờ'])})}${F('Số người','n',{t:'number',v:q.n,a:'min="1" inputmode="numeric" placeholder="Bao nhiêu"'})}</div></div></div><section class="w" id="res" aria-live="polite"><p class="mute">Đang tìm quán còn phòng…</p></section>`;results()}
+async function results(){const q=ui.q,box=$('#res');if(!box)return;const my=++results.n;
+ let d;try{d=await get('cafes?'+new URLSearchParams({area:q.area,day:q.day,at:q.at,len:q.len,n:q.n,kind:q.kind}))}catch(e){box.innerHTML=`<div class="none"><h3>${esc(e.message)}</h3></div>`;return}
+ if(my!==results.n||!$('#res'))return;ui.areas=d.areas;const l=d.cafes;
+ const sel=$('#f-area');if(sel&&sel.options.length!==d.areas.length+1){sel.innerHTML=[['','Tất cả khu vực'],...d.areas.map(a=>[a,a])].map(([v,t])=>`<option value="${esc(v)}"${v===q.area?' selected':''}>${esc(t)}</option>`).join('')}
+ const span=rs=>{const a=rs.filter(r=>r.hi);if(!a.length)return'';return', tới '+Math.max(...a.map(r=>r.hi))+' người'};
+ const from=rs=>{const f=rs.filter(r=>!r.price&&r.per!=='once'),x=f.length?f.reduce((a,b)=>b.min<a.min?b:a):rs.reduce((a,b)=>(b.per==='once'?b.once:b.price)<(a.per==='once'?a.once:a.price)?b:a);return rs.some(r=>price(r)!==price(x))?'Từ '+price(x):price(x)};
+ box.innerHTML=`<div class="row sp"><h2>${l.length} quán còn phòng, ${esc(dayText(d.day))}</h2><div class="chips">${[['','Tất cả'],...Object.entries(KIND)].map(([k,t])=>`<button class="chip" data-kind="${k}" aria-pressed="${q.kind===k}">${t}</button>`).join('')}</div></div>`+
+ (l.length?`<div class="cards">${l.map(c=>`<a class="card" href="#c-${esc(c.id)}">${cover(c)}<h3>${esc(c.name)}</h3><p class="sm mute">${esc(c.area||c.addr)}</p><p class="sm">${c.rooms.length} phòng còn trống${span(c.rooms)}</p><p class="pr">${from(c.rooms)}</p></a>`).join('')}</div>`:`<div class="none"><h3>Không có quán nào còn phòng khớp với lựa chọn này</h3><p class="mute">Thử đổi giờ bắt đầu, bớt số giờ hoặc chọn khu vực khác.</p></div>`)}
+results.n=0;
+async function cafePage(id){const q=ui.q;busy();let c;try{c=await get('cafe/'+encodeURIComponent(id)+'?day='+q.day)}catch(e){return app.innerHTML=`<section class="w"><div class="none"><h3>${esc(e.message)}</h3><p style="margin-top:14px"><a class="b" href="#home">Về danh sách quán</a></p></div></section>`}
+ ui.cafe=c;if(q.at!==''&&!ui.sel){const r=c.rooms.find(r=>isFree(c,r,q.day,+q.at,+q.at+ +q.len)&&!(q.n&&r.hi&&r.hi<+q.n));if(r)ui.sel={id:r.id,day:q.day,a:+q.at,b:+q.at+ +q.len}}
+ const gs=[...new Set(c.menu.map(x=>x.g))];
+ app.innerHTML=`<section class="w"><p><a href="#home" style="display:inline-block;padding:0 0 14px">‹ Về danh sách quán</a></p><div class="cafe">${cover(c)}<div><h1 style="font-size:30px">${esc(c.name)}</h1><p class="mute" style="margin-top:6px">${esc(c.addr)}</p><p class="mute">Mở cửa ${hh(c.open)} đến ${hh(c.close)}${c.phone?', '+esc(c.phone):''}</p></div></div>
+ <div class="bar" style="margin-top:28px"><h2>Phòng và giờ trống</h2><div style="width:190px">${F('Ngày','cday',{t:'date',v:c.day,a:`min="${plus(0)}"`})}</div></div><div id="rooms"></div>
+ ${c.menu.length?`<h2 style="margin-top:44px">Menu</h2><div class="menu">${gs.map(g=>`<div><h3>${esc(g)}</h3>${c.menu.filter(x=>x.g===g).map(x=>`<p class="mi"><span>${esc(x.n)}</span><b>${vnd(x.p)}</b></p>`).join('')}</div>`).join('')}</div>`:''}</section>`;drawRooms()}
+function drawRooms(){const c=ui.cafe,q=ui.q,s=ui.sel,big=r=>q.n&&r.hi&&r.hi<+q.n,l=c.rooms,box=$('#rooms');if(!box)return;
+ box.innerHTML=l.length?[...l].sort((a,b)=>!!big(a)-!!big(b)).map(r=>{const on=s?.id===r.id;let g='';for(let h=c.open;h<c.close;h++){const f=isFree(c,r,c.day,h,h+1);g+=`<button class="hr" data-r="${esc(r.id)}" data-h="${h}" aria-pressed="${!!on&&h>=s.a&&h<s.b}"${f?'':' disabled'} aria-label="${esc(r.name)} ${hh(h)}${f?'':', không trống'}">${hh(h)}</button>`}
+ return`<div class="rm">${pic(r)}<div><div class="row sp"><h3>${esc(r.name)}</h3><b>${price(r)}</b></div><p class="sm mute">${KIND[r.kind]||''}, ${people(r)}${r.has?.length?'. '+r.has.map(esc).join(', '):''}${r.ex?.length?'. '+r.ex.map(e=>esc(e.n)+' '+vnd(e.p)+' / giờ').join(', '):''}</p><p class="sm" style="margin-top:4px">${esc(r.text)}</p>${big(r)?`<p style="margin-top:8px"><span class="tag">Không đủ chỗ cho ${esc(q.n)} người</span></p>`:''}</div><div class="slot"><div class="hrs">${g}</div>${on?`<div class="sum row sp"><div><b>${hh(s.a)} đến ${hh(s.b)}, ${vnd(total(r,s.a,s.b))}</b><p class="sm mute">${r.min?'Gọi nước từ '+vnd(r.min)+'. ':''}${c.pos?'Quán xác nhận rồi mới chắc chỗ.':c.auto?'Xác nhận ngay.':'Quán duyệt rồi mới chắc chỗ.'} Trả tại quán.</p></div><button class="b go" id="gobook">Đặt phòng</button></div>`:''}</div></div>`}).join('')+'<p class="sm mute" style="margin-top:12px">Bấm giờ bắt đầu, rồi bấm giờ cuối cùng muốn dùng. Giờ gạch ngang là đã kín hoặc đã qua.</p>':'<div class="none"><h3>Quán chưa mở phòng nào để đặt</h3></div>'}
+const askBook=()=>{pop=['book'];const s=ui.sel,c=ui.cafe,r=c.rooms.find(x=>x.id===s.id);
+ open('Đặt '+r.name,`<div class="sum">${line('Quán',esc(c.name))}${line(esc(dayText(s.day)),hh(s.a)+' đến '+hh(s.b))}${line('Tạm tính',`<span id="tt">${vnd(total(r,s.a,s.b))}</span>`)}</div>${F('Tên của bạn','name',{v:store.get('name')||'',a:'autocomplete="name"'})}<div class="two">${F('Số điện thoại','phone',{t:'tel',v:store.get('phone')||'',a:'autocomplete="tel"'})}${F('Số người','n',{t:'number',v:ui.q.n,a:'min="1" inputmode="numeric"'})}</div>${F('Dùng để làm gì','what',{opts:PURP.map(p=>[p,p])})}${(r.ex||[]).map(e=>ck(e.n+', '+vnd(e.p)+' / giờ','ex',e.n)).join('')}${F('Ghi chú cho quán','note',{area:1,v:''})}`,c.auto&&!c.pos?'Đặt phòng':'Gửi yêu cầu',async(f,el)=>{
+  if(!f.name.trim())return'Nhập tên để quán biết ai đặt.';if(!okPhone(f.phone))return'Số điện thoại cần đủ 10 số, bắt đầu bằng 0.';if(!(+f.n>0))return'Nhập số người sẽ tới.';if(r.hi&&+f.n>r.hi)return`Phòng này chứa tối đa ${r.hi} người.`;
+  const b=await post('book',{cafe:c.id,room:r.id,day:s.day,a:s.a,b:s.b,name:f.name.trim(),phone:f.phone.trim(),n:+f.n,what:f.what,note:f.note.trim(),ex:new FormData(el).getAll('ex'),me:ME});
+  store.set('name',f.name.trim());store.set('phone',f.phone.trim());if(b.pos)store.set('ids',[b.id,...ids().filter(x=>x!==b.id)].slice(0,30));ui.sel=null;pop=null;
+  open(b.st==='ok'?'Đã đặt xong':'Đã gửi yêu cầu',`<div class="sum">${line('Mã đặt phòng',esc(b.id.slice(0,8)))}${line('Quán',esc(c.name))}${line(esc(r.name),esc(dayText(b.day)))}${line('Giờ',hh(b.a)+' đến '+hh(b.b))}${line('Trả tại quán',vnd(b.total))}</div><p>${b.st==='ok'?'Tới quán đọc tên và số điện thoại là được.':'Quán xác nhận xong, trạng thái sẽ đổi trong mục Đã đặt.'}</p>`,'Xem phòng đã đặt',()=>{shut();location.hash='mine'})})};
+const tag=b=>`<span class="tag ${b.st}">${ST[b.st]}</span>`;
+async function mine(){busy();let l;try{l=(await get('mine?'+new URLSearchParams({me:ME,ids:ids().join(',')}))).books}catch(e){l=[]}
+ app.innerHTML=`<section class="w"><h1 style="font-size:32px">Phòng đã đặt</h1>${l.length?`<div class="list">${l.map(b=>`<div class="it" style="grid-template-columns:1fr auto"><div><h3>${esc(b.cname)}</h3><p class="sm mute">${esc(b.room)}, mã ${esc(b.id.slice(0,8))}</p><p class="sm">${esc(dayText(b.day))}, ${hh(b.a)} đến ${hh(b.b)}, ${vnd(b.total)}</p><p style="margin-top:6px">${tag(b)}</p></div><div class="row">${b.track&&(b.st==='wait'||b.st==='ok')?`<a class="b" href="${esc(b.track)}" target="_blank" rel="noopener">Xem ở quán</a>`:''}${!b.pos&&(b.st==='wait'||b.st==='ok')&&!past(b.day,b.a)?`<button class="b red" data-cancel="${esc(b.id)}">Huỷ đặt</button>`:''}</div></div>`).join('')}</div>`:`<div class="none"><h3>Chưa đặt phòng nào</h3><p style="margin-top:14px"><a class="b go" style="display:inline-block;text-decoration:none" href="#home">Tìm quán</a></p></div>`}</section>`}
+
+/* ---------- chủ quán ---------- */
+const cafeFields=(c={open:8,close:22})=>F('Tên quán','name',{v:c.name})+F('Địa chỉ','addr',{v:c.addr})+`<div class="two">${F('Khu vực (quận)','area',{v:c.area,a:'placeholder="Bình Thạnh"'})}${F('Số điện thoại quán','cphone',{t:'tel',v:c.phone})}${F('Giờ mở cửa','open',{v:c.open,opts:hours(5,12)})}${F('Giờ đóng cửa','close',{v:c.close,opts:hours(13,24)})}</div>`+F('Ảnh quán','file',{t:'file',a:'accept="image/*"'});
+const cafeBad=f=>!f.name.trim()?'Nhập tên quán.':!f.addr.trim()?'Nhập địa chỉ quán.':f.cphone&&!okPhone(f.cphone)?'Số điện thoại quán cần đủ 10 số, bắt đầu bằng 0.':'';
+const cafeOf=f=>({name:f.name.trim(),addr:f.addr.trim(),area:f.area.trim(),phone:f.cphone.trim(),open:+f.open,close:+f.close});
+const withPic=(file,done)=>new Promise((res,rej)=>readPic(file,(p,err)=>err?rej(new Error(err)):res(p)));
+function pitch(){app.innerHTML=`<div class="pitch"><div class="w"><div><h1>Cho khách đặt phòng của quán</h1><p>Quán có phòng riêng, góc riêng hoặc cho thuê cả quán đều đăng được. Khách thấy giờ trống và đặt, quán chỉ cần duyệt.</p><div class="row"><button class="b dark" id="reg">Đăng ký quán</button><button class="b" id="login">Đăng nhập</button><a class="b" href="${GAMPOS}" style="text-decoration:none">Vào bằng GAMPOS</a></div></div>${HERO}</div></div><section class="w how"><div><h2>Tạo phòng</h2><p>Ghi sức chứa, giá theo giờ hoặc mức gọi nước tối thiểu, thêm ảnh.</p></div><div><h2>Nhận đặt chỗ</h2><p>Duyệt từng lượt, hoặc để hệ thống xác nhận ngay khi còn trống.</p></div><div><h2>Một lịch duy nhất</h2><p>Khách gọi điện thì tự giữ chỗ vào lịch. Quán dùng GAMPOS thì phòng và lịch lấy thẳng từ mục Dịch vụ, không cần nhập lại.</p></div></section>`}
+const register=()=>{pop=['reg'];open('Đăng ký quán',`<div class="two">${F('Số điện thoại đăng nhập','phone',{t:'tel',a:'autocomplete="tel"'})}${F('Mật khẩu','pass',{t:'password',a:'autocomplete="new-password" minlength="6"'})}</div>`+cafeFields(),'Tạo tài khoản quán',async f=>{const m=cafeBad(f)||(!okPhone(f.phone)?'Số điện thoại cần đủ 10 số, bắt đầu bằng 0.':f.pass.length<6?'Mật khẩu ít nhất 6 ký tự.':'');if(m)return m;
+ const r=await post('register',{...cafeOf(f),cphone:f.cphone.trim(),phone:f.phone.trim(),pass:f.pass});const p=await withPic(f.file);if(p)await put('m/'+r.cafe,{...cafeOf(f),pic:p});ui.my=null;ui.tab='rooms';shut();location.hash==='#merchant'?route():location.hash='merchant'})};
+const login=()=>{pop=['login'];open('Đăng nhập chủ quán',`${F('Số điện thoại','phone',{t:'tel',a:'autocomplete="tel"'})}${F('Mật khẩu','pass',{t:'password',a:'autocomplete="current-password"'})}`,'Đăng nhập',async f=>{await post('login',{phone:f.phone.trim(),pass:f.pass});ui.my=null;shut();location.hash==='#merchant'?route():location.hash='merchant'})};
+async function merchant(){if(!ui.my){busy();try{ui.my=await get('m/me')}catch(e){return pitch()}}const my=ui.my;let c=my.cafes.find(x=>x.id===ui.cid)||my.cafes[0];if(!c)return pitch();ui.cid=c.id;
+ let h='';
+ if(ui.tab==='cal'){let d;try{d=await get(`m/${c.id}/books?day=${ui.cal}`)}catch(e){d={books:[]}}const rs=ui.rooms=(await get(`m/${c.id}/rooms`)).rooms,n=c.close-c.open,w=d.books.filter(b=>b.st==='wait'&&!past(b.day,b.a)),today=d.books.filter(b=>b.day===ui.cal&&(b.st==='ok'||b.st==='wait'));ui.books=d.books;
+  h=(w.length?`<h2 style="margin-top:22px">${w.length} yêu cầu chờ duyệt</h2><div class="list">${w.map(b=>`<div class="it" style="grid-template-columns:1fr auto"><div><h3>${esc(b.name)}, ${b.n} người</h3><p class="sm mute">${esc(b.rname)}, ${esc(dayText(b.day))}, ${hh(b.a)} đến ${hh(b.b)}${b.phone?', '+esc(b.phone):''}</p>${b.what||b.note?`<p class="sm">${esc([b.what,b.note].filter(Boolean).join(' · '))}</p>`:''}</div><div class="row"><button class="b" data-st="no" data-id="${esc(b.id)}">Từ chối</button><button class="b go" data-st="ok" data-id="${esc(b.id)}">Duyệt</button></div></div>`).join('')}</div>`:'')+
+  (rs.length?`<div class="bar"><h2>${esc(dayText(ui.cal))}</h2><div class="row" style="flex-wrap:nowrap"><button class="b" data-day="-1" aria-label="Ngày trước">‹</button><input id="cald" type="date" value="${ui.cal}" aria-label="Ngày"><button class="b" data-day="1" aria-label="Ngày sau">›</button></div></div><div class="cal"><div><div class="nm">Phòng</div><div class="lane">${hours(c.open,c.close-1).map(x=>`<span>${x[1]}</span>`).join('')}</div></div>${rs.map(r=>`<div><div class="nm">${esc(r.name)}</div><div class="lane">${hours(c.open,c.close-1).map(x=>`<button class="c" data-hold="${esc(r.id)}" data-h="${x[0]}" aria-label="Giữ chỗ ${esc(r.name)} lúc ${x[1]}"></button>`).join('')}${today.filter(b=>b.room===r.id).map(b=>`<button class="bk ${b.st}" data-bk="${esc(b.id)}" style="left:calc(${(b.a-c.open)/n*100}% + 2px);width:calc(${(b.b-b.a)/n*100}% - 4px)"><b>${esc(b.name)}</b>${hh(b.a)}–${hh(b.b)}</button>`).join('')}</div></div>`).join('')}</div><p class="sm mute" style="margin-top:10px">Bấm ô trống để giữ chỗ cho khách gọi điện. Màu vàng là đang chờ duyệt.</p>`:`<div class="none"><h3>Quán chưa có phòng nào</h3><p class="mute">Tạo phòng đầu tiên để khách bắt đầu đặt.</p><p style="margin-top:14px"><button class="b go" data-room="">Tạo phòng</button></p></div>`)}
+ else if(ui.tab==='rooms'){const rs=ui.rooms=(await get(`m/${c.id}/rooms`)).rooms;h=`<div class="bar"><h2>${rs.length} phòng</h2><button class="b go" data-room="">Tạo phòng</button></div>${rs.length?`<div class="list">${rs.map(r=>`<div class="it">${pic(r)}<div><h3>${esc(r.name)}</h3><p class="sm mute">${KIND[r.kind]}, ${people(r)}</p><p class="sm">${price(r)}</p></div><div class="row">${r.on?'':'<span class="tag">Đang ẩn</span>'}<button class="b" data-room="${esc(r.id)}">Sửa</button></div></div>`).join('')}</div>`:''}`}
+ else if(ui.tab==='menu'){const m=ui.menu=(await get(`m/${c.id}/menu`)).menu,gs=[...new Set(m.map(x=>x.g))];h=`<div class="bar"><h2>${m.length} món</h2><button class="b go" data-dish="">Thêm món</button></div>${m.length?`<div class="menu">${gs.map(g=>`<div><h3>${esc(g)}</h3>${m.filter(x=>x.g===g).map(x=>`<button class="mi" data-dish="${x.id}"><span>${esc(x.n)}</span><b>${vnd(x.p)}</b></button>`).join('')}</div>`).join('')}</div>`:'<div class="none"><h3>Chưa có món nào</h3><p class="mute">Thêm menu để khách ước lượng tiền nước khi chọn quán.</p></div>'}`}
+ else h=`<form id="cf" class="pop panel" style="max-width:560px;margin-top:22px">${cafeFields(c)}${ck('Xác nhận ngay khi còn trống, không cần quán duyệt','auto','1',c.auto)}<p class="err" role="alert"></p><div class="row"><button class="b go">Lưu</button><button type="button" class="b" id="logout">Đăng xuất</button></div></form>`;
+ app.innerHTML=`<section class="w"><div class="row sp"><div><h1 style="font-size:28px">${esc(c.name)}</h1><p class="sm mute">${esc(c.addr)}</p></div>${my.cafes.length>1?`<select id="sw" aria-label="Chọn quán" style="width:auto">${my.cafes.map(x=>`<option value="${esc(x.id)}"${x===c?' selected':''}>${esc(x.name)}</option>`).join('')}</select>`:'<button class="b" id="addcafe">Thêm quán</button>'}</div><div class="tabs" role="tablist">${[['cal','Lịch'],['rooms','Phòng'],['menu','Menu'],['info','Quán']].map(([k,t])=>`<button role="tab" data-tab="${k}" aria-selected="${ui.tab===k}">${t}</button>`).join('')}</div>${h}</section>`}
+const addCafe=()=>{pop=['addcafe'];open('Thêm quán',cafeFields(),'Tạo quán',async f=>{const m=cafeBad(f);if(m)return m;const p=await withPic(f.file);await post('m/cafes',{...cafeOf(f),...(p?{pic:p}:{})});ui.my=null;shut();merchant()})};
+const editRoom=id=>{pop=['room',id];const r=id?ui.rooms.find(x=>x.id===id):{kind:'private',on:true,has:[],lay:'meeting'};
+ open(id?'Sửa phòng':'Tạo phòng',`${F('Tên phòng','name',{v:r.name})}<div class="two">${F('Loại','kind',{v:r.kind,opts:Object.entries(KIND)})}${F('Kiểu bàn ghế','lay',{v:r.lay||'',opts:[...(r.lay?[]:[['','Chưa chọn']]),...Object.entries(LAY)]})}${F('Sức chứa (người, tối đa)','hi',{t:'number',v:r.hi||'',a:'min="1" inputmode="numeric"'})}${F('Giá mỗi giờ (đ)','price',{t:'number',v:r.price||'',a:'min="0" step="1000" placeholder="0"'})}${F('Gọi nước tối thiểu (đ)','min',{t:'number',v:r.min||'',a:'min="0" step="1000" placeholder="0"'})}</div>${F('Ảnh phòng','file',{t:'file',a:'accept="image/*"'})}<p class="sm mute">Chưa có ảnh thì hiện sơ đồ bàn ghế.</p><fieldset style="border:0;padding:0;margin:0"><legend style="font-size:14px;font-weight:600;padding:0">Có sẵn</legend><div class="two" style="gap:0 12px">${HAS.map(x=>ck(x,'has',x,r.has?.includes(x))).join('')}</div></fieldset>${F('Mô tả','text',{area:1,v:r.text})}${ck('Đang nhận đặt','on','1',r.on)}`,'Lưu phòng',async(f,el)=>{
+  if(!f.name.trim())return'Nhập tên phòng.';if(!(+f.hi>0))return'Nhập sức chứa tối đa.';if(+f.price<0||+f.min<0)return'Giá không thể nhỏ hơn 0.';
+  const p=await withPic(f.file),v={name:f.name.trim(),kind:f.kind,lay:f.lay,lo:0,hi:+f.hi||0,price:+f.price||0,min:+f.min||0,has:new FormData(el).getAll('has'),text:f.text.trim(),on:!!f.on,...(p?{pic:p}:{})};
+  if(id)await put(`m/${ui.cid}/rooms/${id}`,v);else await post(`m/${ui.cid}/rooms`,v);shut();ui.tab='rooms';merchant()},id?`<button type="button" class="b red" data-delroom="${esc(id)}">Xoá phòng</button>`:'')};
+const editDish=i=>{pop=['dish',i];const x=i===''?{g:ui.menu.at(-1)?.g}:ui.menu.find(d=>String(d.id)===String(i));open(i===''?'Thêm món':'Sửa món',F('Tên món','name',{v:x.n})+`<div class="two">${F('Nhóm','g',{v:x.g,a:'placeholder="Cà phê"'})}${F('Giá (đ)','p',{t:'number',v:x.p,a:'min="0" step="1000"'})}</div>`,'Lưu món',async f=>{if(!f.name.trim())return'Nhập tên món.';if(!(+f.p>0))return'Nhập giá món.';await post(`m/${ui.cid}/menu`+(i===''?'':'/'+i),{g:f.g.trim()||'Khác',n:f.name.trim(),p:+f.p});shut();merchant()},i===''?'':`<button type="button" class="b red" data-deldish="${esc(i)}">Xoá món</button>`)};
+const hold=(rid,h)=>{pop=['hold',rid,h];const r=ui.rooms.find(x=>x.id===rid),c=ui.my.cafes.find(x=>x.id===ui.cid);open('Giữ chỗ '+r.name,`<p>${esc(dayText(ui.cal))}</p><div class="two">${F('Từ','a',{v:h,opts:hours(c.open,c.close-1)})}${F('Đến','b',{v:Math.min(h+2,c.close),opts:hours(c.open+1,c.close)})}</div>${F('Tên khách','name')}<div class="two">${F('Số điện thoại','phone',{t:'tel'})}${F('Số người','n',{t:'number',a:'min="1"'})}</div>${F('Ghi chú','note',{area:1,v:''})}`,'Giữ chỗ',async f=>{const a=+f.a,b=+f.b;if(b<=a)return'Giờ kết thúc phải sau giờ bắt đầu.';if(!f.name.trim())return'Nhập tên khách.';await post(`m/${ui.cid}/books`,{room:rid,day:ui.cal,a,b,name:f.name.trim(),phone:f.phone,n:+f.n||0,note:f.note});shut();merchant()})};
+const seeBook=id=>{pop=['see',id];const b=ui.books.find(x=>x.id===id);if(!b)return;open(b.name,`<div class="sum">${line('Mã',esc(b.id.slice(0,8)))}${line('Phòng',esc(b.rname))}${line(esc(dayText(b.day)),hh(b.a)+' đến '+hh(b.b))}${b.n?line('Số người',b.n):''}${b.phone?line('Điện thoại',esc(b.phone)):''}${b.what?line('Mục đích',esc(b.what)):''}${b.ex?.length?line('Thuê thêm',b.ex.map(esc).join(', ')):''}${line('Đặt từ',{web:'Meet at Cafe'}[b.src]||'Quán tự thêm')}</div>${b.note?`<p>${esc(b.note)}</p>`:''}<p>${tag(b)}</p>`,'',null,b.st==='wait'?`<button type="button" class="b" data-st="no" data-id="${esc(id)}">Từ chối</button><button type="button" class="b go" data-st="ok" data-id="${esc(id)}">Duyệt</button>`:`<button type="button" class="b red" data-st="off" data-id="${esc(id)}">Huỷ lượt đặt</button>`)};
+
+/* ---------- điều hướng ---------- */
+function route(top){const h=location.hash.slice(1)||'home';
+ if(h.startsWith('c-'))cafePage(h.slice(2));else if(h==='mine')mine();else if(h==='for-cafes')pitch();else if(h==='merchant')merchant();else home();
+ for(const a of document.querySelectorAll('header nav a')){const k=a.getAttribute('href').slice(1);k===h||(k==='home'&&h.startsWith('c-'))||(a.id==='navm'&&/^(merchant|for-cafes)$/.test(h))?a.setAttribute('aria-current','page'):a.removeAttribute('aria-current')}
+ if(top)scrollTo(0,0)}
+addEventListener('hashchange',()=>{if(dlg.open)shut();ui.sel=null;route(1)});
+const act=async fn=>{try{await fn()}catch(e){toast(e.message,true)}};
+document.addEventListener('click',e=>{const t=e.target.closest('button');if(!t)return;const d=t.dataset;
+ if('kind'in d){ui.q.kind=d.kind;results()}
+ else if(t.classList.contains('hr')){const h=+d.h,c=ui.cafe,r=c.rooms.find(x=>x.id===d.r);if(ui.sel?.id!==d.r)ui.sel={id:d.r,a:null,b:null};const s=ui.sel;s.day=c.day;if(s.a!==null&&s.b-s.a===1&&h>s.a&&isFree(c,r,s.day,s.a,h+1))s.b=h+1;else if(s.a===h&&s.b===h+1)ui.sel=null;else{s.a=h;s.b=h+1}drawRooms();document.querySelector(`.hr[data-r="${CSS.escape(d.r)}"][data-h="${h}"]`)?.focus()}
+ else if(t.id==='gobook')askBook();else if(t.id==='reg')register();else if(t.id==='login')login();else if(t.id==='addcafe')addCafe();
+ else if(t.id==='logout')act(async()=>{await post('logout');ui.my=null;location.hash='for-cafes'});
+ else if(d.cancel){open('Huỷ đặt phòng?','<p>Quán sẽ không giữ chỗ này nữa.</p>','Huỷ đặt',async()=>{await post('cancel',{id:d.cancel,me:ME});shut();mine()},'<button type="button" class="b" data-x>Giữ lại</button>')}
+ else if(d.st)act(async()=>{await post(`m/${ui.cid}/books/${d.id}`,{st:d.st});if(dlg.open)shut();merchant()});
+ else if(d.tab){ui.tab=d.tab;merchant()}else if('room'in d)editRoom(d.room);else if('dish'in d)editDish(d.dish);
+ else if(d.deldish)act(async()=>{await del(`m/${ui.cid}/menu/${d.deldish}`);shut();merchant()});
+ else if(d.delroom){if(confirm('Xoá phòng này? Lượt đặt sắp tới của phòng sẽ bị huỷ.'))act(async()=>{await del(`m/${ui.cid}/rooms/${d.delroom}`);shut();ui.tab='rooms';merchant()})}
+ else if(d.hold)hold(d.hold,+d.h);else if(d.bk)seeBook(d.bk);
+ else if(d.day){const[y,m,x]=ui.cal.split('-');ui.cal=iso(new Date(y,m-1,+x+ +d.day));merchant()}});
+document.addEventListener('input',e=>{const t=e.target;if(t.closest('#find')){if(t.name==='day'&&!t.value)return;ui.q[t.name]=t.value;clearTimeout(findT);findT=setTimeout(results,t.type==='number'?400:0)}
+ else if(t.id==='f-cday'&&t.value){ui.q.day=t.value;ui.sel=null;cafePage(ui.cafe.id)}
+ else if(t.id==='cald'&&t.value){ui.cal=t.value;merchant()}else if(t.id==='sw'){ui.cid=t.value;merchant()}
+ else if(t.name==='ex'){const s=ui.sel,r=ui.cafe.rooms.find(x=>x.id===s.id);$('#tt').textContent=vnd(total(r,s.a,s.b,new FormData(t.form).getAll('ex')))}});
+document.addEventListener('submit',e=>{if(e.target.id!=='cf')return;e.preventDefault();const f=Object.fromEntries(new FormData(e.target)),m=cafeBad(f),err=e.target.querySelector('.err');if(m)return err.textContent=m;act(async()=>{const p=await withPic(f.file);await put('m/'+ui.cid,{...cafeOf(f),auto:!!f.auto,...(p?{pic:p}:{})});ui.my=null;await merchant();ui.tab='info';toast('Đã lưu')})});
+route();
+}
+</script>
+</body>
+</html>

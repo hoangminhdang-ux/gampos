@@ -1,0 +1,1 @@
+{"name": "gampos-web", "main": "worker.js", "no_bundle": true, "compatibility_date": "2026-12-01", "assets": {"directory": "./public", "binding": "ASSETS"}, "vars": {"BASE": "localhost"}, "services": [{"binding": "POS", "service": "gam-pos"}]}

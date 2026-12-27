@@ -1,0 +1,153 @@
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+<meta charset="utf-8">
+<title>GAM Coffee</title>
+<meta name="claude:search" content="Customer website for GAM Coffee, a coffee shop chain in Ho Chi Minh City. Visitors browse and search the full drinks menu with prices, look at shop photos, and find the three branches with hours and directions. White page with light iridescent blue, green and coral metal panels. Café website, coffee shop landing page.">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="description" content="GAM Coffee: thực đơn và giá, hình quán, địa chỉ và giờ mở cửa ba quán ở TP.HCM.">
+<meta name="theme-color" content="#ffffff"><link rel="icon" href="favicon.ico" sizes="32x32"><link rel="icon" href="favicon.svg" type="image/svg+xml"><link rel="apple-touch-icon" href="icon.png"><link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Be+Vietnam+Pro:wght@400;500;600&family=Montserrat:wght@700;800&display=swap">
+<style>
+:root{color-scheme:light;--ink:#1c2116;--mute:#5b6351;--line:#e4e8dc;--olive:#587327;--pad:max(5vw,16px);
+--s1:linear-gradient(160deg,#eefad0,#cdf2c8 60%,#bfeed6);--s2:linear-gradient(200deg,#dceeff,#c6e1ff 60%,#c9f0ee);--s3:linear-gradient(150deg,#ffe9d9,#ffd2c4 60%,#ffdcd2);
+--s4:linear-gradient(190deg,#cdeeff,#cdf3dd 60%,#e9f9cf);--s5:linear-gradient(165deg,#ffd6ca,#ffe8d4 50%,#f3f7d3);--s6:linear-gradient(210deg,#cdf3dc,#cfe9ff 60%,#dbe8ff)}
+*{box-sizing:border-box;min-width:0}
+html{scroll-behavior:smooth;scroll-padding-top:64px}
+body{margin:0;background:#fff;color:var(--ink);font:16px/1.6 "Be Vietnam Pro",system-ui,sans-serif;overflow-x:clip}
+h1,h2,h3{font-family:Montserrat,system-ui,sans-serif;font-weight:800;line-height:1.12;margin:0;text-wrap:balance}
+h2{font-size:clamp(30px,4vw,46px)}h3{font-size:20px}
+p{margin:0}a{color:inherit}img{display:block;max-width:100%}
+button,input{font:inherit;color:inherit}button{cursor:pointer}
+:focus-visible{outline:3px solid #7f9f3f;outline-offset:2px}
+.band{padding:clamp(48px,7vw,96px) var(--pad)}.in{max-width:1240px;margin:auto}
+.mute{color:var(--mute)}
+
+header{position:sticky;top:0;z-index:9;background:#fff;border-bottom:1px solid var(--line);padding:0 var(--pad)}
+header .in{height:64px;display:flex;align-items:center;gap:28px}
+.logo{font:800 19px Montserrat,sans-serif;letter-spacing:.04em;text-decoration:none;margin-right:auto;white-space:nowrap}
+nav{display:flex;gap:26px}nav a{text-decoration:none;font-weight:500;padding:12px 0}nav a:hover{text-decoration:underline;text-underline-offset:6px}
+#lang{border:1px solid var(--line);background:#fff;border-radius:99px;min-width:52px;height:44px;font-weight:600}
+
+/* Tấm kim loại ánh cầu vồng như bảng hiệu và quầy ở quán */
+.steel{display:flex;position:relative;overflow:hidden;isolation:isolate}
+.steel i{flex:1;box-shadow:inset -1px 0 #0000001f,inset 1px 0 #ffffffb0}
+.steel i:nth-child(6n+1){background:var(--s1)}.steel i:nth-child(6n+2){background:var(--s2);flex:1.3}.steel i:nth-child(6n+3){background:var(--s3)}
+.steel i:nth-child(6n+4){background:var(--s5);flex:1.2}.steel i:nth-child(6n+5){background:var(--s4);flex:.8}.steel i:nth-child(6n){background:var(--s6);flex:1.1}
+.steel::after{content:"";position:absolute;inset:0;background:radial-gradient(40% 90% at 18% 0,#ffffffb8,#fff0),radial-gradient(30% 80% at 70% 100%,#ffffff9c,#fff0),linear-gradient(#ffffff59,#fff0 30% 80%,#00000012)}
+
+.hero{display:grid;align-items:center;padding:clamp(36px,4vw,52px) var(--pad) 0}
+.hero .in{display:grid;grid-template-columns:1fr 1.2fr;align-items:center;gap:clamp(28px,4vw,56px);width:100%}
+h1{font-size:clamp(30px,3.7vw,46px);line-height:1.16}
+.hero p{font-size:18px;max-width:34em;margin:20px 0 30px;color:var(--mute)}
+.six{display:grid;grid-template-columns:repeat(4,1fr);gap:10px}
+.six button,.pics button{border:0;padding:0;background:#eef2e4;overflow:hidden;border-radius:8px}.six button{aspect-ratio:1}
+.six img,.pics img{width:100%;height:100%;object-fit:cover}.six button:hover img,.pics button:hover img{filter:brightness(1.06)}
+.acts{display:flex;flex-wrap:wrap;gap:12px}
+.btn{display:inline-flex;align-items:center;justify-content:center;min-height:50px;padding:0 24px;border-radius:99px;font-weight:600;text-decoration:none;border:1.5px solid var(--ink);background:#fff}
+[hidden]{display:none!important}.btn.main{background:var(--ink);color:#fff}.btn:hover{background:#f1f5e6}.btn.main:hover{background:#39432a}
+
+.mh{display:flex;justify-content:space-between;align-items:end;gap:24px;flex-wrap:wrap}
+#q{width:min(320px,100%);height:50px;border:1.5px solid var(--line);border-radius:99px;padding:0 20px;font-size:16px;background:#fff}
+.tabs{position:sticky;top:64px;z-index:5;background:#fff;display:flex;gap:8px;overflow-x:auto;margin:24px calc(var(--pad)*-1) 0;padding:12px var(--pad);scrollbar-width:none}
+.tabs::-webkit-scrollbar{display:none}
+.tabs button{flex:none;min-height:46px;padding:0 18px;border-radius:8px;border:1px solid var(--line);background:#fff;font-weight:500}
+.tabs button:hover{border-color:#9aa886}.tabs [aria-pressed=true]{border-color:var(--ink);font-weight:600;box-shadow:inset 0 0 0 1px var(--ink)}
+.cat{display:grid;grid-template-columns:230px 1fr;gap:8px 48px;padding-top:36px}
+.cat h3{align-self:start;position:sticky;top:150px;border-radius:8px;padding:34px 16px 14px;box-shadow:inset 0 1px #fff,inset 0 0 0 1px #0000000f}
+.list{columns:2;column-gap:48px;list-style:none;margin:0;padding:0}
+.list li{break-inside:avoid;display:flex;gap:16px;align-items:baseline;padding:13px 0;border-bottom:1px solid var(--line)}
+.list span{flex:1;font-weight:500}.list small{display:block;font-size:14px;font-weight:400;color:var(--olive)}
+.list em{font-style:normal;text-align:right;font-variant-numeric:tabular-nums;white-space:nowrap}.list em u{text-decoration:none;color:var(--mute);font-size:14px;margin:0 3px 0 10px}
+#none{padding:48px 0}
+
+.pics{display:grid;grid-template-columns:repeat(12,1fr);grid-auto-rows:clamp(200px,26vw,330px);gap:10px;margin-top:32px}
+.pics button{grid-column:span 4}
+.pics button:nth-child(1),.pics button:nth-child(6){grid-column:span 7}.pics button:nth-child(2),.pics button:nth-child(7){grid-column:span 5}
+.shops{display:grid;grid-template-columns:repeat(3,1fr);gap:20px;margin-top:32px}
+.shop{border:1px solid var(--line);border-radius:10px;overflow:hidden;display:flex;flex-direction:column}
+.shop .steel{height:64px}.shop div.b{padding:22px;display:flex;flex-direction:column;gap:8px;flex:1}
+.shop .on{font-weight:600;color:var(--olive)}.shop .acts{margin-top:auto;padding-top:14px}
+.soft{background:#f4f9fb}
+.clubs{display:grid;grid-template-columns:1fr 1fr;gap:20px 56px;margin-top:28px}.clubs p{margin-top:8px}.clubs ul{margin:14px 0 0;padding-left:20px}
+footer{padding:44px var(--pad) 56px}.foot{display:flex;flex-wrap:wrap;gap:12px 32px;align-items:center}.foot a{padding:10px 0}.foot>:first-child{margin-right:auto}
+
+dialog{border:0;padding:0;background:none;max-width:none;max-height:none;width:100%;height:100%}dialog::backdrop{background:#12160df0}
+#box figure{margin:0;height:100%;display:grid;grid-template-rows:1fr auto;justify-items:center;padding:60px 16px 20px;gap:12px;color:#fff}
+#box img{max-height:100%;align-self:center;min-height:0;object-fit:contain;border-radius:4px}#box figcaption{text-align:center;font-size:15px}
+#box button{position:absolute;width:48px;height:48px;border-radius:50%;border:0;background:#fff;color:#1c2116;font-size:22px;line-height:1}
+#x{top:12px;right:12px}#pv{left:12px;top:50%}#nx{right:12px;top:50%}
+
+@media(max-width:1000px){.cat{grid-template-columns:1fr}.cat h3{position:static;padding:14px 16px}nav{gap:18px}}
+@media(max-width:760px){
+header .in{gap:16px}nav{gap:16px;font-size:15px}nav a:nth-child(2n){display:none}.logo{font-size:17px}.hero{padding:28px var(--pad) 8px}.hero .in{grid-template-columns:1fr;gap:28px}.six{gap:8px}.hero p{font-size:17px}.btn{flex:1}.list{columns:1}.shops,.clubs{grid-template-columns:1fr}
+.pics{grid-auto-rows:46vw;gap:8px}.pics button,.pics button:nth-child(2),.pics button:nth-child(7){grid-column:span 6}.pics button:nth-child(1),.pics button:nth-child(6){grid-column:span 12;grid-row:span 1;height:66vw}.pics{grid-auto-rows:auto}.pics button{height:46vw}
+.foot{flex-direction:column;align-items:flex-start;gap:4px}.foot>:first-child{margin:0 0 8px}}
+@media(prefers-reduced-motion:reduce){html{scroll-behavior:auto}}
+</style>
+</head>
+<body>
+<header><div class="in"><a class="logo" href="#top">GAM COFFEE</a>
+<nav><a href="#menu" data-t="menu"></a><a href="#photos" data-t="photos"></a><a href="#shops" data-t="shops"></a><a href="#clubs" data-t="clubs"></a></nav>
+<button id="lang"></button></div></header>
+<main id="top">
+<section class="hero"><div class="in"><div><h1 data-t="h1"></h1><p data-t="sub"></p><div class="acts"><a class="btn main" id="ord" href="/order" data-t="ord" hidden></a><a class="btn main" id="seem" href="#menu" data-t="see"></a><a class="btn" href="#shops" data-t="find"></a></div></div>
+<div class="six" id="six"></div></div></section>
+
+<section class="band" id="menu"><div class="in"><div class="mh"><div><h2 data-t="menu"></h2><p class="mute" data-t="note" style="margin-top:10px"></p></div>
+<input id="q" type="search" autocomplete="off"></div><div class="tabs" id="tabs"></div><div id="list" aria-live="polite"></div></div></section>
+
+<section class="band soft" id="photos"><div class="in"><h2 data-t="ph"></h2><div class="pics" id="pics"></div></div></section>
+
+<section class="band" id="shops"><div class="in"><h2 data-t="sh"></h2><div class="shops" id="sl"></div></div></section>
+
+<section class="band soft" id="clubs"><div class="in"><h2 data-t="ch"></h2><div class="clubs">
+<div><h3>AI Club</h3><p data-t="ai"></p></div><div><h3>Business Idea Club</h3><p data-t="idea"></p></div></div>
+<p style="margin-top:28px"><a class="btn" href="https://www.instagram.com/gam.coffee/" target="_blank" rel="noopener" data-t="ig"></a></p></div></section>
+</main>
+<div class="steel" style="height:28px" aria-hidden="true"><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i></div>
+<footer><div class="in foot"><span class="logo">GAM COFFEE</span><a href="tel:+84938384256">0938 384 256</a><a href="https://www.facebook.com/gam.coffeecafe" target="_blank" rel="noopener">Facebook</a><a href="https://www.instagram.com/gam.coffee/" target="_blank" rel="noopener">Instagram</a><a href="https://www.tiktok.com/@gamcoffee.arabica" target="_blank" rel="noopener">TikTok</a></div></footer>
+<dialog id="box"><figure><img alt=""><figcaption></figcaption></figure><button id="pv">‹</button><button id="nx">›</button><button id="x">✕</button></dialog>
+<script>{
+let MENU=/*MENU*/[];
+const T={vi:{menu:'Thực đơn',photos:'Hình ảnh',shops:'Địa chỉ',clubs:'Câu lạc bộ',h1:'Cà phê, trà và một chỗ ngồi học tập, làm việc, trò chuyện thoáng đãng ở Sài Gòn',sub:'Cà phê Arabica và Robusta, trà trái cây, matcha và bánh nướng. Ba quán ở Bình Thạnh và Phú Nhuận, mở cửa mỗi ngày.',
+ord:'Gọi món online',see:'Xem thực đơn',find:'Địa chỉ quán',note:'Giá tại quán, đã gồm size M và L nếu có.',q:'Tìm món',all:'Tất cả',none:'Không có món nào khớp. Thử tên khác nhé.',here:'dùng tại quán',only:'Chỉ có ở',
+ph:'Món ở GAM',sh:'Ba quán GAM',ch:'Câu lạc bộ ở quán',ai:'Workshop, trò chuyện và demo về AI, từ những câu prompt đầu tiên đến sản phẩm thật. Miễn phí, mang theo laptop hoặc chỉ cần tò mò.',idea:'Nơi founder và người muốn bắt đầu kể một ý tưởng, nghe góp ý thẳng và tìm cộng sự. Miễn phí.',ig:'Xem lịch trên Instagram',
+way:'Chỉ đường',call:'Gọi quán',day:'Mỗi ngày',til:'Mở đến',close:'Đóng',prev:'Ảnh trước',next:'Ảnh sau',
+four:'Trà trái cây, cold brew và cà phê sữa',muoi:'Cà phê muối',suada:'Cà phê sữa',suadua:'Cà phê sữa dừa',sualac:'Cà phê sữa lắc','s-ngt-bar':'Quầy pha chế quán Nguyễn Gia Trí (phối cảnh)','s-ngt-in':'Chỗ ngồi trong quán Nguyễn Gia Trí (phối cảnh)','s-ngt-door':'Lối vào quán Nguyễn Gia Trí (phối cảnh)','s-c10-wall':'Trong quán Điện Biên Phủ','s-c10-table':'Bàn ngồi quán Điện Biên Phủ','s-c10-bar':'Quầy bar quán Điện Biên Phủ','d-soda':'Cala và Tropical Soda','d-suada':'Cà phê sữa đá'},
+en:{menu:'Menu',photos:'Photos',shops:'Locations',clubs:'Clubs',h1:'Coffee, tea and an airy place to study, work and talk in Saigon',sub:'Arabica and Robusta coffee, fruit tea, matcha and fresh pastries. Three shops in Bình Thạnh and Phú Nhuận, open every day.',
+ord:'Order online',see:'See the menu',find:'Find a shop',note:'In-store prices. Sizes M and L where available.',q:'Search the menu',all:'All',none:'Nothing matches. Try another name.',here:'dine-in',only:'Only at',
+ph:'Drinks at GAM',sh:'Three GAM shops',ch:'Clubs at the shop',ai:'Workshops, talks and demos about AI, from first prompts to real products. Free. Bring a laptop, or just curiosity.',idea:'Founders and would-be founders share an idea, get honest feedback and meet collaborators. Free.',ig:'See dates on Instagram',
+way:'Directions',call:'Call',day:'Every day',til:'Open until',close:'Close',prev:'Previous photo',next:'Next photo',
+four:'Fruit tea, cold brew and milk coffee',muoi:'Salted coffee',suada:'Milk coffee',suadua:'Coconut milk coffee',sualac:'Shaken milk coffee','s-ngt-bar':'The bar at Nguyễn Gia Trí (design view)','s-ngt-in':'Seating at Nguyễn Gia Trí (design view)','s-ngt-door':'Entrance at Nguyễn Gia Trí (design view)','s-c10-wall':'Inside Điện Biên Phủ','s-c10-table':'Tables at Điện Biên Phủ','s-c10-bar':'Bar seats at Điện Biên Phủ','d-soda':'Cala and Tropical Soda','d-suada':'Iced milk coffee'}};
+const CE={'Cà phê sữa hạt':'Oat milk coffee','Cà phê trái cây':'Fruit coffee','Trà':'Tea','Trà sữa':'Milk tea & matcha','Nước trái cây tươi':'Fresh juice','Bánh':'Pastries','Khác':'More'};
+const H=['s-ngt-bar','s-c10-wall','s-ngt-in','s-c10-table','s-ngt-door','s-c10-bar','d-soda','d-suada'],G=['four','muoi','suada','suadua','sualac'];let P=G;
+const S=[{k:'NGT',n:'Nguyễn Gia Trí',a:'36/12 Nguyễn Gia Trí, Bình Thạnh',o:'6:30',c:'21:00',l:'10.8018564,106.7159202'},{k:'C10',n:'Điện Biên Phủ',a:'C10 Điện Biên Phủ, Bình Thạnh',c:'20:30',l:'10.799587,106.721552'},{k:'TQD',n:'Trương Quốc Dung',a:'43 Trương Quốc Dung, Phú Nhuận',p:'906987993',c:'21:00',l:'10.7980589,106.6728631'}];
+const $=s=>document.querySelector(s),E=s=>String(s).replace(/[&<>"']/g,c=>'&#'+c.charCodeAt()+';'),F=s=>s.toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g,'').replace(/đ/g,'d'),D=n=>n.toLocaleString('vi-VN')+'đ';
+const steel='<div class="steel" aria-hidden="true">'+'<i></i>'.repeat(5)+'</div>';
+let L='vi',cat='',at=0;try{L=localStorage.getItem('gam-lang')==='en'?'en':'vi'}catch{}
+const t=k=>T[L][k],cn=n=>L==='en'&&CE[n]||n;
+function menu(){
+ const q=F($('#q').value.trim()),on=q?'':cat;
+ $('#tabs').innerHTML=['',...MENU.map(c=>c.n)].map(n=>`<button data-c="${E(n)}" aria-pressed="${n===on}"${n===on?` style="background:${n?`var(--s${MENU.findIndex(c=>c.n===n)%6+1})`:'#f1f5e6'}"`:''}>${E(n?cn(n):t('all'))}</button>`).join('');
+ $('#list').innerHTML=MENU.map((c,x)=>{const i=c.i.filter(m=>q?F(m.n+' '+c.n).includes(q):!on||c.n===on);
+  return i.length?`<div class="cat"><h3 style="background:var(--s${x%6+1})">${E(cn(c.n))}</h3><ul class="list">${i.map(m=>`<li><span>${E(m.n)}${m.at?`<small>${t('only')} ${m.at.map(a=>E((S.find(s=>s.k===a)||{n:a}).n)).join(', ')}${m.here?', '+t('here'):''}</small>`:''}</span><em>${m.p.map(([s,p])=>(s?`<u>${E(s)}</u>`:'')+D(p)).join('')}</em></li>`).join('')}</ul></div>`:''}).join('')||`<p id="none">${t('none')}</p>`}
+function show(i){at=(i+P.length)%P.length;const k=P[at];$('#box img').src='img/'+k+'.avif';$('#box img').alt=t(k);$('#box figcaption').textContent=t(k)}
+function draw(){
+ document.documentElement.lang=L;document.querySelectorAll('[data-t]').forEach(e=>e.textContent=t(e.dataset.t));document.querySelectorAll('[data-alt]').forEach(e=>e.alt=t(e.dataset.alt));
+ $('#lang').textContent=L==='vi'?'EN':'VI';$('#lang').ariaLabel=L==='vi'?'English':'Tiếng Việt';$('#q').placeholder=$('#q').ariaLabel=t('q');$('#x').ariaLabel=t('close');$('#pv').ariaLabel=t('prev');$('#nx').ariaLabel=t('next');menu();
+ for(const[q,l]of[['#six',H],['#pics',G]])$(q).innerHTML=l.map((k,i)=>`<button data-i="${i}"><img${l===G?' loading="lazy"':''} src="img/${k}.avif" alt="${E(t(k))}"></button>`).join('');
+ $('#sl').innerHTML=S.map(s=>`<div class="shop">${steel}<div class="b"><h3>${s.n}</h3><p>${s.a}</p><p class="on">${s.o?t('day')+' '+s.o+' – '+s.c:t('til')+' '+s.c}</p><div class="acts"><a class="btn main" target="_blank" rel="noopener" href="https://www.google.com/maps/dir/?api=1&destination=${encodeURIComponent('GAM Coffee '+s.n+' '+s.l)}">${t('way')}</a><a class="btn" href="tel:+84${s.p||938384256}">${t('call')}</a></div></div></div>`).join('')}
+$('#lang').onclick=()=>{L=L==='vi'?'en':'vi';try{localStorage.setItem('gam-lang',L)}catch{}draw()};
+$('#q').oninput=menu;
+$('#tabs').onclick=e=>{const b=e.target.closest('button');if(!b)return;const x=$('#tabs').scrollLeft;cat=b.dataset.c;$('#q').value='';menu();$('#tabs').scrollLeft=x;[...$('#tabs').children].find(c=>c.dataset.c===cat).focus({preventScroll:true});
+ const y=$('#list').getBoundingClientRect().top;if(y<60)scrollBy(0,y-140)};
+for(const[q,l]of[['#six',H],['#pics',G]])$(q).onclick=e=>{const b=e.target.closest('button');if(b){P=l;show(+b.dataset.i);$('#box').showModal()}};
+$('#x').onclick=()=>$('#box').close();$('#pv').onclick=()=>show(at-1);$('#nx').onclick=()=>show(at+1);
+$('#box').onclick=e=>{if(e.target.tagName==='FIGURE')$('#box').close()};$('#box').onkeydown=e=>{if(e.key==='ArrowLeft')show(at-1);if(e.key==='ArrowRight')show(at+1)};
+draw();
+if(/(^|\.)gamcoffee\.com$/.test(location.hostname))fetch('/api/menu').then(r=>r.ok?r.json():0).then(m=>{if(m&&m.length){MENU=m;menu()}}).catch(()=>{});
+// Nút gọi món chỉ hiện khi có quán đang nhận đơn online
+if(/(^|\.)gamcoffee\.com$|localhost/.test(location.hostname))fetch('/api/shop/menu').then(r=>r.ok?r.json():0).then(d=>{if(d&&d.stores.some(s=>!s.shut)){$('#ord').hidden=false;$('#seem').classList.remove('main')}}).catch(()=>{});
+}</script>
+</body></html>

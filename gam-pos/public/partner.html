@@ -1,0 +1,38 @@
+<!doctype html>
+<html lang="vi"><head><meta charset="utf-8"><title>Báo cáo đối tác · GAMPOS</title>
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover"><meta name="theme-color" content="#ffffff">
+<link rel="icon" href="icon.png?v=2"><link rel="stylesheet" href="gam.css">
+<style>
+/* Trang nhỏ cho đối tác ký gửi: chỉ đọc, mở bằng link bí mật. Bố cục như Admin: tiêu đề, ô số, bảng */
+body{background:var(--bg,#f6f7f9);margin:0;font-family:system-ui,-apple-system,sans-serif}
+.pw{max-width:900px;margin:0 auto;padding:calc(16px + env(safe-area-inset-top)) 16px 40px}
+.ph1{display:flex;align-items:center;gap:12px;flex-wrap:wrap;margin:0 0 4px}.ph1 h1{font-size:22px;margin:0}.ph1 .mut{font-size:14px}
+.ctl{display:flex;gap:8px;align-items:center;margin:14px 0}.ctl input{padding:8px 10px;border:1px solid var(--line,#e3e5e8);border-radius:10px;font:inherit;background:#fff}
+.kp{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:10px;margin:0 0 16px}
+.kp div{background:#fff;border:1px solid var(--line,#e3e5e8);border-radius:14px;padding:12px 14px}.kp span{display:block;font-size:13px;color:var(--mut,#6b7280)}.kp b{font-size:20px}
+table{width:100%;border-collapse:collapse;background:#fff;border:1px solid var(--line,#e3e5e8);border-radius:14px;overflow:hidden}
+th,td{padding:10px 12px;text-align:left;border-top:1px solid var(--line,#e3e5e8);font-size:14px}th{border-top:0;color:var(--mut,#6b7280);font-weight:600;font-size:13px}td.n,th.n{text-align:right;font-variant-numeric:tabular-nums}
+.err{color:#b4232c}.mut{color:var(--mut,#6b7280)}
+</style></head><body><div class="pw">
+<div class="ph1"><h1 id="t">Báo cáo bán hàng</h1><span class="mut" id="st"></span></div>
+<p class="mut">Hàng của bạn bán tại quán, theo tháng. Số tiền là giá khách trả; phần bạn nhận tính theo % thoả thuận từng nhóm hàng.</p>
+<div class="ctl"><label>Tháng <input type="month" id="m"></label></div>
+<div class="kp"><div><span>Số món bán</span><b id="q">–</b></div><div><span>Doanh thu</span><b id="s">–</b></div><div><span>Phần bạn nhận</span><b id="sh">–</b></div></div>
+<div id="l"><p class="mut">Đang tải…</p></div>
+</div>
+<script>
+const money = (n) => Math.round(Number(n) || 0).toLocaleString('vi-VN') + 'đ', esc = (s) => String(s ?? '').replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
+const k = new URLSearchParams(location.search).get('k') || '', $ = (q) => document.querySelector(q);
+$('#m').value = new Date(Date.now() + 7 * 36e5).toISOString().slice(0, 7);
+async function load() {
+  $('#l').innerHTML = '<p class="mut">Đang tải…</p>';
+  try {
+    const r = await fetch(`/api/partner?k=${encodeURIComponent(k)}&month=${$('#m').value}`), d = await r.json(); if (!r.ok) throw new Error(d.error || 'Lỗi');
+    document.title = d.partner + ' · Báo cáo bán hàng'; $('#t').textContent = d.partner; $('#st').textContent = d.stores.join(', ');
+    $('#q').textContent = d.qty; $('#s').textContent = money(d.total); $('#sh').textContent = money(d.share);
+    const dmy = (x) => x.split('-').reverse().slice(0, 2).join('/'), hm = (t) => new Date(t + 7 * 36e5).toISOString().slice(11, 16);
+    $('#l').innerHTML = d.rows.length ? `<table><thead><tr><th>Ngày</th><th>Quán</th><th>Đơn</th><th>Hàng</th><th class="n">SL</th><th class="n">Tiền</th><th class="n">Bạn nhận</th></tr></thead><tbody>${d.rows.map((x) => `<tr><td>${dmy(x.day)} ${hm(x.at)}</td><td>${esc(x.store)}</td><td>#${String(x.no).padStart(3, '0')}</td><td>${esc(x.name)}</td><td class="n">${x.qty}</td><td class="n">${money(x.sum)}</td><td class="n">${money(x.share)}</td></tr>`).join('')}</tbody></table>` : '<p class="mut">Tháng này chưa bán món nào.</p>';
+  } catch (e) { $('#l').innerHTML = `<p class="err">${esc(e.message)}</p>`; }
+}
+$('#m').onchange = load; load();
+</script></body></html>

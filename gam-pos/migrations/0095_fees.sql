@@ -1,0 +1,3 @@
+-- Phí quản lý đã chốt theo tháng: franchise (payer) trả công ty mẹ. Chốt thì ghi một khoản Chi tiêu bên franchise (exp JSON: id các dòng expenses), bên công ty mẹ là khoản thu
+-- base: doanh thu làm căn cứ (thuần hay gộp theo rule), fee: phí chưa VAT, vat: thuế GTGT dịch vụ, total = fee + vat. inv: số hoá đơn VAT giữa hai công ty (ghi tay, hoặc sau này xuất từ MISA)
+CREATE TABLE fees (id TEXT PRIMARY KEY, month TEXT NOT NULL, payer TEXT NOT NULL, payee TEXT NOT NULL, base INTEGER NOT NULL, rule TEXT NOT NULL, fee INTEGER NOT NULL, vat INTEGER NOT NULL DEFAULT 0, inv TEXT NOT NULL DEFAULT '', exp TEXT NOT NULL DEFAULT '[]', by TEXT NOT NULL, at INTEGER NOT NULL, UNIQUE (month, payer));
