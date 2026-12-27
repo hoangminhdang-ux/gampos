@@ -1,0 +1,10 @@
+node_modules/
+.dev.vars
+*/live/
+*/worker.js
+*.log
+*.pid
+gam-pos/app/android/.gradle/
+gam-pos/app/android/app/build/
+gam-pos/app/ios/App/App/public/
+gam-pos/app/ios/App/build/
