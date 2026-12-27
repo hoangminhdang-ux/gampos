@@ -1,11 +1,11 @@
 # Build APK Android trên GitHub (không cần Android Studio). Vào tab Actions → Android APK → Run workflow, xong tải file ở Artifacts.
 # Không có keystore thì ra bản debug (cài thử được). Có secret ANDROID_KEYSTORE_BASE64 + ANDROID_KEYSTORE_PASSWORD + ANDROID_KEY_ALIAS + ANDROID_KEY_PASSWORD thì ra bản release ký sẵn, đưa lên Google Play được.
 name: Android APK
-on: { workflow_dispatch: {}, push: { paths: ['app/**'] } }
+on: { workflow_dispatch: {}, push: { paths: ['gam-pos/app/**'] } }
 jobs:
   build:
     runs-on: ubuntu-latest
-    defaults: { run: { working-directory: app } }
+    defaults: { run: { working-directory: gam-pos/app } }
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
@@ -31,5 +31,5 @@ jobs:
         with:
           name: gampos-cashier-android
           path: |
-            app/android/app/build/outputs/apk/debug/*.apk
-            app/android/app/build/outputs/apk/release/*.apk
+            gam-pos/app/android/app/build/outputs/apk/debug/*.apk
+            gam-pos/app/android/app/build/outputs/apk/release/*.apk

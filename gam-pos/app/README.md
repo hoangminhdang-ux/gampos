@@ -9,7 +9,7 @@ App làm đúng việc của GAM Print: hỏi cloud lệnh in mỗi 3 giây, g�
 
 ## Build Android (APK)
 - Cách 1: Android Studio → Open `app/android` → Build › Build APK. File ở `android/app/build/outputs/apk/`.
-- Cách 2: GitHub Actions `Android APK` (xem `.github/workflows/android.yml`), tải ở Artifacts. Có 4 secret keystore thì ra bản release ký sẵn cho Google Play.
+- Cách 2: GitHub Actions `Android APK` (file `.github/workflows/android.yml` ở gốc repo), tải ở Artifacts. Có 4 secret keystore thì ra bản release ký sẵn cho Google Play.
 
 ## Build iPad (IPA)
 - Cách 1: trên Mac: `npm install && npx cap sync ios && npx cap open ios` → Xcode: chọn Team, Product › Archive → Distribute (TestFlight / App Store).
