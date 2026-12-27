@@ -27,7 +27,8 @@ jobs:
           security set-key-partition-list -S apple-tool:,apple: -k "$KCP" $KC; security list-keychain -d user -s $KC
           mkdir -p ~/Library/MobileDevice/Provisioning\ Profiles; echo "$PROFILE" | base64 -d > ~/Library/MobileDevice/Provisioning\ Profiles/gampos.mobileprovision
       - name: Archive and export
-        env: { TEAM: ${{ secrets.APPLE_TEAM_ID }} }
+        env:
+          TEAM: ${{ secrets.APPLE_TEAM_ID }}
         run: |
           cd ios/App
           xcodebuild -project App.xcodeproj -scheme App -configuration Release -destination 'generic/platform=iOS' -archivePath $RUNNER_TEMP/App.xcarchive DEVELOPMENT_TEAM=$TEAM -allowProvisioningUpdates archive
@@ -36,4 +37,6 @@ jobs:
           PL
           xcodebuild -exportArchive -archivePath $RUNNER_TEMP/App.xcarchive -exportOptionsPlist $RUNNER_TEMP/export.plist -exportPath $RUNNER_TEMP/out -allowProvisioningUpdates
       - uses: actions/upload-artifact@v4
-        with: { name: gampos-cashier-ios, path: '${{ runner.temp }}/out/*.ipa' }
+        with:
+          name: gampos-cashier-ios
+          path: ${{ runner.temp }}/out/*.ipa
