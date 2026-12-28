@@ -238,3 +238,4 @@
 -- 2026-12-28 bản ef11a78d: .xmb kiểu chữ xanh; colChart (admin.js) cho Theo giờ/thứ (hoursHtml) và Theo ngày/tháng (repList time=true); pct2 → mọi % 2 số lẻ. Không đổi DB.
 -- 2026-12-28 bản b4057959: Dashboard layoutRep() 2 cột cố định (data-col/data-ord), Tỷ trọng cuối bảng, spanChart bw=s*0.44, QUIET refresh giữ #drep. Không đổi DB.
 -- 2026-12-28 bản a7579347: /analytics cost ước tính (okn/est), marginHtml ô Lãi gộp theo món (data-ord 3, Topping 4), Kênh bán ord 1 cột trái, Món bán chạy 10 dòng, moneyTable dashboard gọn (Đơn/Net/Tỷ trọng + pie). Không đổi DB.
+-- 2026-12-28 bản f6a10799: Theo cửa hàng render trong #rv (data-col l ord 0, boxClick sau layoutRep), Thu theo/Khuyến mãi data-col r (0.1/0.2), sort ord parse đúng 0. Không đổi DB.
