@@ -53,7 +53,7 @@ export class Tenant {
   }
   move(n, l) { this.ctx.storage.transactionSync(() => { for (const s of l) this.ctx.storage.sql.exec(s); this.set('version', n); }); }
   set(k, v) { this.ctx.storage.sql.exec('INSERT INTO _me (k, v) VALUES (?, ?) ON CONFLICT(k) DO UPDATE SET v = excluded.v', k, String(v)); this.me[k] = String(v); }
-  env(plan) { return { DB: this.DB, GAM_SECRET: this.outer.GAM_SECRET && `${this.outer.GAM_SECRET}:${this.me.slug}`, WEB: '', PLAN: plan, CLAIM: this.me.claim || '' }; } // khoá ký khác nhau nên phiên đăng nhập của quán này vô dụng ở quán khác
+  env(plan, sup) { return { DB: this.DB, GAM_SECRET: this.outer.GAM_SECRET && `${this.outer.GAM_SECRET}:${this.me.slug}`, WEB: '', PLAN: plan, CLAIM: this.me.claim || '', EMAIL: this.outer.EMAIL, MAIL_FROM: this.outer.MAIL_FROM, SUPPORT: sup || {} }; } // khoá ký khác nhau nên phiên đăng nhập của quán này vô dụng ở quán khác
   async fetch(req) {
     const u = new URL(req.url);
     if (u.hostname === 'tenant.internal') return u.pathname === '/usage' && this.me.slug ? Response.json(await usage(this.DB)) : u.pathname === '/create' ? Response.json(await this.create(await req.json())) : new Response('', { status: 404 });
@@ -63,7 +63,8 @@ export class Tenant {
     if (this.me.slug && made && !this.me.preset) { const d = JSON.parse(decodeURIComponent(made)); if (d.preset === 'cooky') { const sql = this.ctx.storage.sql, st = sql.exec('SELECT id, company FROM stores ORDER BY pos LIMIT 1').toArray()[0], has = sql.exec('SELECT COUNT(*) n FROM brands').one().n; if (st && !has) this.ctx.storage.transactionSync(() => presetCooky((q, ...a) => sql.exec(q, ...a), st.id, st.company, () => crypto.randomUUID().replace(/-/g, ''))); this.set('preset', d.preset); } }
     const setup = req.headers.get('X-Gampos-Setup'); if (this.me.slug && setup) { try { const d = JSON.parse(decodeURIComponent(setup)); if (+d.v > +(this.me.setup_v || 0)) this.ctx.storage.transactionSync(() => { applySetup((q, ...a) => this.ctx.storage.sql.exec(q, ...a), d); this.set('setup_v', d.v); }); } catch (e) { console.log('setup', e.message); } }
     if (!this.me.slug) return Response.json({ error: 'Địa chỉ này chưa có quán nào' }, { status: 404 });
-    return main.fetch(req, this.env(plan));
+    let sup = {}; try { sup = JSON.parse(decodeURIComponent(req.headers.get('X-Gampos-Support') || '') || '{}'); } catch {}
+    return main.fetch(req, this.env(plan, sup));
   }
   // Khách mới: cấu trúc trống, một công ty, một quán, hai ca mẫu, tài khoản thu ngân và chủ quán
   async create(d) {

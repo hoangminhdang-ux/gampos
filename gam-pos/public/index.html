@@ -43,7 +43,7 @@ const SPACES = {
   waiter: ['Waiter App', 'Gọi món tại bàn', ['order.css', 'promo.js', 'qrcode.js', 'order.js']], // Cashier thu gọn cho điện thoại nhân viên phục vụ: chọn bàn, bấm món, gửi bếp, không thu tiền
   kitchen: ['Bếp', 'Đơn cần pha từ thu ngân', ['kitchen.css', 'kitchen.js']],
   screen: ['Màn hình khách', '', ['screen.css', 'qrcode.js', 'screen.js']],
-  admin: ['Admin', 'Quản lý và báo cáo', ['admin.css', 'promo.js', 'terms.js', 'qrcode.js', 'orders.js', 'staff.js', 'report.js', 'biz.js', 'kho.js', 'admin.js']],
+  admin: ['Admin', 'Quản lý và báo cáo', ['admin.css', 'promo.js', 'terms.js', 'help.js', 'qrcode.js', 'orders.js', 'staff.js', 'report.js', 'biz.js', 'kho.js', 'admin.js']],
   me: ['Staff App', 'Lịch ca, bảng công, thu nhập', ['admin.css', 'me.css', 'me.js']],
 };
 const spaceOf = () => { const h = addr().slice(1).split('/')[0], k = h === 'order' ? 'cashier' : h; return Object.hasOwn(SPACES, k) ? k : ''; };

@@ -72,10 +72,11 @@ export async function boss(req, env, url, objectOf) {
     const salt = crypto.randomUUID(); await DB.prepare('UPDATE boss SET salt = ?, hash = ?, ver = ver + 1 WHERE id = 1').bind(salt, await derive(d.pass, salt)).run(); return out({ ok: true }, 200, await session(env, me.ver + 1));
   }
   if (a === 'conf') { // tài khoản ngân hàng nhận tiền ở Việt Nam, mã giá và mã công khai của Paddle. Khoá bí mật của Paddle không nằm ở đây mà là secret PADDLE_SECRET
-    const KEYS = ['bank_bin', 'bank_acc', 'bank_name', 'paddle_token', 'price_one', 'price_chain', 'price_extra'];
+    const KEYS = ['bank_bin', 'bank_acc', 'bank_name', 'paddle_token', 'price_one', 'price_chain', 'price_extra', 'support_email', 'support_zalo']; // support_*: nơi nhận yêu cầu hỗ trợ từ Admin các quán
     if (m === 'GET') { const c = await conf(DB); return out({ ...Object.fromEntries(KEYS.map((x) => [x, c[x] || ''])), hook: !!env.PADDLE_SECRET }); }
     const d = await body(), v = Object.fromEntries(KEYS.filter((x) => typeof d[x] === 'string').map((x) => [x, d[x].trim().slice(0, 100)]));
     if ((v.bank_acc && !/^[A-Za-z0-9]{4,30}$/.test(v.bank_acc)) || (v.bank_bin && !/^\d{6}$/.test(v.bank_bin))) return out({ error: 'bank' }, 400);
+    if ((v.support_email && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(v.support_email)) || (v.support_zalo && !/^https:\/\/[^\s"'<>]+$/.test(v.support_zalo))) return out({ error: 'support' }, 400);
     if ((v.paddle_token && !/^(live|test)_[A-Za-z0-9]+$/.test(v.paddle_token)) || ['price_one', 'price_chain', 'price_extra'].some((x) => v[x] && !/^pri_[a-z0-9]+$/.test(v[x]))) return out({ error: 'paddle' }, 400);
     if (Object.keys(v).length) await DB.batch(Object.entries(v).map(([x, y]) => DB.prepare('INSERT INTO conf (k, v) VALUES (?, ?) ON CONFLICT(k) DO UPDATE SET v = excluded.v').bind(x, y))); return out({ ok: true });
   }

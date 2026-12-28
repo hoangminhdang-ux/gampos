@@ -259,6 +259,51 @@ export async function bizRoute(key, b, c, u, url, h) {
       return json({ items: items.results.map((r) => { const c = C.get(`${r.item}|${r.sid}|${r.size}`); return { ...r, cost: c && c.okn ? R((c.cost / c.okn) * r.nl) : null, est: !!(c && c.okn && c.okn < r.nl), okn: c ? c.okn : 0 }; }), hours: hours.results, pays: pays.results, backs: offs.results.map(({ uid, received, ...o }) => ({ ...o, lines: JSON.parse(o.lines) })) });
     }
     // Trang tổng quan: hôm nay so với hôm qua tới cùng giờ, theo quán
+    // Hệ thống còn thiếu gì để chạy đủ: món chưa công thức, nguyên liệu chưa giá, nhân viên chưa PIN / chưa đủ họ tên, quán chưa kiểm kê / chưa máy in, công ty chưa HĐĐT / lịch trả tiền… Mỗi mục: số lượng, vài tên ví dụ, trang để làm
+    case 'GET /gaps': {
+      need(u, 'settings', 'menu', 'staff', 'stock', 'money'); const q = (sql) => DB.prepare(sql).all().then((r) => r.results), names = (l, k = 'name') => l.slice(0, 4).map((x) => x[k]);
+      const [noRecipe, noPrice, noPin, shortName, noCount, noPrinter, noEinv, noTerms, noMepos, noLow] = await Promise.all([
+        q("SELECT i.id, i.name FROM items i JOIN cats c ON c.id = i.cat WHERE i.gone = 0 AND i.sale = 1 AND COALESCE(c.service, 0) = 0 AND COALESCE(c.ptype, '') <> 'partner' AND NOT EXISTS (SELECT 1 FROM rsets r WHERE r.owner = i.id AND r.part = 'ing' AND r.st = 'active') ORDER BY i.name"),
+        q("SELECT id, name FROM ings WHERE gone = 0 AND kind <> 'prep' AND (priced = 0 OR cost <= 0) AND EXISTS (SELECT 1 FROM rlines l JOIN rsets r ON r.id = l.rset WHERE l.ing = ings.id AND r.st = 'active') ORDER BY name"),
+        q("SELECT id, name FROM users WHERE active = 1 AND pin = '' ORDER BY name"),
+        q("SELECT id, name FROM users WHERE active = 1 AND name NOT LIKE '% %' ORDER BY name"),
+        q("SELECT s.id, s.name FROM stores s WHERE s.active = 1 AND COALESCE(s.depot, 0) = 0 AND NOT EXISTS (SELECT 1 FROM counts c WHERE c.store = s.id AND c.st = 'done') ORDER BY s.pos"),
+        q("SELECT id, name FROM stores WHERE active = 1 AND COALESCE(depot, 0) = 0 AND COALESCE(printer, '') = '' AND COALESCE(pkey, '') = '' ORDER BY pos"),
+        q("SELECT id, name FROM companies WHERE einv NOT LIKE '{%' OR COALESCE(json_extract(einv, '$.on'), 0) = 0 ORDER BY pos"),
+        q("SELECT id, name FROM companies WHERE COALESCE(pay_terms, '') = '' ORDER BY pos"),
+        q("SELECT name, COUNT(*) n FROM (SELECT (SELECT l.value ->> 'name' FROM json_each(o.lines) l WHERE l.key = sc.line) name FROM sale_costs sc JOIN orders o ON o.id = sc.oid WHERE sc.st = 'missing_recipe' AND o.day >= date('now', '-30 days')) GROUP BY name ORDER BY n DESC LIMIT 6"),
+        q("SELECT id, name FROM ings WHERE gone = 0 AND kind <> 'prep' AND COALESCE(stocked, 1) = 1 AND low <= 0 AND EXISTS (SELECT 1 FROM rlines l JOIN rsets r ON r.id = l.rset WHERE l.ing = ings.id AND r.st = 'active') ORDER BY name LIMIT 200")]);
+      // Sâu hơn: cầu in không phản hồi (đã cấu hình nhưng >10 phút không thấy, hoặc lỗi in), hoá đơn điện tử đang lỗi, công ty thiếu tài khoản ngân hàng / MST, quán chưa có ca, món chưa có giá, GAMPOS chưa có email hỗ trợ
+      const tenMin = Date.now() - 6e5, [prnOff, prnErr, einvErr, noBank, noTax, noShift, noPrice2] = await Promise.all([
+        q(`SELECT id, name FROM stores WHERE active = 1 AND COALESCE(pkey, '') <> '' AND COALESCE(printer, '') <> '' AND COALESCE(seen, 0) < ${tenMin} ORDER BY pos`),
+        q("SELECT id, name FROM stores WHERE active = 1 AND (COALESCE(perr, '') <> '' OR COALESCE(tperr, '') <> '') ORDER BY pos"),
+        q("SELECT c.name, COUNT(*) n FROM einvs e JOIN companies c ON c.id = e.company WHERE e.st = 'err' GROUP BY c.name"),
+        q("SELECT id, name FROM companies WHERE COALESCE(bank_acc, '') = '' OR COALESCE(bank_bin, '') = '' ORDER BY pos"),
+        q("SELECT id, name FROM companies WHERE einv LIKE '{%' AND COALESCE(json_extract(einv, '$.on'), 0) = 1 AND (COALESCE(tax, '') = '' OR COALESCE(legal, '') = '') ORDER BY pos"),
+        q("SELECT s.id, s.name FROM stores s WHERE s.active = 1 AND COALESCE(s.depot, 0) = 0 AND NOT EXISTS (SELECT 1 FROM shifts h WHERE h.store = s.id AND h.gone = 0) ORDER BY s.pos"),
+        q("SELECT i.id, i.name FROM items i JOIN cats c ON c.id = i.cat WHERE i.gone = 0 AND i.sale = 1 AND i.price <= 0 AND COALESCE(c.service, 0) = 0 AND i.sizes = '[]' ORDER BY i.name")]);
+      const noSupport = !env.PLAN?.slug && !(env.SUPPORT && env.SUPPORT.email) ? [{ name: 'gampos.com admin › Nhận tiền › Hỗ trợ' }] : [];
+      const gaps = [
+        { k: 'recipe', n: noRecipe.length, eg: names(noRecipe), go: 'recipes', perm: 'recipe' },
+        { k: 'price', n: noPrice.length, eg: names(noPrice), go: 'prices', perm: 'price' },
+        { k: 'mepos', n: noMepos.length, eg: names(noMepos), extra: noMepos.reduce((t, x) => t + x.n, 0), go: 'recipes', perm: 'recipe' },
+        { k: 'pin', n: noPin.length, eg: names(noPin), go: 'pin', perm: 'staff' },
+        { k: 'fullname', n: shortName.length, eg: names(shortName), go: 'staff', perm: 'staff' },
+        { k: 'count', n: noCount.length, eg: names(noCount), go: 'counts', perm: 'count' },
+        { k: 'printer', n: noPrinter.length, eg: names(noPrinter), go: 'stores', perm: 'settings' },
+        { k: 'einv', n: noEinv.length, eg: names(noEinv), go: 'companies', perm: 'settings' },
+        { k: 'terms', n: noTerms.length, eg: names(noTerms), go: 'companies', perm: 'settings' },
+        { k: 'low', n: noLow.length, eg: names(noLow), go: 'ings', perm: 'stock' },
+        { k: 'prnoff', n: prnOff.length, eg: names(prnOff), go: 'stores', perm: 'settings', red: true },
+        { k: 'prnerr', n: prnErr.length, eg: names(prnErr), go: 'stores', perm: 'settings', red: true },
+        { k: 'einverr', n: einvErr.reduce((t, x) => t + x.n, 0), eg: einvErr.map((x) => x.name), go: 'einv', perm: 'report', red: true },
+        { k: 'bank', n: noBank.length, eg: names(noBank), go: 'companies', perm: 'settings' },
+        { k: 'tax', n: noTax.length, eg: names(noTax), go: 'companies', perm: 'settings' },
+        { k: 'shift', n: noShift.length, eg: names(noShift), go: 'cas', perm: 'staff' },
+        { k: 'itemprice', n: noPrice2.length, eg: names(noPrice2), go: 'menu', perm: 'menu' },
+        { k: 'support', n: noSupport.length, eg: names(noSupport), go: '', perm: 'owner' }].filter((g) => g.n && (g.perm === 'owner' ? u.role === 'owner' : can(u, g.perm, 'settings')));
+      return json({ gaps });
+    }
     case 'GET /dash': {
       need(u, 'report', 'money'); const y = dayOf(now - 864e5), ok = JSON.stringify(await sids()), one = (d, until) => DB.prepare('SELECT store, COUNT(*) n, SUM(total) total, COALESCE(SUM(vat), 0) vat, COALESCE(SUM(fee), 0) fee, COALESCE(SUM(fee_x), 0) fx, SUM(discount) off FROM orders WHERE day = ?1 AND at <= ?2 AND refund_at IS NULL AND store IN (SELECT value FROM json_each(?3)) GROUP BY store').bind(d, until, ok);
       const [a, p, tills, gear, owe, wait, web, opens] = await DB.batch([one(today, now), one(y, now - 864e5), 

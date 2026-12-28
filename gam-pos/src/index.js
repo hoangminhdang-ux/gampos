@@ -402,6 +402,18 @@ async function route(req, env, url, log = {}) {
   if (m !== 'GET' && a in LOGGED) { log.by = u.name; log.act = `${m} ${a}`; if (LOGGED[a] && ID.test(b || '')) log.old = (await DB.prepare(`SELECT name FROM ${LOGGED[a]} WHERE id = ?`).bind(b).first())?.name; }
   // Nhân viên không có quyền nào chỉ dùng được Lịch của tôi
   if (!perms(u).length && a !== 'my') throw new Stop(403, 'Vai trò của bạn không có quyền này');
+  // Hỗ trợ: email và Zalo của GAMPOS (cấu hình ở gampos.com admin, đẩy xuống qua env.SUPPORT); ai đăng nhập cũng gửi yêu cầu được, có kèm ảnh chụp màn hình
+  if (key === 'GET /support') { const sp = env.SUPPORT || {}; return json({ on: !!(sp.email && env.EMAIL), zalo: sp.zalo || '' }); }
+  if (key === 'POST /support') {
+    const sp = env.SUPPORT || {}; if (!sp.email || !env.EMAIL) throw new Stop(409, 'GAMPOS chưa cấu hình email hỗ trợ');
+    const d = await body(), subject = str(d.subject, 120, 'Vấn đề'), text = str(d.text, 4000, 'Mô tả'), page = opt(d.page, 60), shot = typeof d.shot === 'string' && /^data:image\/(png|jpeg|webp);base64,[A-Za-z0-9+/=]+$/.test(d.shot) && d.shot.length < 2_000_000 ? d.shot : '';
+    const biz = await DB.prepare("SELECT v FROM settings WHERE k = 'shop'").first(), build = (await DB.prepare("SELECT v FROM settings WHERE k = 'build'").first())?.v || '', shop = biz?.v || 'GAMPOS', slug = env.PLAN?.slug || 'gamcoffee', who = `${u.name} (${u.role})`, ua = req.headers.get('User-Agent') || '';
+    const esc = (t) => String(t ?? '').replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c])), lines = [['Quán', `${shop} · ${slug}`], ['Người gửi', who], ['Trang', page], ['Bản', build.slice(0, 8)], ['Thiết bị', ua]];
+    const mail = { to: sp.email, from: { email: env.MAIL_FROM || 'bill@gampos.com', name: `GAMPOS · ${shop}` }, subject: `[Hỗ trợ] ${shop}: ${subject}`, text: [subject, '', text, '', ...lines.map(([a, b]) => `${a}: ${b}`)].join('\n'), html: `<div style="font-family:-apple-system,Segoe UI,Roboto,sans-serif;max-width:640px;color:#1c1b1a"><h2 style="margin:0 0 10px">${esc(subject)}</h2><p style="white-space:pre-wrap;margin:0 0 16px">${esc(text)}</p><table style="border-collapse:collapse;color:#666;font-size:13px">${lines.map(([a, b]) => `<tr><td style="padding:3px 12px 3px 0">${esc(a)}</td><td style="padding:3px 0">${esc(b)}</td></tr>`).join('')}</table>${shot ? '<p style="margin-top:16px">Ảnh chụp màn hình đính kèm.</p>' : ''}</div>` };
+    if (shot) { const [head, b64] = shot.split(','), type = head.slice(5, head.indexOf(';')); mail.attachments = [{ filename: 'screenshot.' + (type === 'image/jpeg' ? 'jpg' : type.slice(6)), content: b64, type, disposition: 'attachment' }]; }
+    try { await env.EMAIL.send(mail); } catch (e) { throw new Stop(502, 'Gửi email không được: ' + (e.message || e.code || '')); }
+    return json({ ok: true });
+  }
   if (key === 'POST /punch') { need(u, 'sell'); return json(await punch(env, await body(), { bad, Stop, checkPin, dayOf, OT_WHYS: CFG.ot_whys })); }
   switch (key) {
     case 'GET /menu': {

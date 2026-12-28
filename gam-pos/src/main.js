@@ -2,6 +2,9 @@
 // gc.gampos.com (trước là gamcoffee.gampos.com) dùng database D1 có sẵn, mã nội bộ vẫn là gamcoffee. Khách hàng khác mỗi người một Durable Object (tenant.js).
 import app from './app.js';
 import { hub, objectOf, tenantOf } from './hub.js';
+import { conf } from './bill.js';
+// Email, Zalo hỗ trợ của GAMPOS (conf của HUB, đặt ở gampos.com admin), đẩy xuống mọi quán
+const supportOf = async (env) => { if (env.SUPPORT) return env.SUPPORT; /* bản xem thử đặt sẵn */ try { const c = await conf(env.HUB); return { email: c.support_email || '', zalo: c.support_zalo || '' }; } catch { return {}; } };
 export { Tenant } from './tenant.js';
 const FIRST = 'gamcoffee', no = (error, status) => Response.json({ error }, { status, headers: { 'Cache-Control': 'no-store' } });
 export default {
@@ -12,11 +15,13 @@ export default {
     // Địa chỉ cũ: mở trang thì chuyển sang gc. Máy đang mở sẵn vẫn gọi /api được ở đây cho tới khi gửi hết đơn chưa gửi rồi tự chuyển (gam.js)
     if (url.hostname === FIRST + base && req.headers.get('Sec-Fetch-Mode') === 'navigate') { url.hostname = 'gc' + base; return Response.redirect(url.toString(), 301); }
     if (slug === 'gc') slug = FIRST;
-    if (slug === FIRST) return app.fetch(req, { ...env, WEB: 'https://gamcoffee.com/' }, ctx);
+    const sup = /^\/api\/(support|gaps)\b/.test(url.pathname) ? await supportOf(env) : {}; // chỉ hai đường này cần, khỏi đọc HUB mỗi request
+    if (slug === FIRST) return app.fetch(req, { ...env, WEB: 'https://gamcoffee.com/', SUPPORT: sup }, ctx);
     if (!url.pathname.startsWith('/api/')) return app.fetch(req, env);
     const t = await tenantOf(env, slug); if (!t) return no('Địa chỉ này chưa có quán nào', 404); if (t.off) return no('Tài khoản này đang bị khoá, liên hệ GAMPOS', 403);
     const h = new Headers(req.headers); h.set('X-Gampos-Plan', JSON.stringify({ slug, plan: t.plan, stores: t.stores, until: t.until, auto: t.sub_st === 'active' }));
     h.delete('X-Gampos-New'); if (t.claim) h.set('X-Gampos-New', encodeURIComponent(JSON.stringify({ name: t.name, claim: t.claim, preset: t.preset || '' })));
+    h.delete('X-Gampos-Support'); if (sup.email || sup.zalo) h.set('X-Gampos-Support', encodeURIComponent(JSON.stringify(sup)));
     h.delete('X-Gampos-Setup'); if (t.setup) h.set('X-Gampos-Setup', encodeURIComponent(t.setup)); // thiết lập GAMPOS đẩy xuống (danh sách quán...), khách áp dụng một lần theo số v // khách tạo sẵn: database tự dựng ở lần mở đầu tiên
     return objectOf(env, slug).fetch(new Request(req, { headers: h }));
   },

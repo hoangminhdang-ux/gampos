@@ -18,6 +18,7 @@ const MENU = [
   ['fin', 'Tài chính', { pnl: ['P&L', ['money'], () => vPnl()], tax: ['VAT', ['money'], () => vTax()], cit: ['Thuế TNDN', ['money'], () => vCit()], mfee: ['Phí quản lý', ['money'], () => vFees()] }],
   ['ptn', 'Đối tác', { partners: ['Đối tác', ['menu'], () => vPartners()] }], // đối tác ký gửi bán chung trong quán: công ty riêng, hàng riêng, chia doanh thu
   ['set', 'Thiết lập ', { stores: ['Cửa hàng', ['settings'], () => vStoreList()], channels: ['Kênh bán', ['settings'], () => vChannels()], companies: ['Công ty  ', ['settings'], () => vCompanies()], brands: ['Thương hiệu', ['settings'], () => vBrands()], depots: ['Kho', ['settings'], () => vDepots()], roles: ['Phân quyền', ['owner'], staffPage(() => vRoles())], audit: ['Nhật ký', ['owner'], () => vAudit()], mepos: ['MePOS', ['owner'], () => vMepos()] }],
+  ['help', 'Hướng dẫn', { help: ['Hướng dẫn sử dụng', [], () => vHelp()] }], // ai cũng xem được; nút ? góc phải mỗi trang mở đúng bài
 ];
 // Biểu tượng nét mảnh cho từng mục menu trái
 const MICON = {
@@ -33,13 +34,14 @@ const MICON = {
   spend: '<path d="M12 4v16M8 8.5c0-1.400 1.800-2.500 4-2.500s4 1.100 4 2.500-1.800 2.500-4 2.500-4 1.100-4 2.500 1.800 2.500 4 2.500 4-1.100 4-2.500"/>',
   ptn: '<path d="M8 11l3 3 5-5"/><rect x="3" y="4" width="18" height="16" rx="3"/>',
   asset: '<rect x="3" y="8" width="18" height="12" rx="2"/><path d="M9 8V5.500A1.500 1.500 0 0 1 10.500 4h3A1.500 1.500 0 0 1 15 5.500V8M3 13h18M10 13v2.500M14 13v2.500"/>',
+  help: '<circle cx="12" cy="12" r="9"/><path d="M9.500 9.500a2.500 2.500 0 1 1 3.500 2.300c-.700.400-1 .900-1 1.700"/><circle cx="12" cy="17" r=".600"/>',
   set: '<circle cx="12" cy="12" r="3"/><path d="M12 2.500v2.500M12 19v2.500M2.500 12H5M19 12h2.500M5.300 5.300l1.800 1.800M16.900 16.900l1.800 1.800M5.300 18.700l1.800-1.800M16.900 7.100l1.800-1.800"/>',
 };
 const TABS = Object.assign({}, ...MENU.map(([, , l]) => l)), SECT = Object.fromEntries(MENU.flatMap(([g, , l]) => Object.keys(l).map((k) => [k, g]))), seeSect = (g) => user.role === 'owner' || !user.menus || user.menus.includes(g), // vai trò chỉ thấy các mục được tick ở Thiết lập › Phân quyền (menus null: mọi mục mà quyền cho phép)
   OWN = ['dash', 'live', 'orders', 'clients', 'promo', 'promo2', 'report']; // OWN: trang tự vẽ cả #v, các trang khác chỉ cần ô #sv
 const ptypeOf = (c) => c?.ptype || (c?.service ? 'space' : 'food'), PTYPE_NAME = { food: 'Đồ ăn & uống', space: 'Cho thuê', partner: 'Hàng ký gửi' };
 const sellSpace = () => D.stores.some((s) => s.active && s.booking), sellPartner = () => D.stores.some((s) => s.active && s.partner); // Products hiện Cho thuê / Hàng ký gửi khi có ít nhất một quán bật
-const mayOpen = (k) => (!seeSect(SECT[k]) ? false : k === 'promo2' && !sellSpace() ? false : k === 'svc' && !sellSpace() ? false : k === 'space' && !sellSpace() ? false : SECT[k] === 'ptn' && !sellPartner() ? false : TABS[k][1][0] === 'owner' ? user.role === 'owner' : can(user, ...TABS[k][1])), LAST = {}; // Đặt phòng chỉ hiện khi có quán bật Bookings // LAST: trang mở gần nhất của mỗi mục
+const mayOpen = (k) => (k === 'help' ? true : !seeSect(SECT[k]) ? false : k === 'promo2' && !sellSpace() ? false : k === 'svc' && !sellSpace() ? false : k === 'space' && !sellSpace() ? false : SECT[k] === 'ptn' && !sellPartner() ? false : TABS[k][1][0] === 'owner' ? user.role === 'owner' : can(user, ...TABS[k][1])), LAST = {}; // Đặt phòng chỉ hiện khi có quán bật Bookings // LAST: trang mở gần nhất của mỗi mục
 const reload = async () => { D = await api('GET', '/menu'); BRANDS = D.brands || []; if (can(user, 'staff', 'pay')) Object.assign(D, await api('GET', '/staff')); draw(); svcFill?.(); };
 // Cấp công ty, trên cấp cửa hàng. Áp dụng cho Realtime, Báo cáo, Đơn hàng, Nhân viên và Cửa hàng. Người thuộc một công ty thì luôn ở công ty đó.
 let CO = store.get('co') || '';
@@ -120,6 +122,7 @@ const storeSeg = (cur = SH, must = false) => { const l = [...(must ? [] : [{ id:
 const topBar = (rest = '', cur = SH, must = false) => { const s = storeSeg(cur, must); return s || rest ? `<div class="bar flt fbar">${s}${rest}</div>` : ''; };
 const coPick = () => (D.cos.length > 1 && !noCo.includes(tab) && (user.role === 'owner' || myCos().length !== 1) ? `<select class="in cop" id="cop" aria-label="${L('Công ty')}">${[['', L('Tất cả công ty')], ...D.cos.filter((c) => !myCos().length || myCos().includes(c.id)).map((c) => [c.id, c.name])].map(([k, t]) => `<option value="${esc(k)}" ${k === CO ? 'selected' : ''}>${esc(t)}</option>`).join('')}</select>` : '');
 function draw() {
+  if (!SUP) supLoad();
   if (!byId(D.cos, CO) || (myCos().length && !myCos().includes(CO))) CO = '';
   const mine = MENU.map(([g, t, l]) => [g, `${MICON[g] ? `<svg class="mi" viewBox="0 0 24 24" aria-hidden="true">${MICON[g]}</svg>` : ''}<span>${L(t)}</span>`, Object.keys(l).filter((k) => mayOpen(k) && !HIDE.has(k))]).filter(([, , l]) => l.length), all = [...mine.flatMap(([, , l]) => l), ...[...HIDE].filter(mayOpen)];
   if (tab === 'set') tab = 'stores'; if (HIDE.has(tab)) { const k = tab; tab = 'menu'; setTimeout(() => pagePop(k), 50); } if (!all.includes(tab)) tab = all[0]; // set: địa chỉ cũ; tops/recipes/optfx: mở popup trên trang Món
@@ -127,7 +130,7 @@ function draw() {
   // Kho hàng, Mua hàng: vào từ mục khác thì đứng sẵn ở kho tổng (chỗ hàng về); chọn chi nhánh là xem kho chi nhánh đó. Rời hai mục này thì về "Tất cả" vì kho tổng không bán hàng
   const KHO_G = ['stock', 'buy']; if (KHO_G.includes(now[0])) { if (!KHO_G.includes(DRAW_G)) { const dp = myStores().find((s) => s.depot && s.active); if (dp) SH = dp.id; } } else if (SH && byId(D.stores, SH)?.depot) SH = '';
   DRAW_G = now[0];
-  frame('Admin', mine, HIDE.has(tab) ? 'menu' : tab, (k) => { tab = k; draw(); }, account, planNote() + coPick(), D.cfg.shop, { open: now[0], name: L(TABS[FD[tab] ? 'menu' : tab][0]), page: (k) => [L(TABS[k][0]), TABS[k][3]], first: (l, g) => (l.includes(LAST[g]) ? LAST[g] : l[0]) });
+  frame('Admin', mine, HIDE.has(tab) ? 'menu' : tab, (k) => { tab = k; draw(); }, account, planNote() + coPick(), D.cfg.shop, { open: now[0], name: L(TABS[FD[tab] ? 'menu' : tab][0]), page: (k) => [L(TABS[k][0]), TABS[k][3]], first: (l, g) => (l.includes(LAST[g]) ? LAST[g] : l[0]), help: tab === 'help' ? null : () => helpPop(tab) });
   if (now[0] === 'hr' && can(user, 'staff')) { countWish(); countOt(); countAsk(); }
   if ($('#cop')) $('#cop').onchange = (e) => { CO = e.target.value; store.set('co', CO); draw(); };
   if (!OWN.includes(tab)) $('#v').innerHTML = '<div id="sv"></div>';
@@ -530,6 +533,35 @@ function termsBox(c) {
 }
 const termsWire = (m) => { const sel = $('[name=pt_kind]', m); if (!sel) return; const on = () => m.querySelectorAll('[data-pt]').forEach((x) => (x.hidden = x.dataset.pt !== sel.value)); sel.onchange = on; on(); };
 const termsVal = (m) => { const kind = val(m, 'pt_kind'); return kind ? { kind, dow: Number(val(m, 'pt_dow')), dom: Number(val(m, 'pt_dom')), days: Number(val(m, 'pt_days')) } : null; };
+// ---- Hướng dẫn sử dụng: trang riêng (menu dưới cùng) có ô tìm, và popup ? ở góc phải mỗi trang mở bài của trang đó ----
+let HQ = '';
+const helpT = (a, k) => a[k][LANG === 'en' ? 'en' : 'vi'] || a[k].vi, helpHit = (a, q) => !q || plain([helpT(a, 't'), a.k, a.id, helpT(a, 'b').replace(/<[^>]*>/g, ' ')].join(' ')).includes(q);
+const helpCard = (a, open) => `<details class="hlp" ${open ? 'open' : ''}><summary>${esc(helpT(a, 't'))}</summary><div class="hlpb">${helpT(a, 'b')}</div></details>`;
+let SUP = null; // {on, zalo} từ máy chủ, đọc một lần
+const supLoad = async () => { if (!SUP) { try { SUP = await api('GET', '/support'); } catch { SUP = { on: false, zalo: '' }; } } return SUP; };
+// Gửi yêu cầu hỗ trợ cho GAMPOS: vấn đề, mô tả, ảnh chụp màn hình (thu nhỏ tối đa 1400px); máy chủ kèm tên quán, người gửi, trang, bản
+function supportPop(page) {
+  const pop = popup({ big: true, title: L('Gửi yêu cầu hỗ trợ'), body: `${field(L('Vấn đề'), 'subject', '', 'maxlength="120" placeholder="' + L('Ví dụ: không in được bill ở DBP') + '"')}<label class="f"><span>${L('Mô tả')}</span><textarea name="text" rows="5" maxlength="4000" placeholder="${L('Làm gì, thấy gì, mong đợi gì. Càng cụ thể càng sửa nhanh.')}"></textarea></label><label class="f"><span>${L('Ảnh chụp màn hình (nếu có)')}</span><input type="file" name="shot" accept="image/*"></label><p class="mut" id="sph"></p><p class="mut">${L('Email gửi kèm tên quán, tài khoản của bạn, trang đang mở ({0}) và phiên bản.', esc(L(TABS[page]?.[0] || page)))}${SUP?.zalo ? ` <a href="${esc(SUP.zalo)}" target="_blank" rel="noopener">${L('Hoặc nhắn Zalo cho GAMPOS')}</a>` : ''}</p>`,
+    buttons: [{ label: L('Gửi'), cls: 'main', act: async () => { const m = pop.main, f = $('[name=shot]', m).files[0]; let shot = ''; if (f) { if (f.size > 8e6) throw new Error(L('Ảnh quá lớn, chọn ảnh dưới 8 MB')); shot = await shrinkPic(f, 1400); } await api('POST', '/support', { subject: val(m, 'subject'), text: val(m, 'text'), shot, page: L(TABS[page]?.[0] || page) }); pop.close(); toast(L('Đã gửi. GAMPOS sẽ trả lời qua email hoặc Zalo.')); } }] });
+  $('[name=shot]', pop.main).onchange = (e) => { const f = e.target.files[0]; $('#sph', pop.main).textContent = f ? `${f.name} · ${Math.round(f.size / 1024)} KB` : ''; };
+}
+async function shrinkPic(f, max) { // giữ tỷ lệ, cạnh dài tối đa max px, JPEG
+  const u = await new Promise((ok, no) => { const r = new FileReader(); r.onload = () => ok(r.result); r.onerror = no; r.readAsDataURL(f); }), i = new Image(); try { i.src = u; await i.decode(); } catch { throw new Error(L('Không đọc được ảnh này, chọn ảnh JPG hoặc PNG')); }
+  const k = Math.min(1, max / Math.max(i.naturalWidth, i.naturalHeight)), c = document.createElement('canvas'); c.width = Math.round(i.naturalWidth * k); c.height = Math.round(i.naturalHeight * k); const x = c.getContext('2d'); x.imageSmoothingQuality = 'high'; x.drawImage(i, 0, 0, c.width, c.height); return c.toDataURL('image/jpeg', 0.85);
+}
+const supBtns = (page) => (SUP?.on ? [['sup', L('Gửi yêu cầu hỗ trợ')]] : []);
+function vHelp() {
+  supLoad().then((s) => { if (tab === 'help' && s.on && !$('#sup')) { acts(...supBtns('help')); $('#sup').onclick = () => supportPop('help'); } });
+  acts(...supBtns('help')); if ($('#sup')) $('#sup').onclick = () => supportPop('help');
+  const q = plain(HQ).trim(), hits = HELP.filter((a) => helpHit(a, q)), groups = Object.keys(HELP_G).map((g) => [g, hits.filter((a) => a.g === g)]).filter(([, l]) => l.length);
+  $('#sv').innerHTML = `<div class="bar wrapb fbar">${findBox('hq', L('Tìm hướng dẫn'), L('Ví dụ: hạn trả, huỷ bill, công thức, lịch ca'), HQ, 'g')}</div>${groups.length ? `<div class="hlpg">${groups.map(([g, l]) => `<section><h3>${L(HELP_G[g])}</h3>${l.map((a) => helpCard(a, !!q)).join('')}</section>`).join('')}</div>` : `<p class="mut">${L('Không có bài nào khớp. Thử từ khác, hoặc gửi câu hỏi cho GAMPOS.')}</p>`}`;
+  $('#hq').oninput = (e) => { HQ = e.target.value; const y = scrollY; vHelp(); $('#hq').focus(); $('#hq').setSelectionRange(HQ.length, HQ.length); scrollTo(0, y); };
+}
+// Nút ? của trang: bài của trang đó (mở sẵn bài đầu), kèm link sang trang Hướng dẫn
+function helpPop(k) {
+  const l = HELP.filter((a) => a.tabs.includes(k)), g = SECT[k], more = l.length ? [] : HELP.filter((a) => a.g === g);
+  const pop = popup({ big: true, title: `${L('Hướng dẫn')} · ${L(TABS[k]?.[0] || '')}`, body: `${[...l, ...more].length ? [...l, ...more].map((a, i) => helpCard(a, i === 0)).join('') : `<p class="mut">${L('Chưa có bài cho trang này.')}</p>`}`, buttons: [{ label: L('Tất cả hướng dẫn'), act: () => { pop.close(); HQ = ''; tab = 'help'; draw(); } }, ...(SUP?.on ? [{ label: L('Gửi yêu cầu hỗ trợ'), act: () => { pop.close(); supportPop(k); } }] : []), { label: L('Đóng'), cls: 'main', act: () => pop.close() }] });
+}
 // Phí quản lý: công ty này (franchise) trả cho công ty mẹ mỗi tháng — cố định, hoặc % doanh thu các quán của mình (gross: tổng khách trả; thuần: sau VAT). Mỗi franchise một mức riêng
 function mfeeBox(c) {
   const v = c.mfee || {}, hq = (D.companies || []).find((x) => x.hq), tiers = v.tiers?.length ? v.tiers : [{ from: 0, pct: '' }, { from: '', pct: '' }, { from: '', pct: '' }];
