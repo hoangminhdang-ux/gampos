@@ -3,6 +3,8 @@ import { staffRoute } from './staff.js';
 import { buyRoute } from './buy.js';
 import { khoRoute, stockSoft, buyIn, buyOut, nextCodes } from './kho.js';
 import { vatSplit } from './vat.js';
+// Bill đặt phòng / cho thuê (bảng orders o): tiền thuê tháng, hoặc mọi dòng đều là đặt phòng hay món nhóm dịch vụ. Dùng ở P&L và để Đơn hàng chỉ hiện bill ăn uống
+export const BK_SQL = "o.ch = 'lease' OR (json_array_length(o.lines) > 0 AND NOT EXISTS (SELECT 1 FROM json_each(o.lines) l WHERE l.value ->> 'book' IS NULL AND (l.value ->> 'item' IS NULL OR l.value ->> 'item' NOT IN (SELECT i.id FROM items i JOIN cats c ON c.id = i.cat WHERE c.service = 1))))";
 const MONTH = /^\d{4}-(0[1-9]|1[0-2])$/, HOW = ['till', 'bank', 'cash'], R = Math.round;
 
 // Phí quản lý: franchise trả công ty mẹ theo rule ghi trong companies.mfee của franchise (fix: đ/tháng; pct: % doanh thu; tier: % bậc thang theo doanh thu tháng). base 'net' = sau VAT, 'gross' = tổng khách trả (gồm cả cho thuê, đặt phòng)
@@ -227,7 +229,7 @@ export async function bizRoute(key, b, c, u, url, h) {
       const a = months[0] + '-01', z = m + '-31', A = Date.parse(a + 'T00:00:00+07:00'), Z = Date.parse(dayOf(Date.parse(z.slice(0, 8) + '28T00:00:00+07:00') + 5 * 864e5).slice(0, 7) + '-01T00:00:00+07:00'), expW = st ? 'store = ?3' : co && co !== hq?.id ? 'store IN (SELECT value FROM json_each(?3))' : "(store = '' OR store IN (SELECT value FROM json_each(?3)))"; // chi phí văn phòng (không gắn quán) thuộc công ty trụ sở
       const inPay = (r) => (st ? (r.store || '') === st : !co ? true : r.store ? ids.includes(r.store) : String(r.company || '').split(',').includes(co)); // xem theo công ty: lương quán của công ty + lương văn phòng của công ty đó
       await stockSoft(DB, null); await recurUpTo(DB, m);
-      const BK = "o.ch = 'lease' OR (json_array_length(o.lines) > 0 AND NOT EXISTS (SELECT 1 FROM json_each(o.lines) l WHERE l.value ->> 'book' IS NULL AND (l.value ->> 'item' IS NULL OR l.value ->> 'item' NOT IN (SELECT i.id FROM items i JOIN cats c ON c.id = i.cat WHERE c.service = 1))))"; // bill đặt phòng / cho thuê: tiền thuê tháng, hoặc mọi dòng đều là đặt phòng / món nhóm dịch vụ
+      const BK = BK_SQL;
       const [[sales, cogs, vat, allNet, waste, exp, perStore], ...pays] = await Promise.all([DB.batch([
         DB.prepare("SELECT substr(o.day, 1, 7) m, SUM(o.total) net, SUM(o.discount) off, COUNT(*) n, SUM(o.fee - o.fee_vat) fee, SUM(CASE WHEN " + BK + " THEN o.total + o.discount ELSE 0 END) bk, SUM(CASE WHEN " + BK + " THEN o.discount ELSE 0 END) bk_off FROM orders o WHERE o.day BETWEEN ?1 AND ?2 AND o.refund_at IS NULL AND o.store IN (SELECT value FROM json_each(?3))" + BW + " GROUP BY 1").bind(a, z, ok, ...bp),
         DB.prepare("SELECT substr(o.day, 1, 7) m, SUM(CASE WHEN sc.st = 'ok' THEN sc.ing_cost ELSE 0 END) food, SUM(CASE WHEN sc.st = 'ok' THEN sc.pack_cost ELSE 0 END) pack, SUM(CASE WHEN sc.st = 'ok' THEN l.value ->> 'sum' ELSE 0 END) known, SUM(l.value ->> 'sum') lines FROM orders o, json_each(o.lines) l LEFT JOIN sale_costs sc ON sc.oid = o.id AND sc.line = CAST(l.key AS INTEGER) WHERE o.day BETWEEN ?1 AND ?2 AND o.refund_at IS NULL AND o.store IN (SELECT value FROM json_each(?3))" + BW + " GROUP BY 1").bind(a, z, ok, ...bp),

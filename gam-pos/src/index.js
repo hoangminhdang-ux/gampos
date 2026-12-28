@@ -4,7 +4,7 @@ const LOCK = 15 * 60000, EXPIRE = 30 * 60000, LEASE = 90000;
 import { bestPromo, soldIn, cutOff, withWeb } from '../public/promo.js';
 import { payTermsOf } from '../public/terms.js';
 import { tellGuest } from './push.js';
-import { bizRoute } from './biz.js';
+import { bizRoute, BK_SQL } from './biz.js';
 import { vatSplit } from './vat.js';
 import { netTarget, flushNet } from './netprint.js';
 import { stockSoft, reverseOrder, loadBook, lineUse, otypeOf, KHO_PERMS } from './kho.js';
@@ -469,7 +469,7 @@ async function route(req, env, url, log = {}) {
       const [from, to] = range(url, u), limit = Math.min(500, Math.max(1, Number(url.searchParams.get('limit')) || 100)), skip = Math.max(0, Number(url.searchParams.get('skip')) || 0);
       const at = places(url, u), one = url.searchParams.get('id');
       if (one) { const o = await DB.prepare("SELECT o.*, c.name client_name, c.phone client_phone FROM orders o LEFT JOIN clients c ON c.id = o.client WHERE o.id = ?1 AND (?2 = '[]' OR store IN (SELECT value FROM json_each(?2)))").bind(one, at).first(); return json({ orders: o ? [orderOut(o)] : [], prints: o ? (await DB.prepare('SELECT what, st, at, err FROM prints WHERE ord = ?').bind(o.id).all()).results : [], einv: o ? await einvOf(env, o.id) : null, einvs: o ? (await DB.prepare('SELECT id, kind, st, at, done_at, err, series, no, code, link, mode FROM einvs WHERE oid = ? ORDER BY at').bind(o.id).all()).results : [] }); }
-      const { results } = await DB.prepare("SELECT o.*, c.name client_name, c.phone client_phone, (SELECT COALESCE(e.series || ' ', '') || e.no FROM einvs e WHERE e.oid = o.id AND e.st = 'ok' AND e.kind <> 'cancel' AND e.no IS NOT NULL AND NOT EXISTS (SELECT 1 FROM einvs x WHERE x.of_id = e.id AND x.kind = 'cancel' AND x.st = 'ok') ORDER BY e.done_at DESC LIMIT 1) einv_no FROM orders o LEFT JOIN clients c ON c.id = o.client WHERE day BETWEEN ?1 AND ?2 AND (?3 = '[]' OR store IN (SELECT value FROM json_each(?3))) ORDER BY day DESC, at DESC, o.id LIMIT ?4 OFFSET ?5").bind(from, to, at, limit, skip).all();
+      const { results } = await DB.prepare("SELECT o.*, c.name client_name, c.phone client_phone, (SELECT COALESCE(e.series || ' ', '') || e.no FROM einvs e WHERE e.oid = o.id AND e.st = 'ok' AND e.kind <> 'cancel' AND e.no IS NOT NULL AND NOT EXISTS (SELECT 1 FROM einvs x WHERE x.of_id = e.id AND x.kind = 'cancel' AND x.st = 'ok') ORDER BY e.done_at DESC LIMIT 1) einv_no FROM orders o LEFT JOIN clients c ON c.id = o.client WHERE day BETWEEN ?1 AND ?2 AND (?3 = '[]' OR store IN (SELECT value FROM json_each(?3)))" + (url.searchParams.get('food') === '1' ? ` AND NOT (${BK_SQL})` : '') + " ORDER BY day DESC, at DESC, o.id LIMIT ?4 OFFSET ?5").bind(from, to, at, limit, skip).all(); // food=1: bỏ bill đặt phòng, cho thuê (tab Đặt phòng lo riêng)
       return json({ orders: results.map(orderOut) });
     }
     // Ai đang trong ca ở từng quán, cho trang Realtime. Ảnh chỉ gửi cho người được xem chấm công.

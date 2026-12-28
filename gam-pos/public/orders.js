@@ -68,7 +68,7 @@ async function loadOrders() {
   const [f, t] = spanNow(), d = OF.day = f, all = [], key = f + t; OF.key = key;
   try {
     for (let skip = 0; ; skip += 500) {
-      const { orders } = await api('GET', `/orders?limit=500&skip=${skip}${f === day() && t === day() ? '' : `&from=${f}&to=${t}`}`);
+      const { orders } = await api('GET', `/orders?limit=500&food=1&skip=${skip}${f === day() && t === day() ? '' : `&from=${f}&to=${t}`}`); // chỉ bill ăn uống; đặt phòng, cho thuê xem ở tab Đặt phòng
       if (OF.key !== key) return; // người dùng vừa đổi khoảng khác
       all.push(...orders); if (orders.length < 500) break;
     }
