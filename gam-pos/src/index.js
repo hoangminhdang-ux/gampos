@@ -2,6 +2,7 @@
 const enc = new TextEncoder();
 const LOCK = 15 * 60000, EXPIRE = 30 * 60000, LEASE = 90000;
 import { bestPromo, soldIn, cutOff, withWeb } from '../public/promo.js';
+import { payTermsOf } from '../public/terms.js';
 import { tellGuest } from './push.js';
 import { bizRoute } from './biz.js';
 import { vatSplit } from './vat.js';
@@ -404,7 +405,7 @@ async function route(req, env, url, log = {}) {
   if (key === 'POST /punch') { need(u, 'sell'); return json(await punch(env, await body(), { bad, Stop, checkPin, dayOf, OT_WHYS: CFG.ot_whys })); }
   switch (key) {
     case 'GET /menu': {
-      const [cats, items, tops, promos, stores, companies, channels, brands] = await DB.batch(['SELECT id, name, tem, vat, service, brand, ptype, share, partner FROM cats WHERE gone = 0 ORDER BY pos, name', 'SELECT id, cat, name, price, sizes, tops, sale, sold, unit, pic, combo, descr, people, stock, area FROM items WHERE gone = 0 ORDER BY pos, name', 'SELECT id, name, one, list FROM tops WHERE gone = 0 ORDER BY rowid', 'SELECT data FROM promos WHERE gone = 0 ORDER BY name', 'SELECT s.*, c.name company_name, c.bank_bin, c.bank_acc, c.bank_name, c.bank_url FROM stores s LEFT JOIN companies c ON c.id = s.company ORDER BY s.pos, s.name', 'SELECT id, name, bank_bin, bank_acc, bank_name, legal, tax, address, rep, rep_title, email, phone, einv, apps, mfee, hq FROM companies ORDER BY hq DESC, pos, name', 'SELECT id, name, kind, fee, fvat, askfee, noid, pic, brand FROM channels WHERE gone = 0 ORDER BY pos, name', 'SELECT id, name, color, pic FROM brands WHERE gone = 0 ORDER BY pos, name'].map((q) => DB.prepare(q)));
+      const [cats, items, tops, promos, stores, companies, channels, brands] = await DB.batch(['SELECT id, name, tem, vat, service, brand, ptype, share, partner FROM cats WHERE gone = 0 ORDER BY pos, name', 'SELECT id, cat, name, price, sizes, tops, sale, sold, unit, pic, combo, descr, people, stock, area FROM items WHERE gone = 0 ORDER BY pos, name', 'SELECT id, name, one, list FROM tops WHERE gone = 0 ORDER BY rowid', 'SELECT data FROM promos WHERE gone = 0 ORDER BY name', 'SELECT s.*, c.name company_name, c.bank_bin, c.bank_acc, c.bank_name, c.bank_url FROM stores s LEFT JOIN companies c ON c.id = s.company ORDER BY s.pos, s.name', 'SELECT id, name, bank_bin, bank_acc, bank_name, legal, tax, address, rep, rep_title, email, phone, einv, apps, mfee, hq, pay_terms FROM companies ORDER BY hq DESC, pos, name', 'SELECT id, name, kind, fee, fvat, askfee, noid, pic, brand FROM channels WHERE gone = 0 ORDER BY pos, name', 'SELECT id, name, color, pic FROM brands WHERE gone = 0 ORDER BY pos, name'].map((q) => DB.prepare(q)));
       const s = await settings(env), hour = Math.floor(Date.now() / 36e5);
       // Bán chạy 30 ngày, tính lại mỗi giờ một lần để khỏi đọc hết đơn mỗi lần tải menu
       let best = JSON.parse(s.best || '{}');
@@ -415,7 +416,7 @@ async function route(req, env, url, log = {}) {
       }
       return json({
         stores: stores.results.map(({ pkey, seen, perr, tkey, tseen, tperr, wseen, pos, ...x }) => ({ ...x, active: !!x.active, channels: JSON.parse(x.channels), printer: !!x.printer, tprinter: !!x.tprinter, tlate: x.tlate || 0, web: !!x.web, ticket: !!x.ticket, drawer: !!x.drawer, ...(can(u, 'settings') ? { path: '/api/epson/' + pkey, status: printerState({ seen, perr }), pcpath: '/api/pc/' + pkey, tpath: '/api/epson/' + tkey, tstatus: prnState({ tseen, tperr }, 't') } : {}) })),
-        cos: companies.results.map(({ id, name }) => ({ id, name })), ...(can(u, 'menu') ? { partners: (await DB.prepare('SELECT * FROM partners ORDER BY active DESC, name').all()).results.map((x) => ({ ...x, stores: JSON.parse(x.stores || '[]') })) } : {}), ...(can(u, 'settings') ? { companies: companies.results.map((x) => ({ ...x, einv: einvPublic(x), apps: appsPublic(x), mfee: (() => { try { return JSON.parse(x.mfee || '{}'); } catch { return {}; } })() })) } : {}), promos: withWeb(promos.results.map((p) => JSON.parse(p.data)), config(s)), best: best.ids, cats: cats.results, items: items.results.map((i) => ({ ...i, sale: !!i.sale, sizes: JSON.parse(i.sizes), tops: JSON.parse(i.tops), sold: JSON.parse(i.sold), combo: JSON.parse(i.combo || '[]') })),
+        cos: companies.results.map(({ id, name }) => ({ id, name })), ...(can(u, 'menu') ? { partners: (await DB.prepare('SELECT * FROM partners ORDER BY active DESC, name').all()).results.map((x) => ({ ...x, stores: JSON.parse(x.stores || '[]') })) } : {}), ...(can(u, 'settings') ? { companies: companies.results.map((x) => ({ ...x, einv: einvPublic(x), apps: appsPublic(x), mfee: (() => { try { return JSON.parse(x.mfee || '{}'); } catch { return {}; } })(), pay_terms: payTermsOf(x) })) } : {}), promos: withWeb(promos.results.map((p) => JSON.parse(p.data)), config(s)), best: best.ids, cats: cats.results, items: items.results.map((i) => ({ ...i, sale: !!i.sale, sizes: JSON.parse(i.sizes), tops: JSON.parse(i.tops), sold: JSON.parse(i.sold), combo: JSON.parse(i.combo || '[]') })),
         tops: tops.results.map((t) => ({ ...t, one: !!t.one, list: JSON.parse(t.list) })), cfg: config(s), channels: channels.results, brands: brands.results, web: env.WEB || '', ...(env.PLAN && boss(u) ? { plan: env.PLAN } : {}),
       });
     }
@@ -755,6 +756,10 @@ async function route(req, env, url, log = {}) {
         if (!boss(u)) throw new Stop(403, 'Chỉ chủ quán cấu hình hoá đơn điện tử');
         const co = await DB.prepare('SELECT * FROM companies WHERE id = ?').bind(id(b)).first(); let v; try { v = await einvSave(env, co, d.einv); } catch (e) { throw bad(e.message); }
         await DB.prepare('UPDATE companies SET einv = ?2 WHERE id = ?1').bind(co.id, v).run();
+      }
+      if ('pay_terms' in d) { // lịch trả tiền mua hàng của công ty: trả ngay / hàng tuần thứ X / hàng tháng ngày X / sau N ngày kể từ ngày hoá đơn
+        const v = d.pay_terms && typeof d.pay_terms === 'object' ? d.pay_terms : null, kind = ['now', 'weekly', 'monthly', 'days'].includes(v?.kind) ? v.kind : '', out = !kind ? null : kind === 'weekly' ? { kind, dow: Math.min(7, Math.max(1, Math.round(Number(v.dow) || 4))) } : kind === 'monthly' ? { kind, dom: Math.min(31, Math.max(1, Math.round(Number(v.dom) || 1))) } : kind === 'days' ? { kind, days: Math.min(365, Math.max(0, Math.round(Number(v.days) || 0))) } : { kind };
+        await DB.prepare('UPDATE companies SET pay_terms = ?2 WHERE id = ?1').bind(id(b), out ? JSON.stringify(out) : '').run();
       }
       if ('hq' in d && boss(u)) await DB.batch([DB.prepare('UPDATE companies SET hq = 0 WHERE ?1').bind(d.hq ? 1 : 0), DB.prepare("UPDATE companies SET hq = ?2, mfee = CASE WHEN ?2 THEN '' ELSE mfee END WHERE id = ?1").bind(id(b), d.hq ? 1 : 0)]); // chỉ một công ty mẹ; công ty mẹ không trả phí
       if ('mfee' in d) { // phí quản lý công ty này (franchise) trả cho công ty mẹ mỗi tháng: cố định hoặc % doanh thu (gross / thuần sau VAT) của các quán mình; công ty mẹ không có

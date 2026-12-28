@@ -586,5 +586,11 @@ export const LATER = [
 "INSERT OR IGNORE INTO buyers (tax, legal, address, email, find, created, last)\n  SELECT json_extract(buyer, '$.tax'), json_extract(buyer, '$.legal'), COALESCE(json_extract(buyer, '$.address'), ''), COALESCE(json_extract(buyer, '$.email'), ''), lower(json_extract(buyer, '$.legal')) || ' ' || json_extract(buyer, '$.tax'), MIN(at), MAX(at)\n  FROM orders WHERE buyer IS NOT NULL AND json_extract(buyer, '$.tax') <> '' GROUP BY json_extract(buyer, '$.tax')",
 "ALTER TABLE einvs ADD COLUMN mailed INTEGER NOT NULL DEFAULT 0"
 ]
+],
+[
+97,
+[
+"ALTER TABLE companies ADD COLUMN pay_terms TEXT NOT NULL DEFAULT ''"
+]
 ]
 ];

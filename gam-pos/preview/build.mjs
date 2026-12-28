@@ -2,7 +2,7 @@
 import fs from 'node:fs'; import { createRequire } from 'node:module';
 const dir = new URL('.', import.meta.url).pathname, pub = dir + '../public/', out = (process.argv[2] || dir + 'dist').replace(/\/$/, '') + '/', es = createRequire(dir + '../')('esbuild');
 fs.rmSync(out, { recursive: true, force: true }); fs.mkdirSync(out, { recursive: true });
-for (const f of ['gam.css', 'lang.js', 'promo.js', 'gam.js', 'orders.js', 'staff.js', 'report.js', 'biz.js', 'kho.js', 'order.js', 'admin.js', 'order.css', 'admin.css', 'qrcode.js', 'me.js', 'me.css', 'screen.js', 'kitchen.js', 'kitchen.css', 'screen.css', 'icon.png']) fs.copyFileSync(pub + f, out + f);
+for (const f of ['gam.css', 'lang.js', 'promo.js', 'terms.js', 'gam.js', 'orders.js', 'staff.js', 'report.js', 'biz.js', 'kho.js', 'order.js', 'admin.js', 'order.css', 'admin.css', 'qrcode.js', 'me.js', 'me.css', 'screen.js', 'kitchen.js', 'kitchen.css', 'screen.css', 'icon.png']) fs.copyFileSync(pub + f, out + f);
 for (const f of ['sql-asm.js', 'mock.js', 'kho-data.js', 'index.html']) fs.copyFileSync(dir + f, out + f);
 // index.html là khung xem thử, trang thật nằm ở app.html
 fs.writeFileSync(out + 'app.html', fs.readFileSync(pub + 'index.html', 'utf8').replace(/<link rel="manifest"[^>]*>/, '').replace(', viewport-fit=cover', '').replaceAll("'promo.js', ", '').replace('<body>', '<body><script src="promo.js"></script><script src="sql-asm.js"></script><script src="server.js"></script><script src="kho-data.js"></script><script src="mock.js"></script>'));

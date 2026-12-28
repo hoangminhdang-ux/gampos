@@ -24,11 +24,12 @@
 @media(max-width:1000px){.wm{grid-template-columns:minmax(0,1fr) minmax(280px,340px);gap:0 28px;padding:8px 28px 40px}.wp{padding:22px}}
 @media(max-width:760px){.wt{padding:calc(12px + env(safe-area-inset-top)) 16px 12px}.wm{display:flex;flex-direction:column;justify-content:center;align-items:stretch;gap:24px;padding:12px 16px calc(28px + env(safe-area-inset-bottom))}.wh h1{font-size:32px}.wh p{margin:12px 0 0;font-size:16px}.wp{width:100%;padding:18px}.wp p{margin-bottom:16px}.wp a{min-height:84px}}
 .wp #out{margin-top:16px}.wp form .btn{margin-top:6px}.wp .err{color:var(--bad)}
+.phone{min-height:100dvh;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:18px;padding:24px;background:#e9ebef}.phone .pf{position:relative;width:390px;height:780px;padding:12px;border-radius:44px;background:#111;box-shadow:0 20px 60px rgba(0,0,0,.35)}.phone iframe{display:block;width:100%;height:100%;border:0;border-radius:34px;background:#fff}.phone p{max-width:420px;margin:0;color:#555;font-size:14px;text-align:center}
 </style></head><body><div id="app"></div><script src="lang.js"></script><script src="gam.js"></script><script src="appbridge.js"></script><script>
 {
 Object.assign(EN, {
   'Chào cả nhà': 'Welcome to',
-  'Order App: gọi món cho khách tại bàn, gửi thẳng xuống bếp.': 'Order App: take orders at the table and send them straight to the kitchen.',
+  'Waiter App: gọi món cho khách tại bàn, gửi thẳng xuống bếp.': 'Waiter App: take orders at the table and send them straight to the kitchen.',
   'Chúc bạn một ca làm thật vui! Chấm công, xem lịch ca và phục vụ khách, tất cả ở đây.': 'Have a great shift! Check in, see your schedule and take care of our guests, all in one place.',
   'Tài khoản này chưa có quyền vào phần nào, nhờ Quản lý kiểm tra.': 'This account has no access yet, please ask your manager.',
   'Sau đó đăng nhập bằng PIN của bạn': 'Then sign in with your PIN',
@@ -39,10 +40,10 @@ Object.assign(EN, {
 // Màn hình khách không có thẻ ở trang chủ, mở từ menu tài khoản trong Cashier.
 const SPACES = {
   cashier: ['Cashier', 'Bán hàng và chấm công', ['order.css', 'promo.js', 'qrcode.js', 'order.js']],
-  waiter: ['Order App', 'Gọi món tại bàn', ['order.css', 'promo.js', 'qrcode.js', 'order.js']], // Cashier thu gọn cho điện thoại nhân viên phục vụ: chọn bàn, bấm món, gửi bếp, không thu tiền
+  waiter: ['Waiter App', 'Gọi món tại bàn', ['order.css', 'promo.js', 'qrcode.js', 'order.js']], // Cashier thu gọn cho điện thoại nhân viên phục vụ: chọn bàn, bấm món, gửi bếp, không thu tiền
   kitchen: ['Bếp', 'Đơn cần pha từ thu ngân', ['kitchen.css', 'kitchen.js']],
   screen: ['Màn hình khách', '', ['screen.css', 'qrcode.js', 'screen.js']],
-  admin: ['Admin', 'Quản lý và báo cáo', ['admin.css', 'promo.js', 'qrcode.js', 'orders.js', 'staff.js', 'report.js', 'biz.js', 'kho.js', 'admin.js']],
+  admin: ['Admin', 'Quản lý và báo cáo', ['admin.css', 'promo.js', 'terms.js', 'qrcode.js', 'orders.js', 'staff.js', 'report.js', 'biz.js', 'kho.js', 'admin.js']],
   me: ['Staff App', 'Lịch ca, bảng công, thu nhập', ['admin.css', 'me.css', 'me.js']],
 };
 const spaceOf = () => { const h = addr().slice(1).split('/')[0], k = h === 'order' ? 'cashier' : h; return Object.hasOwn(SPACES, k) ? k : ''; };
@@ -54,17 +55,26 @@ const add = (f) => new Promise((ok, no) => {
 });
 // Lời chào nhân viên, theo tên thương hiệu và lời nhắn ở Admin › Thiết lập
 const HELLO = 'Chúc bạn một ca làm thật vui! Chấm công, xem lịch ca và phục vụ khách, tất cả ở đây.';
-const greet = () => { $('.wt .bn').textContent = brand(); $('.wt i').textContent = brand()[0].toUpperCase(); $('.wh').innerHTML = `<h1>${L('Chào cả nhà')} <em>${esc(brand())}</em></h1><p>${esc(spaceOf() === 'waiter' ? L('Order App: gọi món cho khách tại bàn, gửi thẳng xuống bếp.') : L(store.get('brand')?.hello || HELLO))}</p>`; document.title = spaceOf() === 'waiter' ? 'Order App · ' + brand() : brand(); }; // Order App có lời chào riêng
+const greet = () => { $('.wt .bn').textContent = brand(); $('.wt i').textContent = brand()[0].toUpperCase(); $('.wh').innerHTML = `<h1>${L('Chào cả nhà')} <em>${esc(brand())}</em></h1><p>${esc(spaceOf() === 'waiter' ? L('Waiter App: gọi món cho khách tại bàn, gửi thẳng xuống bếp.') : L(store.get('brand')?.hello || HELLO))}</p>`; document.title = spaceOf() === 'waiter' ? 'Waiter App · ' + brand() : brand(); }; // Waiter App có lời chào riêng
 const home = (panel) => { $('#app').innerHTML = `<main class="ws"><header class="wt"><i></i><span class="bn"></span><button class="sw" data-lang aria-label="${LANG === 'vi' ? 'English' : 'Tiếng Việt'}">${['en', 'vi'].map((l) => `<span class="${l === LANG ? 'on' : ''}">${l.toUpperCase()}</span>`).join('')}</button></header><div class="wm">
     <section class="wh"></section>
     <section class="wp" id="wp">${panel}</section></div></main>`; greet(); hi(); return $('#wp'); };
 { const c = new URLSearchParams(location.search).get('claim'); if (c) { store.set('claim', c); history.replaceState(null, '', location.pathname + location.hash); } } // mã trong đường link mời chủ quán
 const hi = async () => { try { const { none, shop, hello } = await api('GET', '/device'); store.set('brand', { shop, hello }); if ($('.wh')) greet(); if (none && !store.get('session') && !space) { space = 'admin'; run(); } } catch {} };
 // Đăng nhập trước, rồi mới chọn nơi làm việc. Chỉ hiện những phần tài khoản này dùng được.
+// Waiter App mở trên máy tính (màn rộng, không phải trong khung): đặt trong khung điện thoại, app chạy trong iframe 390px nên vẫn là giao diện điện thoại
+function phoneFrame() {
+  if (spaceOf() !== 'waiter' || window.top !== window || matchMedia('(max-width: 700px)').matches || PHONE) return false; PHONE = true;
+  document.body.innerHTML = `<div class="phone"><div class="pf"><iframe src="${location.pathname}${location.search}#waiter" title="Waiter App"></iframe></div><p>${L('Waiter App dùng trên điện thoại nhân viên phục vụ: mở {0} trên điện thoại rồi thêm vào màn hình chính.', `<b>${esc(location.host)}/#waiter</b>`)}</p></div>`;
+  onhashchange = () => { if (spaceOf() !== 'waiter') location.reload(); };
+  return true;
+}
+let PHONE = false;
 async function open1() {
+  if (phoneFrame()) return;
   const s = store.get('session'); space = '';
   if (!s) {
-    signIn(home(''), () => { if (spaceOf() !== 'waiter') setAddr(''); open1(); }); // đăng nhập xong luôn ở màn hình chính, kể cả khi mở từ địa chỉ của Cashier hay Admin. Riêng Order App (#waiter) thì vào thẳng, nhân viên phục vụ không phải chọn
+    signIn(home(''), () => { if (spaceOf() !== 'waiter') setAddr(''); open1(); }); // đăng nhập xong luôn ở màn hình chính, kể cả khi mở từ địa chỉ của Cashier hay Admin. Riêng Waiter App (#waiter) thì vào thẳng, nhân viên phục vụ không phải chọn
     return;
   }
   const mine = spacesFor(s.user), want = spaceOf();

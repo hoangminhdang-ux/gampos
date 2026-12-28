@@ -239,3 +239,4 @@
 -- 2026-12-28 bản b4057959: Dashboard layoutRep() 2 cột cố định (data-col/data-ord), Tỷ trọng cuối bảng, spanChart bw=s*0.44, QUIET refresh giữ #drep. Không đổi DB.
 -- 2026-12-28 bản a7579347: /analytics cost ước tính (okn/est), marginHtml ô Lãi gộp theo món (data-ord 3, Topping 4), Kênh bán ord 1 cột trái, Món bán chạy 10 dòng, moneyTable dashboard gọn (Đơn/Net/Tỷ trọng + pie). Không đổi DB.
 -- 2026-12-28 bản f6a10799: Theo cửa hàng render trong #rv (data-col l ord 0, boxClick sau layoutRep), Thu theo/Khuyến mãi data-col r (0.1/0.2), sort ord parse đúng 0. Không đổi DB.
+-- 2026-12-28 bản 43dfe6c3: migration 0097 (companies.pay_terms) đã chạy live, bookmark trước đó 0000019d-000000ee-0000514f-96b5fb117862868fe1087f2f845c7aa4; GAM pay_terms = {"kind":"weekly","dow":4}. public/terms.js dùng chung (payTermsOf, dueOf, termsText); PUT /invoices và quick inv tự tính due. Waiter App + phoneFrame() trong index.html. Dashboard bỏ Theo ngày.

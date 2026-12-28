@@ -3,6 +3,7 @@
 // - Công nợ = hoá đơn chưa trả hết (invoices.total - invoices.paid). Một thanh toán chia cho nhiều hoá đơn (alloc)
 // - Lối tắt quán nhỏ: PUT /buys với quick = { got, inv, paid, how } tạo cả phiếu nhập, hoá đơn, thanh toán trong một lần
 import { buyIn, buyOut } from './kho.js';
+import { payTermsOf, dueOf } from '../public/terms.js';
 
 const R = Math.round;
 // Mua hàng chỉ mua nguyên liệu, bao bì, hàng bán sẵn. Bán thành phẩm pha ở quán, đồ GAM tự làm không mua; dịch vụ ghi ở Chi tiêu › Chi phí
@@ -58,7 +59,7 @@ export async function buyRoute(key, b, u, h, ctx) {
       if (d.quick?.got) {
         const gid = 'g-' + b; await DB.prepare("INSERT INTO grns (id, po, store, sup, day, lines, total, note, by, at) VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, '', ?8, ?9)").bind(gid, b, s, d.sup, day, JSON.stringify(lines), total, u.name, now).run();
         warn = await buyIn(DB, { id: gid, store: s }, lines, u.name, now); await refresh(b);
-        if (d.quick.inv) { const iid = 'i-' + b, vat = R(vnd(d.quick.vat || 0, 'VAT')); await DB.prepare("INSERT INTO invoices (id, sup, store, no, day, net, vat, total, paid, by, at) VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, 0, ?9, ?10)").bind(iid, d.sup, s, opt(d.bill, 40), day, total, vat, total + vat, u.name, now).run(); await DB.prepare('UPDATE grns SET inv = ?2 WHERE id = ?1').bind(gid, iid).run();
+        if (d.quick.inv) { const iid = 'i-' + b, vat = R(vnd(d.quick.vat || 0, 'VAT')), due = dueOf(payTermsOf(await DB.prepare('SELECT c.pay_terms FROM stores st JOIN companies c ON c.id = st.company WHERE st.id = ?').bind(s).first()), day); await DB.prepare("INSERT INTO invoices (id, sup, store, no, day, due, net, vat, total, paid, by, at) VALUES (?1, ?2, ?3, ?4, ?5, ?11, ?6, ?7, ?8, 0, ?9, ?10)").bind(iid, d.sup, s, opt(d.bill, 40), day, total, vat, total + vat, u.name, now, due).run(); await DB.prepare('UPDATE grns SET inv = ?2 WHERE id = ?1').bind(gid, iid).run();
           if (d.quick.paid) { const hw = how(d.quick.how); await DB.batch([DB.prepare("INSERT INTO payments (id, sup, store, day, amount, how, ref, alloc, by, at) VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10)").bind('p-' + b, d.sup, s, day, total + vat, hw, opt(d.bill, 40), JSON.stringify([{ inv: iid, amount: total + vat }]), u.name, now), DB.prepare('UPDATE invoices SET paid = total WHERE id = ?').bind(iid), ...(hw === 'till' ? [tillOut(DB, h, 'p-' + b, s, total + vat, 'Trả NCC ' + (d.bill || ''), u.name, now)] : [])]); } }
       }
       return json({ ok: true, warn: costOK ? warn : [] });
@@ -88,7 +89,9 @@ export async function buyRoute(key, b, u, h, ctx) {
       await supOk(d.sup); const grns = list(d.grns || [], 50, (g) => id(g)), net = R(vnd(d.net, 'Tiền hàng')), vat = R(vnd(d.vat || 0, 'VAT')), day = date(d.day), due = d.due && DAY.test(d.due) ? d.due : '';
       if (grns.length) { const { results } = await DB.prepare(`SELECT id, sup, store, inv FROM grns WHERE id IN (${grns.map(() => '?').join(',')})`).bind(...grns).all(); if (results.length !== grns.length) throw bad('Phiếu nhập không tồn tại'); for (const g of results) { if (g.sup !== d.sup) throw bad('Phiếu nhập của nhà cung cấp khác'); if (g.inv && g.inv !== b) throw bad('Phiếu nhập đã thuộc hoá đơn khác'); } }
       const store = grns.length ? (await DB.prepare('SELECT store FROM grns WHERE id = ?').bind(grns[0]).first()).store : d.store ? await shop(d.store) : '';
-      await DB.batch([DB.prepare("INSERT INTO invoices (id, sup, store, no, day, due, net, vat, total, paid, note, by, at) VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, 0, ?10, ?11, ?12) ON CONFLICT(id) DO UPDATE SET sup = ?2, store = ?3, no = ?4, day = ?5, due = ?6, net = ?7, vat = ?8, total = ?9, note = ?10 WHERE paid = 0").bind(b, d.sup, store, opt(d.no, 40), day, due, net, vat, net + vat, opt(d.note, 200), u.name, now), DB.prepare("UPDATE grns SET inv = '' WHERE inv = ?").bind(b), ...(grns.length ? [DB.prepare(`UPDATE grns SET inv = ?1 WHERE id IN (${grns.map(() => '?').join(',')})`).bind(b, ...grns)] : [])]);
+      // Không ghi hạn trả thì tự tính theo lịch thanh toán của công ty sở hữu cửa hàng (hoá đơn văn phòng: công ty mẹ)
+      const due2 = due || dueOf(payTermsOf(store ? await DB.prepare('SELECT c.pay_terms FROM stores s JOIN companies c ON c.id = s.company WHERE s.id = ?').bind(store).first() : await DB.prepare('SELECT pay_terms FROM companies ORDER BY hq DESC, pos LIMIT 1').first()), day);
+      await DB.batch([DB.prepare("INSERT INTO invoices (id, sup, store, no, day, due, net, vat, total, paid, note, by, at) VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, 0, ?10, ?11, ?12) ON CONFLICT(id) DO UPDATE SET sup = ?2, store = ?3, no = ?4, day = ?5, due = ?6, net = ?7, vat = ?8, total = ?9, note = ?10 WHERE paid = 0").bind(b, d.sup, store, opt(d.no, 40), day, due2, net, vat, net + vat, opt(d.note, 200), u.name, now), DB.prepare("UPDATE grns SET inv = '' WHERE inv = ?").bind(b), ...(grns.length ? [DB.prepare(`UPDATE grns SET inv = ?1 WHERE id IN (${grns.map(() => '?').join(',')})`).bind(b, ...grns)] : [])]);
       return done();
     }
     case 'DELETE /invoices': { need(u, 'money'); const r = await DB.prepare('SELECT paid FROM invoices WHERE id = ?').bind(id(b)).first(); if (!r) return done(); if (r.paid) throw new Stop(409, 'Hoá đơn đã có thanh toán'); await DB.batch([DB.prepare("UPDATE grns SET inv = '' WHERE inv = ?").bind(b), DB.prepare('DELETE FROM invoices WHERE id = ?').bind(b)]); return done(); }
