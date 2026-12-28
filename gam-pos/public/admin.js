@@ -94,6 +94,8 @@ const stackChart = (rows) => {
   const h = l[0], allH = h.parts.reduce((t, [, v]) => t + v, 0);
   return `<div class="shc stack"><ul>${h.parts.map(([n, v], i) => `<li><i style="background:${STACK_C[i % STACK_C.length]}"></i><span>${esc(n)}</span><b class="num">${numOf((v * 100) / allH, 1)}%</b></li>`).join('')}</ul>${l.map(bar).join('')}</div>`;
 };
+// Tỷ trọng kèm thanh ngang ngay trong ô bảng (dùng cho bảng dài thay vì biểu đồ riêng): % của tổng, thanh so với dòng lớn nhất
+const pctBar = (v, all, max) => (all ? `<span class="pcb"><i><b style="width:${Math.max(2, Math.round((v * 100) / (max || all)))}%"></b></i>${numOf((v * 100) / all, 1)}%</span>` : '');
 const withChart = (table, list, below) => { const c = shareChart(list); return c ? `<div class="shr${below ? ' blw' : ''}"><div class="sht">${table}</div>${c}</div>` : table; };
 const withTotal = (total, rows) => (rows.length > 1 ? [{ id: '', name: L('Tổng'), ...total }, ...rows] : rows);
 const storeBox = (rows, on = SH) => `<div class="cards">${rows.map((r) => `<button class="card" data-box="${esc(r.id)}" ${r.off ? 'disabled' : `aria-pressed="${r.id === on}"`}><span class="cl"><span>${esc(r.name)}</span><span class="mut">${esc(r.n || '')}</span></span>${r.title ? `<span class="cl net"><b>${esc(r.title)}</b><b class="num">${r.big}</b></span>` : `<b class="num">${r.big}</b>`}${(r.lines || []).map(([a, n, v, top, chip]) => `<span class="cl ch${top ? ' sep' : ''}"><span>${chip ? chChip(a) : esc(a)} <span class="mut">${esc(n)}</span></span><span class="num">${v}</span></span>`).join('')}</button>`).join('')}</div>`;
