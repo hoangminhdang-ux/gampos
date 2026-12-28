@@ -235,3 +235,4 @@
 -- 2026-12-28 bản 1dacc9b3: Dashboard mặc định Tháng này (RPU), cột So kỳ trước, ô báo cáo 2 cột (repList max 5 + below trên dashboard), Món bán/Theo giờ 5 dòng + Xem thêm; .shc.shbars. Không đổi DB.
 -- 2026-12-28 bản a7a4327c: Dashboard masonry (.drep .rep columns:2, .cnt display:contents gồm #rv/#rprod/#rhour), Món bán theo nhóm/theo món + Theo giờ/Theo thứ thành ô riêng (bảng sm, 5 dòng), bảng >8 dòng dùng pctBar trong ô thay biểu đồ. Không đổi DB.
 -- 2026-12-28 bản 6ad87add: Dashboard bỏ repList Món bán chạy (/report) khi #drep, ô /analytics theo món đặt tên Món bán chạy, 'Theo nhóm' → 'By Groups'. Không đổi DB.
+-- 2026-12-28 bản ef11a78d: .xmb kiểu chữ xanh; colChart (admin.js) cho Theo giờ/thứ (hoursHtml) và Theo ngày/tháng (repList time=true); pct2 → mọi % 2 số lẻ. Không đổi DB.

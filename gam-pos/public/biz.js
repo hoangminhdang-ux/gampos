@@ -18,7 +18,7 @@ Object.assign(EN, {
 });
 let B = null; // { ings, sups, recipes }
 const ing = (i) => byId(B.ings, i), dec = (v) => Number(String(v).trim().replace(/\s/g, '').replace(',', '.')), numOf = (n, d = 2) => (+n || 0).toLocaleString(LANG === 'en' ? 'en-US' : 'vi-VN', { maximumFractionDigits: d });
-const packOf = (i) => i.pack_name || (i.pack > 1 ? L('gói') : i.unit), pctOf = (a, b) => (b ? numOf((a * 100) / b, 1) + '%' : '');
+const packOf = (i) => i.pack_name || (i.pack > 1 ? L('gói') : i.unit), pct2 = (v) => (+v || 0).toLocaleString(LANG === 'en' ? 'en-US' : 'vi-VN', { minimumFractionDigits: 2, maximumFractionDigits: 2 }) + '%', pctOf = (a, b) => (b ? pct2((a * 100) / b) : ''); // % luôn 2 số lẻ để các cột thẳng hàng
 // 2500 g với gói 1000 g hiện là "2,5 gói"; số gốc nằm bên cạnh
 const qtyOf = (q, i) => (i.pack > 1 ? `${numOf(q / i.pack)} ${esc(packOf(i))} <small>${numOf(q, 0)} ${esc(i.unit)}</small>` : `${numOf(q)} ${esc(i.unit)}`);
 const loadB = async () => (B = await api('GET', '/biz'));
@@ -460,7 +460,7 @@ function productsHtml(items) {
 }
 function hoursHtml(hours) {
     const by = (k) => [...Map.groupBy(hours, (x) => x[k])].map(([h, l]) => ({ h, n: l.reduce((a, x) => a + x.n, 0), total: l.reduce((a, x) => a + x.total, 0) })), H = by('h').sort((a, b) => a.h - b.h), W = by('w').sort((a, b) => ((a.h + 6) % 7) - ((b.h + 6) % 7)), DN = LANG === 'en' ? ['Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday'] : ['Chủ nhật', 'Thứ 2', 'Thứ 3', 'Thứ 4', 'Thứ 5', 'Thứ 6', 'Thứ 7'];
-    const tb = (l, t, name) => { const top = Math.max(1, ...l.map((x) => x.total)), all = l.reduce((a, x) => a + x.total, 0), rows = l.map((x) => ({ c: [name(x.h), numOf(x.n), pctOf(x.total, all), `<i style="width:${Math.round((x.total * 100) / top)}%"></i>`, money(x.total)] })); return grid([[t, 'k'], [L('Đơn'), 'n'], [L('Tỷ trọng'), 'n'], ['', 'bar1 lo'], ['Net', 'n v']], moreRows(rows, 5), undefined, 'sm') + moreBtn(rows, 5); };
+    const tb = (l, t, name) => { const all = l.reduce((a, x) => a + x.total, 0), rows = l.map((x) => ({ c: [name(x.h), numOf(x.n), pctOf(x.total, all), money(x.total)] })); return grid([[t, 'k'], [L('Đơn'), 'n'], [L('Tỷ trọng'), 'n'], ['Net', 'n v']], moreRows(rows, 5), undefined, 'sm') + moreBtn(rows, 5) + colChart(l.map((x) => [name(x.h), x.total])); }; /* bảng theo thời gian: biểu đồ cột theo thứ tự thời gian dưới bảng */
     return `<section><h3>${L('Theo giờ')}</h3>${tb(H, L('Khung giờ'), (h) => `${String(h).padStart(2, '0')}:00`)}</section><section><h3>${L('Theo thứ')}</h3>${tb(W, L('Thứ'), (w) => DN[w])}</section>`;
 }
 

@@ -72,13 +72,13 @@ const pill = (t, c = '') => `<span class="pl ${c}">${t}</span>`;
 Object.assign(EN, { 'Cửa hàng ': 'Store', 'Kênh bán ': 'Channel', 'Thanh toán ': 'Payment', 'Công ty ': 'Company', 'Món ': 'Item', 'Bán ở đâu': 'Sold at', 'Đang bán': 'On sale', 'Tạm hết': 'Sold out', 'Trạng thái': 'Status', 'Ảnh': 'Photo', 'Thêm ảnh': 'Add photo', 'Đã lưu ảnh': 'Photo saved', 'Chưa có ảnh ({0})': 'No photo ({0})', 'Lựa chọn': 'Options', 'Kiểu chọn': 'Choose', 'Chọn một': 'One only', 'Chọn nhiều': 'Several', 'Số món dùng': 'Used by', 'Chương trình': 'Program', 'Áp dụng cho': 'Applies to', 'Cả đơn ': 'Whole order', 'Tự áp dụng': 'Automatic', 'Luôn chạy ': 'Always', 'Lần cuối': 'Last order', 'Đơn': 'Orders', 'Tổng chi': 'Total spent', 'Giờ mở cửa ': 'Opening hours', 'Các ca': 'Shifts', 'Món riêng': 'Own items', 'Máy in': 'Printers', 'Bill': 'Bill', 'Tem': 'Label', 'Cách thanh toán': 'How guests pay', 'Chủ tài khoản': 'Account name', 'Không có': 'None' });
 // Ô Tổng đứng đầu, chọn sẵn khi chưa chọn cửa hàng. Chỉ có một cửa hàng thì không cần.
 // Bảng dài: chỉ hiện N dòng đầu, nút "Xem thêm" mở phần còn lại (dòng ẩn có data-xm, nút .xmb nằm ngay sau bảng)
-const moreRows = (rows, n = 10) => rows.map((x, i) => (i < n ? x : { ...x, hide: true })), moreBtn = (rows, n = 10) => (rows.length > n ? `<button type="button" class="btn sm xmb">${L('Xem thêm {0}', rows.length - n)}</button>` : '');
+const moreRows = (rows, n = 10) => rows.map((x, i) => (i < n ? x : { ...x, hide: true })), moreBtn = (rows, n = 10) => (rows.length > n ? `<button type="button" class="xmb">${L('Xem thêm {0}', rows.length - n)}</button>` : '');
 document.addEventListener('click', (e) => { const b = e.target.closest('.xmb'); if (!b) return; const tb = b.previousElementSibling, open = b.dataset.on === '1'; tb.querySelectorAll('tr[data-xm]').forEach((r) => (r.hidden = open)); b.dataset.on = open ? '' : '1'; b.textContent = open ? L('Xem thêm {0}', tb.querySelectorAll('tr[data-xm]').length) : L('Thu gọn'); });
 // Biểu đồ tỷ trọng cạnh bảng: ≤8 phần thì vẽ tròn (donut) + chú thích, nhiều hơn thì thanh ngang 10 phần đầu + Khác. list: [[tên, giá trị]]
 const SHARE_C = ['#1d5fa8', '#5b9bd5', '#f0a02a', '#2e9e6b', '#c0504d', '#8064a2', '#4bacc6', '#a3a8b1', '#d4a017', '#6b7a8f', '#9bbb59'];
 const shareChart = (list) => {
   const l = list.filter(([, v]) => v > 0), all = l.reduce((t, [, v]) => t + v, 0); if (!all || l.length < 2) return '';
-  const pc = (v) => numOf((v * 100) / all, 1) + '%';
+  const pc = (v) => pct2((v * 100) / all);
   if (l.length <= 8) {
     let a = -Math.PI / 2; const R = 48, r = 30, arc = l.map(([n, v], i) => { const b = a + (v / all) * 2 * Math.PI, big = b - a > Math.PI ? 1 : 0, P = (t, k) => `${(60 + k * Math.cos(t)).toFixed(2)} ${(60 + k * Math.sin(t)).toFixed(2)}`, d = l.length === 1 ? '' : `M${P(a, R)}A${R} ${R} 0 ${big} 1 ${P(b, R)}L${P(b, r)}A${r} ${r} 0 ${big} 0 ${P(a, r)}Z`; a = b; return `<path d="${d}" fill="${SHARE_C[i % SHARE_C.length]}"><title>${esc(n)} · ${pc(v)}</title></path>`; }).join('');
     return `<div class="shc pie"><svg viewBox="0 0 120 120" aria-hidden="true">${l.length === 1 ? `<circle cx="60" cy="60" r="39" fill="none" stroke="${SHARE_C[0]}" stroke-width="18"/>` : arc}</svg><ul>${l.map(([n, v], i) => `<li><i style="background:${SHARE_C[i % SHARE_C.length]}"></i><span>${esc(n)}</span><b class="num">${pc(v)}</b></li>`).join('')}</ul></div>`;
@@ -90,12 +90,19 @@ const shareChart = (list) => {
 const STACK_C = ['#1d5fa8', '#f0a02a', '#c0504d', '#8064a2', '#a3a8b1'];
 const stackChart = (rows) => {
   const l = rows.filter((r) => r.parts.reduce((t, [, v]) => t + v, 0) > 0); if (!l.length) return '';
-  const bar = (r) => { const all = r.parts.reduce((t, [, v]) => t + v, 0); return `<div class="stk"><span>${esc(r.name)}</span><i>${r.parts.map(([n, v], i) => (v > 0 ? `<b style="width:${((v * 100) / all).toFixed(2)}%;background:${STACK_C[i % STACK_C.length]}"><title>${esc(n)} · ${numOf((v * 100) / all, 1)}%</title></b>` : '')).join('')}</i></div>`; };
+  const bar = (r) => { const all = r.parts.reduce((t, [, v]) => t + v, 0); return `<div class="stk"><span>${esc(r.name)}</span><i>${r.parts.map(([n, v], i) => (v > 0 ? `<b style="width:${((v * 100) / all).toFixed(2)}%;background:${STACK_C[i % STACK_C.length]}"><title>${esc(n)} · ${pct2((v * 100) / all)}</title></b>` : '')).join('')}</i></div>`; };
   const h = l[0], allH = h.parts.reduce((t, [, v]) => t + v, 0);
-  return `<div class="shc stack"><ul>${h.parts.map(([n, v], i) => `<li><i style="background:${STACK_C[i % STACK_C.length]}"></i><span>${esc(n)}</span><b class="num">${numOf((v * 100) / allH, 1)}%</b></li>`).join('')}</ul>${l.map(bar).join('')}</div>`;
+  return `<div class="shc stack"><ul>${h.parts.map(([n, v], i) => `<li><i style="background:${STACK_C[i % STACK_C.length]}"></i><span>${esc(n)}</span><b class="num">${pct2((v * 100) / allH)}</b></li>`).join('')}</ul>${l.map(bar).join('')}</div>`;
 };
 // Tỷ trọng kèm thanh ngang ngay trong ô bảng (dùng cho bảng dài thay vì biểu đồ riêng): % của tổng, thanh so với dòng lớn nhất
-const pctBar = (v, all, max) => (all ? `<span class="pcb"><i><b style="width:${Math.max(2, Math.round((v * 100) / (max || all)))}%"></b></i>${numOf((v * 100) / all, 1)}%</span>` : '');
+const pctBar = (v, all, max) => (all ? `<span class="pcb"><i><b style="width:${Math.max(2, Math.round((v * 100) / (max || all)))}%"></b></i>${pct2((v * 100) / all)}</span>` : '');
+// Biểu đồ cột theo thứ tự thời gian (giờ, thứ, ngày, tháng): list [[nhãn, giá trị]]; nhãn thưa khi nhiều cột, rê chuột xem từng cột
+const colChart = (list) => {
+  const l = list.filter(([, v]) => v != null), n = l.length; if (n < 2) return ''; const max = Math.max(1, ...l.map(([, v]) => v)), W = 320, H = 96, T = 6, B = 16, h = H - T - B, s = W / n, bw = Math.max(2, Math.min(14, s * 0.62)), every = Math.ceil(n / 6);
+  const bars = l.map(([t, v], i) => { const bh = (v / max) * h, x = s * (i + 0.5) - bw / 2, y = T + h - bh, r = Math.min(2, bh / 2, bw / 2); return v > 0 ? `<path d="M${x.toFixed(1)} ${T + h}V${(y + r).toFixed(1)}q0 ${-r} ${r} ${-r}h${(bw - 2 * r).toFixed(1)}q${r} 0 ${r} ${r}V${T + h}z"><title>${esc(t)} · ${money(v)}</title></path>` : ''; }).join('');
+  const ax = l.map(([t], i) => (i % every === 0 || (i === n - 1 && (n - 1) % every > every / 2) ? `<text x="${(s * (i + 0.5)).toFixed(1)}" y="${H - 3}" text-anchor="middle">${esc(t)}</text>` : '')).join('');
+  return `<div class="shc colc"><svg viewBox="0 0 ${W} ${H}" aria-hidden="true"><line x1="0" x2="${W}" y1="${T + h}" y2="${T + h}"/>${bars}${ax}</svg></div>`;
+};
 const withChart = (table, list, below) => { const c = shareChart(list); return c ? `<div class="shr${below ? ' blw' : ''}"><div class="sht">${table}</div>${c}</div>` : table; };
 const withTotal = (total, rows) => (rows.length > 1 ? [{ id: '', name: L('Tổng'), ...total }, ...rows] : rows);
 const storeBox = (rows, on = SH) => `<div class="cards">${rows.map((r) => `<button class="card" data-box="${esc(r.id)}" ${r.off ? 'disabled' : `aria-pressed="${r.id === on}"`}><span class="cl"><span>${esc(r.name)}</span><span class="mut">${esc(r.n || '')}</span></span>${r.title ? `<span class="cl net"><b>${esc(r.title)}</b><b class="num">${r.big}</b></span>` : `<b class="num">${r.big}</b>`}${(r.lines || []).map(([a, n, v, top, chip]) => `<span class="cl ch${top ? ' sep' : ''}"><span>${chip ? chChip(a) : esc(a)} <span class="mut">${esc(n)}</span></span><span class="num">${v}</span></span>`).join('')}</button>`).join('')}</div>`;
