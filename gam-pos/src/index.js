@@ -218,7 +218,7 @@ async function feeCalc(DB) {
   return { rate, of: (c, s, day, total) => { if (!c) return { fee: 0, fvat: 0 }; const f0 = Math.round((total * rate(c, s, day)) / 100), fv = Math.round((f0 * (fvat.get(c) || 0)) / 100); return { fee: f0 + fv, fvat: fv }; },
     given: (c, s, day, total, amount) => { const v = fvat.get(c) || 0, f0 = Math.round((total * rate(c, s, day)) / 100), want = f0 + Math.round((f0 * v) / 100); return { fee: amount, fvat: v ? amount - Math.round(amount / (1 + v / 100)) : 0, fx: Math.max(0, amount - want) }; } }; // thu ngân gõ tổng app trừ (hoa hồng + chương trình + VAT): tách phần VAT ước tính theo % VAT phí
 }
-function orderOut(o) { const { uid, received, ...r } = o; return { ...r, lines: JSON.parse(o.lines) }; }
+function orderOut(o) { const { uid, received, ...r } = o; return { ...r, lines: JSON.parse(o.lines), buyer: o.buyer ? JSON.parse(o.buyer) : null }; } // buyer: khách lấy hoá đơn công ty; einv_no: số hoá đơn điện tử đang hiệu lực (danh sách đơn)
 
 const planOf = (c) => { try { const l = JSON.parse(c.vat_plan); return Array.isArray(l) ? l : []; } catch { return []; } };
 async function createOrder(env, u, b) {
@@ -456,7 +456,7 @@ async function route(req, env, url, log = {}) {
       const [from, to] = range(url, u), limit = Math.min(500, Math.max(1, Number(url.searchParams.get('limit')) || 100)), skip = Math.max(0, Number(url.searchParams.get('skip')) || 0);
       const at = places(url, u), one = url.searchParams.get('id');
       if (one) { const o = await DB.prepare("SELECT o.*, c.name client_name, c.phone client_phone FROM orders o LEFT JOIN clients c ON c.id = o.client WHERE o.id = ?1 AND (?2 = '[]' OR store IN (SELECT value FROM json_each(?2)))").bind(one, at).first(); return json({ orders: o ? [orderOut(o)] : [], prints: o ? (await DB.prepare('SELECT what, st, at, err FROM prints WHERE ord = ?').bind(o.id).all()).results : [], einv: o ? await einvOf(env, o.id) : null, einvs: o ? (await DB.prepare('SELECT id, kind, st, at, done_at, err, series, no, code, link, mode FROM einvs WHERE oid = ? ORDER BY at').bind(o.id).all()).results : [] }); }
-      const { results } = await DB.prepare("SELECT o.*, c.name client_name, c.phone client_phone FROM orders o LEFT JOIN clients c ON c.id = o.client WHERE day BETWEEN ?1 AND ?2 AND (?3 = '[]' OR store IN (SELECT value FROM json_each(?3))) ORDER BY day DESC, at DESC, o.id LIMIT ?4 OFFSET ?5").bind(from, to, at, limit, skip).all();
+      const { results } = await DB.prepare("SELECT o.*, c.name client_name, c.phone client_phone, (SELECT COALESCE(e.series || ' ', '') || e.no FROM einvs e WHERE e.oid = o.id AND e.st = 'ok' AND e.kind <> 'cancel' AND e.no IS NOT NULL AND NOT EXISTS (SELECT 1 FROM einvs x WHERE x.of_id = e.id AND x.kind = 'cancel' AND x.st = 'ok') ORDER BY e.done_at DESC LIMIT 1) einv_no FROM orders o LEFT JOIN clients c ON c.id = o.client WHERE day BETWEEN ?1 AND ?2 AND (?3 = '[]' OR store IN (SELECT value FROM json_each(?3))) ORDER BY day DESC, at DESC, o.id LIMIT ?4 OFFSET ?5").bind(from, to, at, limit, skip).all();
       return json({ orders: results.map(orderOut) });
     }
     // Ai đang trong ca ở từng quán, cho trang Realtime. Ảnh chỉ gửi cho người được xem chấm công.
