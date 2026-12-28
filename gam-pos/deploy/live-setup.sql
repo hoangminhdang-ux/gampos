@@ -244,3 +244,4 @@
 -- 2026-12-28 bản f0243b72: ô Cần bổ sung (.gapb/.gapc) bong bóng vàng viền gạch 2 cột loại | nội dung, không khung. Không đổi DB.
 -- 2026-12-28 4c0e232b: Đơn hàng bảng gọn (bỏ Người bán, thanh toán icon). Không đổi DB.
 -- 2026-12-28 f95f38b9: migration 0098_cash.sql (cash_marks) đã chạy live; Tài chính › Dòng tiền.
+-- 2026-12-28 41520d57: P&L tách Giảm giá, VAT theo ăn uống / đặt phòng. Không đổi DB.
