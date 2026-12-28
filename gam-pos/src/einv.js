@@ -128,10 +128,17 @@ export function parseBuyer(d) { // thông tin công ty của khách trên hoá �
   if (email && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) throw new EvErr('Email chưa đúng');
   return JSON.stringify({ tax, legal, address, email });
 }
+// Khách công ty: ghi/ cập nhật theo mã số thuế mỗi lần có hoá đơn công ty; có số điện thoại thì gắn cá nhân đó với công ty
+const plainText = (t) => String(t || '').toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/đ/g, 'd');
+export async function upsertBuyer(DB, buyer, now, phone) {
+  if (!buyer?.tax) return;
+  await DB.prepare("INSERT INTO buyers (tax, legal, address, email, find, created, last) VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?6) ON CONFLICT(tax) DO UPDATE SET legal = ?2, address = ?3, email = CASE WHEN ?4 <> '' THEN ?4 ELSE buyers.email END, find = ?5, last = ?6").bind(buyer.tax, buyer.legal, buyer.address || '', buyer.email || '', plainText(buyer.legal) + ' ' + buyer.tax, now).run();
+  if (phone) await DB.prepare('UPDATE clients SET buyer_tax = ?2 WHERE phone = ?1').bind(phone, buyer.tax).run();
+}
 export async function einvBuyer(env, oid, d) {
   const buyer = parseBuyer(d), x = await orderCo(env, oid); if (!x) throw new EvErr('Không thấy bill');
   if (x.o.refund_at) throw new EvErr('Bill đã huỷ');
-  await env.DB.prepare('UPDATE orders SET buyer = ?2 WHERE id = ?1').bind(oid, buyer).run();
+  await env.DB.prepare('UPDATE orders SET buyer = ?2 WHERE id = ?1').bind(oid, buyer).run(); await upsertBuyer(env.DB, JSON.parse(buyer), Date.now(), (await env.DB.prepare('SELECT c.phone FROM orders o JOIN clients c ON c.id = o.client WHERE o.id = ?').bind(oid).first())?.phone);
   await env.DB.prepare("UPDATE einvs SET buyer = ?2 WHERE oid = ?1 AND st IN ('wait', 'err') AND kind <> 'cancel'").bind(oid, buyer).run();
   const ok = await lastOk(env, oid);
   if (ok && ok.buyer !== buyer && x.cfg?.on) { await env.DB.prepare("INSERT INTO einvs (id, oid, company, kind, st, at, of_id, total, buyer, mode) VALUES (?1, ?2, ?3, 'replace', 'wait', ?4, ?5, ?6, ?7, ?8)").bind(crypto.randomUUID(), oid, ok.company, Date.now(), ok.id, x.o.total, buyer, x.cfg.mode).run(); EINV_DUE = 1; return { replace: true }; }
@@ -140,6 +147,23 @@ export async function einvBuyer(env, oid, d) {
 export async function einvRetry(env, id) { const r = await env.DB.prepare("UPDATE einvs SET st = 'wait', tries = 0, err = NULL WHERE id = ? AND st IN ('err', 'skip')").bind(id).run(); EINV_DUE = 1; return !!r.meta.changes; }
 
 let BUSY = 0;
+// Gửi hoá đơn điện tử cho người mua qua email: khách lấy hoá đơn công ty thì tới email trong hồ sơ công ty; khách lẻ có email trên bill (ebill) thì tới đó. Ghi einvs.mailed để không gửi hai lần
+const MAIL_OK = /^[^\s@]{1,64}@[^\s@]{1,190}\.[A-Za-z]{2,}$/;
+export async function mailEinv(env, h, e, o, co, force) {
+  if (!env.EMAIL) return { skip: 'Chưa bật gửi email' };
+  const buyer = e.buyer ? JSON.parse(e.buyer) : null, to = String(buyer?.email || (o.client ? (await env.DB.prepare('SELECT email FROM clients WHERE id = ?').bind(o.client).first())?.email : '') || '').trim().toLowerCase(); if (!MAIL_OK.test(to)) return { skip: 'Không có email người mua' };
+  if (!force && (await env.DB.prepare('SELECT mailed FROM einvs WHERE id = ?').bind(e.id).first())?.mailed) return { skip: 'Đã gửi rồi' };
+  const biz = await env.DB.prepare("SELECT v FROM settings WHERE k = 'shop'").first(), shop = biz?.v || 'GAMPOS', from = env.MAIL_FROM || 'bill@gampos.com', vnd = (n) => Math.round(n).toLocaleString('vi-VN') + 'đ';
+  const esc = (t) => String(t ?? '').replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c])), when = new Date(e.done_at || Date.now()).toLocaleString('vi-VN', { timeZone: 'Asia/Ho_Chi_Minh', dateStyle: 'short', timeStyle: 'short' });
+  const code = o.no ? '#' + String(o.no).padStart(3, '0') : '', kind = e.kind === 'replace' ? 'Hoá đơn thay thế' : 'Hoá đơn điện tử', no = [e.series, e.no].filter(Boolean).join(' ');
+  const lines = [[`${kind} ${no}`.trim(), ''], ['Người bán', `${co.legal || co.name}${co.tax ? ' · MST ' + co.tax : ''}`], ...(buyer?.tax ? [['Người mua', `${buyer.legal} · MST ${buyer.tax}`], ['Địa chỉ', buyer.address || '']] : []), ['Bill', `${code} · ${o.store_name || ''} · ${when}`], ['Tổng thanh toán', vnd(e.total || o.total)], ...(e.vat ? [['Trong đó thuế GTGT', vnd(e.vat)]] : []), ...(e.code ? [['Mã tra cứu', e.code]] : [])];
+  const text = [`${shop} gửi ${kind.toLowerCase()} cho đơn ${code}`, '', ...lines.map((r) => r.filter(Boolean).join(': ')), '', ...(e.link ? ['Xem hoá đơn: ' + e.link] : []), '', 'Cảm ơn quý khách!'].join('\n');
+  const tr = (a, b) => `<tr><td style="padding:6px 12px 6px 0;color:#666;white-space:nowrap">${esc(a)}</td><td style="padding:6px 0">${esc(b)}</td></tr>`;
+  const html = `<div style="font-family:-apple-system,Segoe UI,Roboto,sans-serif;max-width:520px;margin:0 auto;color:#1c1b1a"><h2 style="margin:0 0 4px">${esc(kind)} ${esc(no)}</h2><p style="margin:0 0 16px;color:#666">${esc(shop)} gửi cho đơn ${esc(code)}</p><table style="border-collapse:collapse">${lines.slice(1).map((r) => tr(r[0], r[1])).join('')}</table>${e.link ? `<p style="margin:18px 0"><a href="${esc(e.link)}" style="display:inline-block;padding:10px 16px;background:#1f4fb5;color:#fff;border-radius:10px;text-decoration:none">Xem hoá đơn</a></p>` : ''}<p style="color:#666">Cảm ơn quý khách!</p></div>`;
+  await env.EMAIL.send({ to, from: { email: from, name: shop }, subject: `${kind} ${no} · ${shop} · đơn ${code}`.replace(/\s+/g, ' '), text, html });
+  await env.DB.prepare('UPDATE einvs SET mailed = 1 WHERE id = ?').bind(e.id).run();
+  return { ok: true, to };
+}
 export async function einvTick(env, h) { // gửi tối đa 5 hoá đơn đang chờ; lỗi thì thử lại sau RETRY, quá MAX_TRY thì nằm ở trạng thái lỗi chờ người xem
   if (BUSY) return; BUSY = 1; EINV_DUE = 0;
   try {
@@ -169,6 +193,7 @@ export async function einvTick(env, h) { // gửi tối đa 5 hoá đơn đang c
           }
         }
         await env.DB.prepare("UPDATE einvs SET st = 'ok', done_at = ?2, err = NULL, series = ?3, no = ?4, code = ?5, link = ?6, tid = ?7, vat = COALESCE(?8, vat), tries = tries + 1 WHERE id = ?1").bind(e.id, done.at, done.series || null, done.no || null, done.code || null, done.link || null, done.tid || null, done.vat ?? null).run();
+        if (e.kind !== 'cancel' && e.mode !== 'sandbox') await mailEinv(env, h, { ...e, ...done, st: 'ok' }, o, co).catch((err) => console.error('einv mail', err?.message)); // hoá đơn thật có số → gửi email cho người mua
       } catch (err) {
         const msg = (err?.message || String(err)).slice(0, 300), tries = e.tries + 1;
         await env.DB.prepare("UPDATE einvs SET st = 'err', tries = ?2, err = ?3 WHERE id = ?1").bind(e.id, tries, msg).run();
@@ -207,6 +232,11 @@ export async function einvRoute(key, b, c, u, url, h) {
   if (key === 'POST /orders' && c === 'buyer') { // thu ngân / admin nhập thông tin công ty của khách
     need(u, 'sell', 'orders');
     try { const r = await einvBuyer(env, b, await body()); await einvTick(env, h); return json({ ok: true, ...r, einv: await einvOf(env, b) }); } catch (e) { if (e instanceof EvErr) throw bad(e.message); throw e; }
+  }
+  if (key === 'POST /orders' && c === 'mail') { // gửi (lại) hoá đơn qua email cho người mua
+    need(u, 'sell', 'orders'); const e = await lastOk(env, b); if (!e) throw bad('Bill chưa có hoá đơn'); if (e.mode === 'sandbox') throw bad('Hoá đơn thử, không gửi'); const x = await orderCo(env, b); if (!x) throw bad('Không thấy bill');
+    const r = await mailEinv(env, h, e, x.o, x.co, true).catch((err) => { throw bad(err?.code === 'E_RATE_LIMIT_EXCEEDED' || err?.code === 'E_DAILY_LIMIT_EXCEEDED' ? 'Gửi email hơi nhiều, thử lại sau ít phút' : 'Chưa gửi được email'); });
+    if (r.skip) throw bad(r.skip); return json(r);
   }
   if (key === 'POST /orders' && c === 'einv') { need(u, 'sell', 'orders'); const ok = await einvQueue(env, b); if (!ok) throw new Stop(409, 'Cửa hàng này chưa bật hoá đơn điện tử'); await einvTick(env, h); return json({ ok: true, einv: await einvOf(env, b) }); }
   return null;

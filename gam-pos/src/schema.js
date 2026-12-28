@@ -577,5 +577,14 @@ export const LATER = [
 [
 "CREATE TABLE fees (id TEXT PRIMARY KEY, month TEXT NOT NULL, payer TEXT NOT NULL, payee TEXT NOT NULL, base INTEGER NOT NULL, rule TEXT NOT NULL, fee INTEGER NOT NULL, vat INTEGER NOT NULL DEFAULT 0, inv TEXT NOT NULL DEFAULT '', exp TEXT NOT NULL DEFAULT '[]', by TEXT NOT NULL, at INTEGER NOT NULL, UNIQUE (month, payer))"
 ]
+],
+[
+96,
+[
+"CREATE TABLE buyers (tax TEXT PRIMARY KEY, legal TEXT NOT NULL, address TEXT NOT NULL DEFAULT '', email TEXT NOT NULL DEFAULT '', phone TEXT NOT NULL DEFAULT '', note TEXT NOT NULL DEFAULT '', find TEXT NOT NULL DEFAULT '', created INTEGER NOT NULL, last INTEGER NOT NULL DEFAULT 0)",
+"ALTER TABLE clients ADD COLUMN buyer_tax TEXT NOT NULL DEFAULT ''",
+"INSERT OR IGNORE INTO buyers (tax, legal, address, email, find, created, last)\n  SELECT json_extract(buyer, '$.tax'), json_extract(buyer, '$.legal'), COALESCE(json_extract(buyer, '$.address'), ''), COALESCE(json_extract(buyer, '$.email'), ''), lower(json_extract(buyer, '$.legal')) || ' ' || json_extract(buyer, '$.tax'), MIN(at), MAX(at)\n  FROM orders WHERE buyer IS NOT NULL AND json_extract(buyer, '$.tax') <> '' GROUP BY json_extract(buyer, '$.tax')",
+"ALTER TABLE einvs ADD COLUMN mailed INTEGER NOT NULL DEFAULT 0"
+]
 ]
 ];

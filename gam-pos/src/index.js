@@ -11,7 +11,7 @@ import { PERMS, TILL, addTills, planToday, punch, staffRoute } from './staff.js'
 import { meposRoute, tick as meposTick } from './mepos.js';
 import { appsSave, appsPublic } from './apps.js';
 import { grabRoute, appHook } from './grab.js';
-import { einvRoute, einvQueue, einvCancel, einvOf, einvTick, einvSave, einvPublic, parseBuyer, EvErr, EINV_DUE } from './einv.js';
+import { einvRoute, einvQueue, einvCancel, einvOf, einvTick, einvSave, einvPublic, parseBuyer, EvErr, EINV_DUE, upsertBuyer } from './einv.js';
 
 const CFG = { vat_plan: '[{"from":"2025-07-01","rate":8},{"from":"2027-01-01","rate":10}]', shop: 'GAMPOS', hello: 'Chúc bạn một ca làm thật vui! Chấm công, xem lịch ca và phục vụ khách, tất cả ở đây.', ot_pay: '30000', xfer_markup: '3', cut_max: '50', partner_cats: '', cit_rate: '20', whys: 'Sắp hết hạn, Món bị lỗi, Chăm sóc khách, Khách quen', ot_whys: 'Đông khách, Thay người nghỉ, Đóng cửa trễ, Chuẩn bị hàng', off_whys: 'Bị ốm, Việc gia đình, Lịch học, Việc cá nhân', exp_whys: 'Tiền thuê, Tiền điện, Tiền nước, Internet, Sửa chữa, Quảng cáo, Vật dụng, Phí quản lý, Khác', till_peek: '1', app_off: '1', web_pct: '0', web_cap: '0' }; // web_pct: chương trình có sẵn cho khách tự đặt trên app khách, % giảm cả đơn (0 là tắt), web_cap: giảm tối đa // app_off 1: thu ngân được nhập số giảm app (Grab, ShopeeFood, Be) báo trên từng đơn // till_peek 1: thu ngân xem được số két phải có trước khi đếm, 0: đếm mù
 const dayOf = (ms) => new Date(ms + 7 * 3600000).toISOString().slice(0, 10); // giờ Việt Nam
@@ -310,6 +310,7 @@ async function createOrder(env, u, b) {
   await env.DB.batch([...(phone ? [env.DB.prepare("INSERT INTO clients (id, phone, name, find, created) VALUES (?1, ?2, ?3, ?4, ?5) ON CONFLICT(phone) DO UPDATE SET name = ?3, find = ?4 WHERE clients.name = ''").bind(crypto.randomUUID(), phone, cname, plain(cname) + ' ' + phone, now)] : []), env.DB.prepare(`INSERT INTO orders (id, day, no, at, received, uid, seller, type, mode, given, total, memo, label, lines, fixed, app, app_id, discount, promo, store, ch, ch_name, client, tag, tbl, brand, buyer, fee, fee_vat, fee_x)
     SELECT ?1, ?2, (SELECT COALESCE(MAX(no), 0) + 1 FROM (SELECT no FROM orders WHERE day = ?2 AND store = ?19 UNION ALL SELECT no FROM trash WHERE day = ?2 AND store = ?19)), ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12, ?13, ?14, ?15, ?16, ?17, ?18, ?19, ?20, ?21, (SELECT id FROM clients WHERE phone = ?22), ?23, ?24, ?25, ?26, ?27, ?28, ?29 WHERE true ON CONFLICT(id) DO NOTHING`)
     .bind(oid, dayOf(at), at, now, u.id, u.name, type, b.mode, given, total, opt(b.memo, 30), label, lines, fixed, app, appId, discount, promoName, shop?.id || '', ch, chText, phone, opt(b.tag, 160), tbl, brand, buyer, fee.fee, fee.fvat, fee.fx || 0), env.DB.prepare("UPDATE web_orders SET st = 'ok', by = ?2 WHERE id = ?1 AND EXISTS (SELECT 1 FROM orders WHERE id = ?1)").bind(oid, u.name), env.DB.prepare('UPDATE orders SET vat = ?2, vat_json = ?3 WHERE id = ?1 AND vat IS NULL').bind(oid, tax.vat, JSON.stringify(tax.json)), env.DB.prepare('DELETE FROM tabs WHERE id = ?').bind(oid)]); // đơn web dùng luôn mã của nó nên nhận hai lần vẫn chỉ là một đơn; bill treo ở bàn thanh toán xong thì đóng
+  if (buyer) await upsertBuyer(env.DB, JSON.parse(buyer), now, phone); // khách công ty: nhớ theo MST, gắn với số điện thoại nếu có
   return orderOut(await find());
 }
 
@@ -447,6 +448,7 @@ async function route(req, env, url, log = {}) {
         return json({ ok: true });
       }
       if (c && KHO_ACTS[c]) { const r = await KHO_ACTS[c](env, u, id(b), await body()); if (c === 'void') await einvCancel(env, id(b)); return json(r); }
+      if (c === 'buyer' || c === 'einv' || c === 'mail') break; // hoá đơn điện tử của bill: xử lý ở einvRoute
       need(u, 'sell');
       { const order = await createOrder(env, u, await body()); await stockSoft(DB, [order.id]); try { await einvQueue(env, order.id); } catch (e) { console.error('einv', e?.message); } return json({ order }); } // hoá đơn điện tử xếp hàng đợi, gửi ngay sau khi trả lời // ghi kho ngay; lỗi thì lần quét sau bù, không chặn bán
     case 'GET /orders': {
@@ -485,11 +487,27 @@ async function route(req, env, url, log = {}) {
       ]);
       return json({ ...sum.results[0], span: { from: r[0], to: r[1], pf, pt, len, now: Date.now() }, pts: ptRows.results, brands: brandRows.results, modes: modes.results, days: days.results, items: items.results, sources: sources.results, promos: promos.results, cuts: cuts.results, cards: cards.results, stores: stores.results.filter((x) => !only(u) || only(u).includes(x.id)) });
     }
+    case 'PUT /buyers': { // sửa hồ sơ khách công ty (không đổi MST)
+      need(u, 'clients'); const d = await body(), t = String(b || '').replace(/[\s.]/g, ''); if (!/^\d{10}(-\d{3})?$/.test(t)) throw bad('Mã số thuế gồm 10 số, chi nhánh thêm -3 số');
+      const legal = opt(d.legal, 160), address = opt(d.address, 240), email = opt(d.email, 120), phone = opt(d.phone, 20), note = opt(d.note, 200); if (legal.length < 4) throw bad('Nhập tên công ty');
+      if (email && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) throw bad('Email chưa đúng');
+      await DB.prepare("INSERT INTO buyers (tax, legal, address, email, phone, note, find, created, last) VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?8) ON CONFLICT(tax) DO UPDATE SET legal = ?2, address = ?3, email = ?4, phone = ?5, note = ?6, find = ?7").bind(t, legal, address, email, phone, note, plain(legal) + ' ' + t, Date.now()).run();
+      return json({ ok: true });
+    }
     case 'GET /clients':
       if (b === 'find') { // thu ngân chỉ tra được khi biết đúng số điện thoại
         need(u, 'sell', 'clients');
         const k = phoneOf(url.searchParams.get('phone'));
-        return json({ client: k ? await DB.prepare('SELECT c.name, c.phone, c.note, COUNT(o.id) n FROM clients c LEFT JOIN orders o ON o.client = c.id AND o.refund_at IS NULL WHERE c.phone = ? GROUP BY c.id').bind(k).first() : null });
+        const c = k ? await DB.prepare('SELECT c.name, c.phone, c.note, c.buyer_tax, COUNT(o.id) n FROM clients c LEFT JOIN orders o ON o.client = c.id AND o.refund_at IS NULL WHERE c.phone = ? GROUP BY c.id').bind(k).first() : null;
+        return json({ client: c ? { ...c, buyer: c.buyer_tax ? await DB.prepare('SELECT tax, legal, address, email FROM buyers WHERE tax = ?').bind(c.buyer_tax).first() : null } : null });
+      }
+      if (b === 'buyer') { // thu ngân gõ mã số thuế → tự điền tên, địa chỉ, email công ty
+        need(u, 'sell', 'clients'); const t = String(url.searchParams.get('tax') || '').replace(/[\s.]/g, '');
+        return json({ buyer: /^\d{10}(-\d{3})?$/.test(t) ? await DB.prepare('SELECT tax, legal, address, email FROM buyers WHERE tax = ?').bind(t).first() : null });
+      }
+      if (b === 'buyers') { // Khách hàng › Công ty: mỗi MST một dòng, số hoá đơn và tổng tiền từ các bill ghi MST đó
+        need(u, 'clients'); const q = plain(opt(url.searchParams.get('q'), 60));
+        return json({ buyers: (await DB.prepare("SELECT b.*, (SELECT COUNT(*) FROM orders o WHERE json_extract(o.buyer, '$.tax') = b.tax AND o.refund_at IS NULL) n, (SELECT COALESCE(SUM(o.total), 0) FROM orders o WHERE json_extract(o.buyer, '$.tax') = b.tax AND o.refund_at IS NULL) total, (SELECT COUNT(*) FROM clients c WHERE c.buyer_tax = b.tax) people FROM buyers b WHERE ?1 = '' OR instr(b.find, ?1) ORDER BY b.last DESC LIMIT 200").bind(q).all()).results });
       }
       need(u, 'clients');
       if (b) return json({ orders: (await DB.prepare('SELECT * FROM orders WHERE client = ? ORDER BY at DESC LIMIT 20').bind(id(b)).all()).results.map(orderOut) });

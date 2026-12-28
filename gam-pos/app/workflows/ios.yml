@@ -1,0 +1,42 @@
+# Build iPad trên GitHub (máy macOS của GitHub, không cần Mac). Cần 4 secret từ tài khoản Apple Developer của anh:
+#   IOS_CERT_BASE64 (file .p12 của Apple Distribution certificate, mã hoá base64), IOS_CERT_PASSWORD,
+#   IOS_PROFILE_BASE64 (provisioning profile .mobileprovision cho com.gampos.cashier, base64), APPLE_TEAM_ID.
+# Ra file .ipa ở Artifacts: đưa lên TestFlight bằng Transporter, hoặc thêm bước upload sau.
+name: iOS IPA
+on: { workflow_dispatch: {} }
+jobs:
+  build:
+    runs-on: macos-15
+    defaults: { run: { working-directory: gam-pos/app } }
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: 22 }
+      - run: npm ci || npm install
+      - run: npx cap sync ios
+      - name: Import certificate and profile
+        env:
+          CERT: ${{ secrets.IOS_CERT_BASE64 }}
+          CERT_PASS: ${{ secrets.IOS_CERT_PASSWORD }}
+          PROFILE: ${{ secrets.IOS_PROFILE_BASE64 }}
+        run: |
+          KC=$RUNNER_TEMP/build.keychain-db; KCP=$(uuidgen)
+          echo "$CERT" | base64 -d > $RUNNER_TEMP/cert.p12
+          security create-keychain -p "$KCP" $KC; security set-keychain-settings -lut 21600 $KC; security unlock-keychain -p "$KCP" $KC
+          security import $RUNNER_TEMP/cert.p12 -P "$CERT_PASS" -A -t cert -f pkcs12 -k $KC
+          security set-key-partition-list -S apple-tool:,apple: -k "$KCP" $KC; security list-keychain -d user -s $KC
+          mkdir -p ~/Library/MobileDevice/Provisioning\ Profiles; echo "$PROFILE" | base64 -d > ~/Library/MobileDevice/Provisioning\ Profiles/gampos.mobileprovision
+      - name: Archive and export
+        env:
+          TEAM: ${{ secrets.APPLE_TEAM_ID }}
+        run: |
+          cd ios/App
+          xcodebuild -project App.xcodeproj -scheme App -configuration Release -destination 'generic/platform=iOS' -archivePath $RUNNER_TEMP/App.xcarchive DEVELOPMENT_TEAM=$TEAM -allowProvisioningUpdates archive
+          cat > $RUNNER_TEMP/export.plist <<PL
+          <?xml version="1.0" encoding="UTF-8"?><!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd"><plist version="1.0"><dict><key>method</key><string>app-store-connect</string><key>teamID</key><string>$TEAM</string></dict></plist>
+          PL
+          xcodebuild -exportArchive -archivePath $RUNNER_TEMP/App.xcarchive -exportOptionsPlist $RUNNER_TEMP/export.plist -exportPath $RUNNER_TEMP/out -allowProvisioningUpdates
+      - uses: actions/upload-artifact@v4
+        with:
+          name: gampos-cashier-ios
+          path: ${{ runner.temp }}/out/*.ipa

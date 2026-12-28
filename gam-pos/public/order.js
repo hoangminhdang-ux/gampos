@@ -455,8 +455,12 @@ function pickClient() {
     const c = (await api('GET', '/clients/find?phone=' + encodeURIComponent(k)).catch(() => ({}))).client;
     if (k !== last || !c) return;
     if (c.name) { nm.value = c.name; nm.readOnly = true; }
-    old.textContent = [L('Khách cũ'), L('{0} đơn', c.n), c.note].filter(Boolean).join(' · ');
+    old.textContent = [L('Khách cũ'), L('{0} đơn', c.n), c.note, c.buyer ? L('HĐ công ty: {0}', c.buyer.legal) : ''].filter(Boolean).join(' · ');
+    if (c.buyer && !val(pop.main, 'inv')) { $('[name=inv]', pop.main).checked = true; $('#byr', pop.main).hidden = false; fillBuyer(c.buyer); } // khách này hay lấy hoá đơn công ty → điền sẵn
   };
+  // Gõ mã số thuế đã từng xuất hoá đơn → tự điền tên, địa chỉ, email công ty (sửa được)
+  const tx = $('[name=tax]', pop.main), fillBuyer = (b) => { for (const k of ['tax', 'legal', 'address', 'email']) $(`[name=${k}]`, pop.main).value = b[k] || ''; };
+  let lastTax = ''; tx.oninput = async () => { const t = tx.value.replace(/[\s.]/g, ''); if (!/^\d{10}(-\d{3})?$/.test(t) || t === lastTax) return; lastTax = t; const b = (await api('GET', '/clients/buyer?tax=' + t).catch(() => ({}))).buyer; if (b && tx.value.replace(/[\s.]/g, '') === t) fillBuyer(b); };
   ph.oninput = look; if (who) look(); ph.focus();
 }
 // ---- Màn hình khách: gửi bill đang làm sang màn hình quay về phía khách ----
