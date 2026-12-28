@@ -67,6 +67,21 @@ export async function bizRoute(key, b, c, u, url, h) {
   const how = (v) => { if (!HOW.includes(v)) throw bad('Chọn cách trả tiền'); return v; };
   const onlyMine = async (table, rid) => { const r = await DB.prepare(`SELECT * FROM ${table} WHERE id = ?`).bind(id(rid)).first(); if (r && mine && !mine.includes(r.store)) throw new Stop(403, 'Bạn không quản lý cửa hàng này'); return r; };
   const IN = "(SELECT value FROM json_each(?))", done = () => json({ ok: true });
+  // Dòng tiền của một công ty, một chỗ giữ tiền (bank / cash), trong khoảng ngày (a, z]. Trả các dòng [mã, số] và tổng; a trống là từ đầu
+  const cashFlows = async (c, ids, kind, a, z) => {
+    const W = 'day > ?1 AND day <= ?2', S = c.hq ? "(store = '' OR store IN (SELECT value FROM json_each(?3)))" : 'store IN (SELECT value FROM json_each(?3))', rows = [];
+    const [sales, exps, pays, moves] = await DB.batch([DB.prepare(`SELECT mode, SUM(total) t, SUM(fee) fee FROM orders WHERE ${W} AND refund_at IS NULL AND store IN (SELECT value FROM json_each(?3)) GROUP BY mode`).bind(a, z, ids), DB.prepare(`SELECT how, SUM(amount) t FROM expenses WHERE ${W} AND ${S} GROUP BY how`).bind(a, z, ids), DB.prepare(`SELECT how, SUM(amount) t FROM payments WHERE ${W} AND ${S} GROUP BY how`).bind(a, z, ids), DB.prepare(`SELECT COALESCE(SUM(amount), 0) t FROM cash_marks WHERE kind = 'move' AND company = ?3 AND ${W}`).bind(a, z, c.id)]);
+    const by = (l, k, v) => l.results.find((r) => r[k] === v)?.t || 0, mv = moves.results[0]?.t || 0;
+    if (kind === 'cash') { rows.push(['sale_cash', by(sales, 'mode', 'cash')], ['move', -mv], ['exp', -(by(exps, 'how', 'till') + by(exps, 'how', 'cash'))], ['pay', -(by(pays, 'how', 'till') + by(pays, 'how', 'cash'))]); }
+    else {
+      const app = sales.results.find((r) => r.mode === 'app'); rows.push(['sale_bank', by(sales, 'mode', 'transfer')], ['sale_app', app ? app.t - (app.fee || 0) : 0], ['move', mv], ['exp', -by(exps, 'how', 'bank')], ['pay', -by(pays, 'how', 'bank')]);
+      // Lương tháng M coi như trả ngày cuối tháng M; phí quản lý trụ sở nhận ngày cuối tháng chốt. Chỉ các tháng có ngày cuối nằm trong khoảng (tối đa 12)
+      const months = []; for (let i = 0; i < 12; i++) { const d = new Date(Date.UTC(+z.slice(0, 4), +z.slice(5, 7) - i, 0)), last = d.toISOString().slice(0, 10); if (last > z) continue; if (a && last <= a) break; months.push(last.slice(0, 7)); }
+      let pay = 0; for (const m of months) { const r = await staffRoute('GET /salary', '', '', { role: 'owner' }, new URL('https://x/?month=' + m + '&est=1'), { ...h, json: (y) => y }).catch(() => ({ rows: [] })); const every = JSON.parse(ids); pay += r.rows.filter((x) => (x.store ? every.includes(x.store) : String(x.company || '').split(',').includes(c.id))).reduce((n, x) => n + x.total, 0); }
+      rows.push(['salary', -R(pay)]); if (c.hq && months.length) rows.push(['mfee', (await DB.prepare('SELECT COALESCE(SUM(fee + vat), 0) t FROM fees WHERE month IN (SELECT value FROM json_each(?1))').bind(JSON.stringify(months)).first()).t]);
+    }
+    return { rows, sum: R(rows.reduce((n, [, v]) => n + v, 0)) };
+  };
   const kk = await khoRoute(key, b, c, u, url, h, { DB, num, date, range, shop, sids, all, done, now, mine }); if (kk) return kk;
   const costOK = can(u, 'cost') || can(u, 'price');
   const bk = await buyRoute(key, b, u, h, { all, shop, onlyMine, num, date, range, how, costOK, today, q, done }); if (bk) return bk;
@@ -228,6 +243,23 @@ export async function bizRoute(key, b, c, u, url, h) {
         return { m: x, gross: (v?.net || 0) + (v?.off || 0), bk: v?.bk || 0, off: v?.off || 0, net: v?.net || 0, n: v?.n || 0, food: costOK ? R(c?.food || 0) : null, pack: costOK ? R(c?.pack || 0) : null, vat: R(at(vat, x)?.vat || 0), fee: R(v?.fee || 0), ads: R(ads0 * share), ga: R((e.reduce((n, r) => n + r.n, 0) - ads0 - mf0 + (at(waste, x)?.n || 0)) * share), pay: R(pays[i].rows.filter(inPay).reduce((n, r) => n + r.total, 0) * share), pay_est: pays[i].rows.some((r) => r.est && r.total), mfee: R(mfeeOf(x) - mf0 * share), share, known: c?.known || 0, lines: c?.lines || 0 }; });
       return json({ months, rows, brand: br, mrules: rules, closed: closed.map((f) => f.month + '|' + f.payer) }); // mrules: mức phí quản lý từng franchise, để P&L ghi rõ % ở dòng Phí quản lý
     }
+    // ---- Dòng tiền: tiền thật còn bao nhiêu, theo công ty ----
+    // Hai chỗ giữ tiền mỗi công ty: ngân hàng (bank) và tiền mặt (cash: két các quán + tiền mặt văn phòng). Nhập số dư thật một lần (mốc), từ hôm sau hệ thống tự cộng trừ:
+    // bank: + bán chuyển khoản, + bán qua app (net sau hoa hồng, app trả sau), + nộp tiền từ két, + phí quản lý nhận (trụ sở, cuối tháng), − chi phí / trả NCC chuyển khoản, − lương (coi như trả cuối tháng)
+    // cash: + bán tiền mặt, − chi phí / trả NCC bằng két hoặc tiền mặt, − nộp vào ngân hàng. Chốt lại số thực tế cuối tháng thì tính tiếp từ mốc mới, lệch so với hệ thống lưu ở sys
+    case 'GET /cash': {
+      need(u, 'money'); if (mine) throw new Stop(403, 'Chỉ quản lý công ty xem được'); const co = q('company'), cos = (await DB.prepare('SELECT id, name, hq FROM companies ORDER BY hq DESC, pos').all()).results.filter((c) => !co || c.id === co), every = await all();
+      const marks = (await DB.prepare("SELECT * FROM cash_marks WHERE ?1 = '' OR company = ?1 ORDER BY day DESC, at DESC LIMIT 300").bind(co).all()).results, out = [];
+      for (const c of cos) { const ids = JSON.stringify(every.filter((s) => s.company === c.id).map((s) => s.id)), side = async (k) => { const m = marks.find((x) => x.company === c.id && x.kind === k) || null, f = await cashFlows(c, ids, k, m ? m.day : '', today); return { mark: m, rows: f.rows, bal: (m ? m.amount : 0) + f.sum }; }; out.push({ ...c, bank: await side('bank'), cash: await side('cash') }); }
+      return json({ today, cos: out, marks });
+    }
+    case 'POST /cash': { // chốt số dư (bank / cash) hoặc chuyển tiền két → ngân hàng (move; amount âm là rút ngược)
+      need(u, 'money'); if (mine) throw new Stop(403, 'Chỉ quản lý công ty làm được'); const d = await body(), c = await DB.prepare('SELECT id, name, hq FROM companies WHERE id = ?').bind(id(d.company)).first(); if (!c) throw bad('Chọn công ty');
+      const kind = ['bank', 'cash', 'move'].includes(d.kind) ? d.kind : null; if (!kind) throw bad('Loại không hợp lệ'); const dd = date(d.day); if (dd > today) throw bad('Ngày chưa tới'); const amount = R(+d.amount); if (!Number.isFinite(amount) || Math.abs(amount) > 1e12 || (kind !== 'move' && amount < 0) || (kind === 'move' && !amount)) throw bad('Số tiền không hợp lệ');
+      let sys = 0; if (kind !== 'move') { const ids = JSON.stringify((await all()).filter((s) => s.company === c.id).map((s) => s.id)), m = await DB.prepare('SELECT * FROM cash_marks WHERE company = ?1 AND kind = ?2 AND day <= ?3 ORDER BY day DESC, at DESC LIMIT 1').bind(c.id, kind, dd).first(); sys = (m ? m.amount : 0) + (await cashFlows(c, ids, kind, m ? m.day : '', dd)).sum; }
+      const mid = crypto.randomUUID(); await DB.prepare('INSERT INTO cash_marks (id, company, kind, day, amount, sys, note, by, at) VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9)').bind(mid, c.id, kind, dd, amount, sys, opt(d.note, 200), u.name, now).run(); return json({ ok: true, id: mid, sys });
+    }
+    case 'DELETE /cash': { need(u, 'money'); if (mine) throw new Stop(403, 'Chỉ quản lý công ty làm được'); await DB.prepare('DELETE FROM cash_marks WHERE id = ?').bind(id(b)).run(); return done(); }
     // Thuế VAT trong tháng, theo quán và mức thuế. Giá bán đã gồm VAT. Bill trước khi có VAT ghi sẵn thì tính lại theo nhóm món hiện tại và mức của ngày bán
     case 'GET /vat': {
       // Kỳ: tháng (month=YYYY-MM) hoặc khoảng ngày (from, to) cho quý. Trả bán ra theo quán × mức thuế, và mua vào = hoá đơn NCC có VAT trong kỳ
@@ -262,7 +294,7 @@ export async function bizRoute(key, b, c, u, url, h) {
     // Hệ thống còn thiếu gì để chạy đủ: món chưa công thức, nguyên liệu chưa giá, nhân viên chưa PIN / chưa đủ họ tên, quán chưa kiểm kê / chưa máy in, công ty chưa HĐĐT / lịch trả tiền… Mỗi mục: số lượng, vài tên ví dụ, trang để làm
     case 'GET /gaps': {
       need(u, 'settings', 'menu', 'staff', 'stock', 'money'); const q = (sql) => DB.prepare(sql).all().then((r) => r.results), names = (l, k = 'name') => l.slice(0, 4).map((x) => x[k]);
-      const [noRecipe, noPrice, noPin, shortName, noCount, noPrinter, noEinv, noTerms, noMepos, noLow] = await Promise.all([
+      const [noRecipe, noPrice, noPin, shortName, noCount, noPrinter, noEinv, noTerms, noCash, noMepos, noLow] = await Promise.all([
         q("SELECT i.id, i.name FROM items i JOIN cats c ON c.id = i.cat WHERE i.gone = 0 AND i.sale = 1 AND COALESCE(c.service, 0) = 0 AND COALESCE(c.ptype, '') <> 'partner' AND NOT EXISTS (SELECT 1 FROM rsets r WHERE r.owner = i.id AND r.part = 'ing' AND r.st = 'active') ORDER BY i.name"),
         q("SELECT id, name FROM ings WHERE gone = 0 AND kind <> 'prep' AND (priced = 0 OR cost <= 0) AND EXISTS (SELECT 1 FROM rlines l JOIN rsets r ON r.id = l.rset WHERE l.ing = ings.id AND r.st = 'active') ORDER BY name"),
         q("SELECT id, name FROM users WHERE active = 1 AND pin = '' ORDER BY name"),
@@ -271,6 +303,7 @@ export async function bizRoute(key, b, c, u, url, h) {
         q("SELECT id, name FROM stores WHERE active = 1 AND COALESCE(depot, 0) = 0 AND COALESCE(printer, '') = '' AND COALESCE(pkey, '') = '' ORDER BY pos"),
         q("SELECT id, name FROM companies WHERE einv NOT LIKE '{%' OR COALESCE(json_extract(einv, '$.on'), 0) = 0 ORDER BY pos"),
         q("SELECT id, name FROM companies WHERE COALESCE(pay_terms, '') = '' ORDER BY pos"),
+        q("SELECT id, name FROM companies WHERE NOT EXISTS (SELECT 1 FROM cash_marks m WHERE m.company = companies.id AND m.kind = 'bank') ORDER BY pos"),
         q("SELECT name, COUNT(*) n FROM (SELECT (SELECT l.value ->> 'name' FROM json_each(o.lines) l WHERE l.key = sc.line) name FROM sale_costs sc JOIN orders o ON o.id = sc.oid WHERE sc.st = 'missing_recipe' AND o.day >= date('now', '-30 days')) GROUP BY name ORDER BY n DESC LIMIT 6"),
         q("SELECT id, name FROM ings WHERE gone = 0 AND kind <> 'prep' AND COALESCE(stocked, 1) = 1 AND low <= 0 AND EXISTS (SELECT 1 FROM rlines l JOIN rsets r ON r.id = l.rset WHERE l.ing = ings.id AND r.st = 'active') ORDER BY name LIMIT 200")]);
       // Sâu hơn: cầu in không phản hồi (đã cấu hình nhưng >10 phút không thấy, hoặc lỗi in), hoá đơn điện tử đang lỗi, công ty thiếu tài khoản ngân hàng / MST, quán chưa có ca, món chưa có giá, GAMPOS chưa có email hỗ trợ
@@ -293,6 +326,7 @@ export async function bizRoute(key, b, c, u, url, h) {
         { k: 'printer', n: noPrinter.length, eg: names(noPrinter), go: 'stores', perm: 'settings' },
         { k: 'einv', n: noEinv.length, eg: names(noEinv), go: 'companies', perm: 'settings' },
         { k: 'terms', n: noTerms.length, eg: names(noTerms), go: 'companies', perm: 'settings' },
+        { k: 'cash', n: noCash.length, eg: names(noCash), go: 'cash', perm: 'money' },
         { k: 'low', n: noLow.length, eg: names(noLow), go: 'ings', perm: 'stock' },
         { k: 'prnoff', n: prnOff.length, eg: names(prnOff), go: 'stores', perm: 'settings', red: true },
         { k: 'prnerr', n: prnErr.length, eg: names(prnErr), go: 'stores', perm: 'settings', red: true },

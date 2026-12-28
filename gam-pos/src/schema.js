@@ -592,5 +592,12 @@ export const LATER = [
 [
 "ALTER TABLE companies ADD COLUMN pay_terms TEXT NOT NULL DEFAULT ''"
 ]
+],
+[
+98,
+[
+"CREATE TABLE cash_marks (id TEXT PRIMARY KEY, company TEXT NOT NULL, kind TEXT NOT NULL, day TEXT NOT NULL, amount INTEGER NOT NULL, sys INTEGER NOT NULL DEFAULT 0, note TEXT NOT NULL DEFAULT '', by TEXT NOT NULL, at INTEGER NOT NULL)",
+"CREATE INDEX cash_marks_co ON cash_marks (company, kind, day)"
+]
 ]
 ];

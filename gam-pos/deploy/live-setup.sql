@@ -243,3 +243,4 @@
 -- 2026-12-28 bản 2d3ad92a + gampos.com 71c55c1d: public/help.js (HELP bài hướng dẫn), menu 'help', nút ? (frame head.help → helpPop), vHelp tìm kiếm; GET/POST /support (env.SUPPORT từ HUB conf support_email/support_zalo qua main.js → header X-Gampos-Support cho tenant DO; EMAIL/MAIL_FROM truyền vào DO env); boss conf KEYS + support_*; gampos.com admin.html mục Hỗ trợ; GET /gaps + loadGaps() ô "Cần bổ sung". Không đổi DB. Minh cần điền support_email ở gampos.com admin.
 -- 2026-12-28 bản f0243b72: ô Cần bổ sung (.gapb/.gapc) bong bóng vàng viền gạch 2 cột loại | nội dung, không khung. Không đổi DB.
 -- 2026-12-28 4c0e232b: Đơn hàng bảng gọn (bỏ Người bán, thanh toán icon). Không đổi DB.
+-- 2026-12-28 f95f38b9: migration 0098_cash.sql (cash_marks) đã chạy live; Tài chính › Dòng tiền.
