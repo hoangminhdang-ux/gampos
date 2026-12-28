@@ -66,6 +66,7 @@ function cmpHover(el, x, k) {
 }
 const hello = () => { const h = new Date(Date.now() + 7 * 36e5).getUTCHours(); return L(h < 11 ? 'Chào buổi sáng, {0}' : h < 14 ? 'Chào buổi trưa, {0}' : h < 18 ? 'Chào buổi chiều, {0}' : 'Chào buổi tối, {0}', esc(user.name)); };
 function vToday() {
+  if (!RPU) RP = 'month'; // Dashboard mặc định xem Tháng này cho tới khi người dùng tự đổi
   $('#v').innerHTML = '<div id="sv"></div>'; acts(); pickedStore();
   const over = can(user, 'report', 'money'), stf = can(user, 'staff'), live = can(user, 'report', 'staff'), stk = can(user, 'stock'), vo = can(user, 'void', 'void_mark'), P = [];
   const want = (ok, p) => { if (ok) P.push(p); return ok ? P.length - 1 : -1; };
@@ -455,11 +456,11 @@ async function loadDash() {
 function productsHtml(items) {
     const t = items.reduce((n, x) => n + x.sum, 0), add = (l) => ({ qty: l.reduce((n, x) => n + x.qty, 0), sum: l.reduce((n, x) => n + x.sum, 0), cost: l.every((x) => x.cost != null) ? l.reduce((n, x) => n + x.cost, 0) : null }), cols = [[L('Món '), 'k'], [L('Số bán'), 'n'], [L('Tỷ trọng'), 'n'], [L('Giá vốn'), 'n'], [L('Tỷ lệ vốn'), 'n'], [L('Lãi gộp'), 'n'], ['Gross', 'n v']], row = (name, x) => ({ c: [esc(name), numOf(x.qty, 1), pctOf(x.sum, t), x.cost == null ? none : money(x.cost), x.cost == null ? '' : pctOf(x.cost, x.sum), x.cost == null ? '' : money(x.sum - x.cost), money(x.sum)] });
     const cat = Map.groupBy(items, (x) => byId(D.items, x.item)?.cat || ''), cats = [...cat].map(([k, l]) => [byId(D.cats, k)?.name || L('Khác'), add(l)]).sort((a, b) => b[1].sum - a[1].sum);
-    return `<h4>${L('Theo nhóm')}</h4>${withChart(grid([[L('Nhóm'), 'k'], ...cols.slice(1)], cats.map(([n, x]) => row(n, x))), cats.map(([n, x]) => [n, x.sum]))}<h4>${L('Theo món')}</h4>${(() => { const l = [...items].sort((a, b) => b.sum - a.sum).map((x) => row(x.name + (x.size ? ` (${x.size})` : ''), x)); return withChart(grid(cols, moreRows(l)) + moreBtn(l), [...items].sort((a, b) => b.sum - a.sum).map((x) => [x.name + (x.size ? ` (${x.size})` : ''), x.sum])); })()}<p class="mut">${L('Đơn cũ từ Mepos không có chi tiết món nên không nằm ở đây.')}</p>`;
+    const N = 5, cl = cats.map(([n, x]) => row(n, x)); return `<h4>${L('Theo nhóm')}</h4>${withChart(grid([[L('Nhóm'), 'k'], ...cols.slice(1)], moreRows(cl, N)) + moreBtn(cl, N), cats.map(([n, x]) => [n, x.sum]), true)}<h4>${L('Theo món')}</h4>${(() => { const l = [...items].sort((a, b) => b.sum - a.sum).map((x) => row(x.name + (x.size ? ` (${x.size})` : ''), x)); return withChart(grid(cols, moreRows(l, N)) + moreBtn(l, N), [...items].sort((a, b) => b.sum - a.sum).map((x) => [x.name + (x.size ? ` (${x.size})` : ''), x.sum]), true); })()}<p class="mut">${L('Đơn cũ từ Mepos không có chi tiết món nên không nằm ở đây.')}</p>`;
 }
 function hoursHtml(hours) {
     const by = (k) => [...Map.groupBy(hours, (x) => x[k])].map(([h, l]) => ({ h, n: l.reduce((a, x) => a + x.n, 0), total: l.reduce((a, x) => a + x.total, 0) })), H = by('h').sort((a, b) => a.h - b.h), W = by('w').sort((a, b) => ((a.h + 6) % 7) - ((b.h + 6) % 7)), DN = LANG === 'en' ? ['Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday'] : ['Chủ nhật', 'Thứ 2', 'Thứ 3', 'Thứ 4', 'Thứ 5', 'Thứ 6', 'Thứ 7'];
-    const tb = (l, t, name) => { const top = Math.max(1, ...l.map((x) => x.total)), all = l.reduce((a, x) => a + x.total, 0); return grid([[t, 'k'], [L('Đơn'), 'n'], [L('Tỷ trọng'), 'n'], ['', 'bar1 lo'], ['Net', 'n v']], l.map((x) => ({ c: [name(x.h), numOf(x.n), pctOf(x.total, all), `<i style="width:${Math.round((x.total * 100) / top)}%"></i>`, money(x.total)] }))); };
+    const tb = (l, t, name) => { const top = Math.max(1, ...l.map((x) => x.total)), all = l.reduce((a, x) => a + x.total, 0), rows = l.map((x) => ({ c: [name(x.h), numOf(x.n), pctOf(x.total, all), `<i style="width:${Math.round((x.total * 100) / top)}%"></i>`, money(x.total)] })); return grid([[t, 'k'], [L('Đơn'), 'n'], [L('Tỷ trọng'), 'n'], ['', 'bar1 lo'], ['Net', 'n v']], moreRows(rows, 5)) + moreBtn(rows, 5); };
     return `${tb(H, L('Khung giờ'), (h) => `${String(h).padStart(2, '0')}:00`)}<h4>${L('Theo thứ')}</h4>${tb(W, L('Thứ'), (w) => DN[w])}`;
 }
 

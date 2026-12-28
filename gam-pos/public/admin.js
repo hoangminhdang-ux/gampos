@@ -84,7 +84,7 @@ const shareChart = (list) => {
     return `<div class="shc pie"><svg viewBox="0 0 120 120" aria-hidden="true">${l.length === 1 ? `<circle cx="60" cy="60" r="39" fill="none" stroke="${SHARE_C[0]}" stroke-width="18"/>` : arc}</svg><ul>${l.map(([n, v], i) => `<li><i style="background:${SHARE_C[i % SHARE_C.length]}"></i><span>${esc(n)}</span><b class="num">${pc(v)}</b></li>`).join('')}</ul></div>`;
   }
   const top = [...l].sort((x, y) => y[1] - x[1]), head = top.slice(0, 10), rest = top.slice(10).reduce((t, [, v]) => t + v, 0), rows = rest ? [...head, [L('Khác'), rest]] : head, max = Math.max(...rows.map(([, v]) => v));
-  return `<div class="shc bars">${rows.map(([n, v], i) => `<div class="shb"><span>${esc(n)}</span><i><b style="width:${Math.max(2, Math.round((v * 100) / max))}%;background:${i === head.length && rest ? SHARE_C[7] : SHARE_C[0]}"></b></i><em class="num">${pc(v)}</em></div>`).join('')}</div>`;
+  return `<div class="shc shbars">${rows.map(([n, v], i) => `<div class="shb"><span>${esc(n)}</span><i><b style="width:${Math.max(2, Math.round((v * 100) / max))}%;background:${i === head.length && rest ? SHARE_C[7] : SHARE_C[0]}"></b></i><em class="num">${pc(v)}</em></div>`).join('')}</div>`;
 };
 // Biểu đồ cơ cấu Gross: mỗi dòng một thanh 100% chia Net / VAT / Hoa hồng / Giảm giá / Đã hoàn, chú thích % của dòng đầu (Tổng). rows: [{name, parts:[[nhãn, giá trị]]}]
 const STACK_C = ['#1d5fa8', '#f0a02a', '#c0504d', '#8064a2', '#a3a8b1'];

@@ -232,3 +232,4 @@
 -- 2026-12-28 0096_buyers: bookmark trước 00000192-0000009c-0000514f-4fa86a25fd36a6a77f53b1d3e6a4144b. f5db534e: Khách hàng Cá nhân/Công ty (buyers, clients.buyer_tax), mail hoá đơn (einvs.mailed, POST /orders/:id/mail), sửa POST /orders/:id/buyer|einv rơi vào createOrder. MePOS 27/12 đã kéo (211 bill).
 -- 2026-12-28 bản 379ee21f: Đơn hàng tag số HĐĐT (GET /orders trả einv_no, buyer) + lọc "Có hoá đơn"; Dashboard cột Tỷ trọng mọi bảng + biểu đồ (shareChart) + Món bán tối đa 10 (moreRows/moreBtn). Không đổi DB.
 -- 2026-12-28 bản 08b06afe: Dashboard cột theo ngày (spanPts kind=bar), bảng Theo cửa hàng bỏ cột kênh trên dashboard + stackChart cơ cấu Gross, lề chú thích biểu đồ. Không đổi DB.
+-- 2026-12-28 bản 1dacc9b3: Dashboard mặc định Tháng này (RPU), cột So kỳ trước, ô báo cáo 2 cột (repList max 5 + below trên dashboard), Món bán/Theo giờ 5 dòng + Xem thêm; .shc.shbars. Không đổi DB.
