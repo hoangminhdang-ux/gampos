@@ -44,7 +44,7 @@ function spanPts(r, ids) {
   let a, b, kind, cut; // cut: số điểm của kỳ trước được tính vào "kỳ trước" (tới cùng chỗ)
   if (len === 1) { const A = sumBy(from, to, (x) => x.h), B = sumBy(pf, pt, (x) => x.h); a = hs.map((h) => [`${String(h).padStart(2, '0')}:00`, A.get(h) || 0]); b = hs.map((h) => [`${String(h).padStart(2, '0')}:00`, B.get(h) || 0]); kind = 'bar'; cut = to === day0 ? hs.filter((h) => h <= h0).length : a.length; }
   else if (RP === 'year' || len > 92) { const A = sumBy(from, to, (x) => ym(x.day)), B = sumBy(pf, pt, (x) => ym(x.day)), ka = monthKeys(from, to), kb = monthKeys(pf, pt); a = ka.map((m) => [mlbl(m), A.get(m) || 0]); b = kb.map((m) => [mlbl(m), B.get(m) || 0]); kind = 'bar'; cut = to >= day0 ? ka.filter((m) => m <= ym(day0)).length : a.length; }
-  else { const A = sumBy(from, to, (x) => x.day), B = sumBy(pf, pt, (x) => x.day); a = []; b = []; for (let d = from; d <= to; d = addD(d, 1)) a.push([lbl(d), A.get(d) || 0]); for (let d = pf; d <= pt; d = addD(d, 1)) b.push([lbl(d), B.get(d) || 0]); kind = Math.max(a.length, b.length) <= 14 ? 'bar' : 'line'; cut = to >= day0 ? Math.min(b.length, Math.round((Date.parse(day0 + 'T00:00:00Z') - Date.parse(from + 'T00:00:00Z')) / 864e5) + 1) : b.length; }
+  else { const A = sumBy(from, to, (x) => x.day), B = sumBy(pf, pt, (x) => x.day); a = []; b = []; for (let d = from; d <= to; d = addD(d, 1)) a.push([lbl(d), A.get(d) || 0]); for (let d = pf; d <= pt; d = addD(d, 1)) b.push([lbl(d), B.get(d) || 0]); kind = 'bar'; /* cột theo ngày, kỳ này cạnh kỳ trước */ cut = to >= day0 ? Math.min(b.length, Math.round((Date.parse(day0 + 'T00:00:00Z') - Date.parse(from + 'T00:00:00Z')) / 864e5) + 1) : b.length; }
   const n = r.pts.filter((x) => mine(x) && x.day >= from && x.day <= to).reduce((t, x) => t + x.n, 0);
   return { a, b, kind, now: a.reduce((t, x) => t + x[1], 0), was: b.slice(0, cut).reduce((t, x) => t + x[1], 0), n, partial: cut < b.length };
 }
@@ -91,7 +91,7 @@ async function loadReport() {
     const box = (id, name, l, off) => { const x = Object.fromEntries(['n', 'total', 'vat', 'fee', 'fx', 'off', 'backs', 'back'].map((k) => [k, l.reduce((t, c) => t + (c[k] || 0), 0)])); return { id, name, off, x, ch: l.filter((c) => c.n), n: L('{0} đơn', x.n), title: 'Net', big: money(netX(x)), lines: moneyLines(x, merge(l.filter((c) => c.n))) }; };
     const mineOnly = r.cards.filter((c) => !coOf() || inCo(byId(D.stores, c.store))), of = (id) => mineOnly.filter((c) => (c.store || '') === id), lost = of('');
     const sums = withTotal(box('', L('Tổng'), mineOnly), [...myStores().filter((s) => s.active || of(s.id).length).map((s) => box(s.id, s.name, of(s.id))), ...(lost.length ? [box('-', L('Chưa có cửa hàng'), lost, true)] : [])]);
-    $('#rpick').innerHTML = $('#drep') ? `${spanBox(r)}<section class="rv"><header><h3>${L('Theo kênh')}</h3></header>${moneyTable(sums)}</section>` : moneyTable(sums) + storeBox(sums);
+    $('#rpick').innerHTML = $('#drep') ? `${spanBox(r)}<section class="rv"><header><h3>${L('Theo cửa hàng')}</h3></header>${moneyTable(sums)}</section>` : moneyTable(sums) + storeBox(sums);
     document.querySelectorAll('[data-sx]').forEach((el) => { const x = SPX_ROWS[+el.dataset.sx]; if (x) spanHover(el, x); });
     each('sb', (k) => { SH = SH === k ? '' : k; loadDash(); }); boxClick($('#drep') ? loadDash : loadReport);
     acts(['rcsv', L('Tải đơn ra Excel (CSV)')]);

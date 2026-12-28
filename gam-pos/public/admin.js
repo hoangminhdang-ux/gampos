@@ -86,7 +86,15 @@ const shareChart = (list) => {
   const top = [...l].sort((x, y) => y[1] - x[1]), head = top.slice(0, 10), rest = top.slice(10).reduce((t, [, v]) => t + v, 0), rows = rest ? [...head, [L('Khác'), rest]] : head, max = Math.max(...rows.map(([, v]) => v));
   return `<div class="shc bars">${rows.map(([n, v], i) => `<div class="shb"><span>${esc(n)}</span><i><b style="width:${Math.max(2, Math.round((v * 100) / max))}%;background:${i === head.length && rest ? SHARE_C[7] : SHARE_C[0]}"></b></i><em class="num">${pc(v)}</em></div>`).join('')}</div>`;
 };
-const withChart = (table, list) => { const c = shareChart(list); return c ? `<div class="shr"><div class="sht">${table}</div>${c}</div>` : table; };
+// Biểu đồ cơ cấu Gross: mỗi dòng một thanh 100% chia Net / VAT / Hoa hồng / Giảm giá / Đã hoàn, chú thích % của dòng đầu (Tổng). rows: [{name, parts:[[nhãn, giá trị]]}]
+const STACK_C = ['#1d5fa8', '#f0a02a', '#c0504d', '#8064a2', '#a3a8b1'];
+const stackChart = (rows) => {
+  const l = rows.filter((r) => r.parts.reduce((t, [, v]) => t + v, 0) > 0); if (!l.length) return '';
+  const bar = (r) => { const all = r.parts.reduce((t, [, v]) => t + v, 0); return `<div class="stk"><span>${esc(r.name)}</span><i>${r.parts.map(([n, v], i) => (v > 0 ? `<b style="width:${((v * 100) / all).toFixed(2)}%;background:${STACK_C[i % STACK_C.length]}"><title>${esc(n)} · ${numOf((v * 100) / all, 1)}%</title></b>` : '')).join('')}</i></div>`; };
+  const h = l[0], allH = h.parts.reduce((t, [, v]) => t + v, 0);
+  return `<div class="shc stack"><ul>${h.parts.map(([n, v], i) => `<li><i style="background:${STACK_C[i % STACK_C.length]}"></i><span>${esc(n)}</span><b class="num">${numOf((v * 100) / allH, 1)}%</b></li>`).join('')}</ul>${l.map(bar).join('')}</div>`;
+};
+const withChart = (table, list, below) => { const c = shareChart(list); return c ? `<div class="shr${below ? ' blw' : ''}"><div class="sht">${table}</div>${c}</div>` : table; };
 const withTotal = (total, rows) => (rows.length > 1 ? [{ id: '', name: L('Tổng'), ...total }, ...rows] : rows);
 const storeBox = (rows, on = SH) => `<div class="cards">${rows.map((r) => `<button class="card" data-box="${esc(r.id)}" ${r.off ? 'disabled' : `aria-pressed="${r.id === on}"`}><span class="cl"><span>${esc(r.name)}</span><span class="mut">${esc(r.n || '')}</span></span>${r.title ? `<span class="cl net"><b>${esc(r.title)}</b><b class="num">${r.big}</b></span>` : `<b class="num">${r.big}</b>`}${(r.lines || []).map(([a, n, v, top, chip]) => `<span class="cl ch${top ? ' sep' : ''}"><span>${chip ? chChip(a) : esc(a)} <span class="mut">${esc(n)}</span></span><span class="num">${v}</span></span>`).join('')}</button>`).join('')}</div>`;
 // must: trang luôn cần một cửa hàng nên bấm lại không bỏ chọn
