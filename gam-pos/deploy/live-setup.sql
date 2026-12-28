@@ -237,3 +237,4 @@
 -- 2026-12-28 bản 6ad87add: Dashboard bỏ repList Món bán chạy (/report) khi #drep, ô /analytics theo món đặt tên Món bán chạy, 'Theo nhóm' → 'By Groups'. Không đổi DB.
 -- 2026-12-28 bản ef11a78d: .xmb kiểu chữ xanh; colChart (admin.js) cho Theo giờ/thứ (hoursHtml) và Theo ngày/tháng (repList time=true); pct2 → mọi % 2 số lẻ. Không đổi DB.
 -- 2026-12-28 bản b4057959: Dashboard layoutRep() 2 cột cố định (data-col/data-ord), Tỷ trọng cuối bảng, spanChart bw=s*0.44, QUIET refresh giữ #drep. Không đổi DB.
+-- 2026-12-28 bản a7579347: /analytics cost ước tính (okn/est), marginHtml ô Lãi gộp theo món (data-ord 3, Topping 4), Kênh bán ord 1 cột trái, Món bán chạy 10 dòng, moneyTable dashboard gọn (Đơn/Net/Tỷ trọng + pie). Không đổi DB.

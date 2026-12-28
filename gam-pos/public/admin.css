@@ -319,3 +319,4 @@ i.c1{background:#1d5fa8}i.c0{background:#a3a8b1}.cmp .c1{fill:#1d5fa8}.cmp .c0{f
 .pcb{display:inline-flex;align-items:center;justify-content:flex-end;gap:7px;min-width:104px}.pcb i{display:block;width:56px;height:8px;border-radius:4px;background:var(--line);overflow:hidden}.pcb i b{display:block;height:100%;border-radius:4px;background:#1d5fa8}
 .cnt{display:contents}.drep .rep section .tb+.xmb{margin:8px 0 10px}.drep .rep section>p.mut{margin:6px 18px 12px}
 .shc.colc{padding:6px 18px 12px}.shc.colc svg{display:block;width:100%;height:auto;overflow:visible}.shc.colc path{fill:#1d5fa8}.shc.colc line{stroke:#ececef}.shc.colc text{fill:var(--mut);font-size:7px}
+.mbar{display:block;margin-top:5px;height:5px;max-width:180px;border-radius:3px;background:var(--line);overflow:hidden}.mbar b{display:block;height:100%;border-radius:3px;background:#1d5fa8}
