@@ -162,3 +162,5 @@ Object.assign(EN, { 'Phòng, thiết bị': 'Room, equipment' });
 Object.assign(EN, { 'Hôm nay': 'Today', 'Ngày mai': 'Tomorrow', 'Còn {0} ngày': '{0} days to go' });
 Object.assign(EN, { 'Đang dùng': 'In use', 'Còn {0} giờ': '{0} hours to go' });
 Object.assign(EN, { 'đang': 'now', 'giờ': 'h', 'ngày': 'days' });
+Object.assign(EN, { 'Bán kèm': 'Basket', 'Giỏ hàng': 'Basket', 'Bill 1 món': '1-item bills', 'Bill 2 món': '2-item bills', 'Bill 3 món': '3-item bills', 'Bill 4 món trở lên': '4+ item bills', 'Có chọn size': 'With size', 'Có topping': 'With topping', 'Có {0}': 'With {0}', '{0} món/đơn': '{0} items/bill', 'Hay mua chung': 'Bought together' });
+Object.assign(EN, { 'Hệ thống': 'System', 'Thông báo cho quản lý': 'Notices for managers', '{0} đang hỏng · {1} cần bổ sung': '{0} broken · {1} to set up', '{0} việc cần bổ sung': '{0} things to set up', 'Hệ thống chạy đủ': 'All set', 'Hệ thống chạy đủ, không có gì cần bổ sung': 'All set, nothing to fix' });

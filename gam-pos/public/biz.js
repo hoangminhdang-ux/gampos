@@ -533,7 +533,17 @@ function editExp(x, ads = x ? isAds(x.cat) : EXK === 'ads') {
 // Báo cáo trong Dashboard: doanh thu (loadReport ghi vào #rpick, #rv), món bán và theo giờ (một lần gọi /analytics)
 async function loadDash() {
   const key = RP + RF + RT + storeQuery(); loadReport();
-  try { const { items, hours } = await api('GET', `/analytics?${spanQ()}&store=${storeQuery()}`); if (key !== RP + RF + RT + storeQuery() || !$('#rprod')) return; $('#rprod').innerHTML = productsHtml(items) + marginHtml(items); $('#rhour').innerHTML = hoursHtml(hours); layoutRep(); /* mỗi bảng một ô riêng, chảy vào lưới 2 cột cùng các ô báo cáo */ } catch (e) { if ($('#rprod')) $('#rprod').innerHTML = `<p class="err">${esc(e.message)}</p>`; }
+  try { const { items, hours, basket } = await api('GET', `/analytics?${spanQ()}&store=${storeQuery()}`); if (key !== RP + RF + RT + storeQuery() || !$('#rprod')) return; $('#rprod').innerHTML = basketHtml(basket) + productsHtml(items) + marginHtml(items); $('#rhour').innerHTML = hoursHtml(hours); layoutRep(); /* mỗi bảng một ô riêng, chảy vào lưới 2 cột cùng các ô báo cáo */ } catch (e) { if ($('#rprod')) $('#rprod').innerHTML = `<p class="err">${esc(e.message)}</p>`; }
+}
+// Bán kèm (giỏ hàng): mỗi bill mấy món, bill có nhóm nào, size/topping, cặp món hay mua chung — nằm đầu cột trái của Báo cáo, theo kỳ đang chọn
+function basketHtml(b) {
+  if (!b || !b.bills) return '';
+  const N = b.bills, pc = (n) => pctOf(n, N), d = (k) => b.dist.find((x) => x.k === k) || { n: 0, total: 0 }, items = b.dist.reduce((t, x) => t + x.k * x.n, 0), sec = (t, body, o) => `<section data-col="l" data-ord="${o}"><h3>${t}</h3>${body}</section>`;
+  const rows = [[L('Bill 1 món'), d(1)], [L('Bill 2 món'), d(2)], [L('Bill 3 món'), d(3)], [L('Bill 4 món trở lên'), d(4)]].map(([t, x]) => ({ c: [esc(t), numOf(x.n), money(x.n ? x.total / x.n : 0), pc(x.n)] }));
+  const extra = [[L('Có chọn size'), b.sized], [L('Có topping'), b.topped], ...b.cats.slice(0, 6).map((c) => [L('Có {0}', c.name.toLowerCase()), c.n])].map(([t, n]) => ({ c: [esc(t), numOf(n), '', pc(n)] }));
+  const tb = grid([[L('Giỏ hàng'), 'k'], [L('Đơn'), 'n'], [L('Trung bình/đơn'), 'n'], [L('Tỷ trọng'), 'n v']], [...rows, ...moreRows(extra, 1)], undefined, 'sm') + moreBtn(extra, 1);
+  const pr = b.pairs.map((x) => ({ c: [`${esc(x.x)} + ${esc(x.y)}`, numOf(x.n), pc(x.n)] })), ptb = grid([[L('Hay mua chung'), 'k'], [L('Đơn'), 'n b'], [L('Tỷ trọng'), 'n v']], moreRows(pr, 5), undefined, 'sm') + moreBtn(pr, 5);
+  return sec(`${L('Bán kèm')} <small class="mut">${L('{0} món/đơn', numOf(items / N, 1))}</small>`, tb, -1) + (pr.length ? sec(L('Hay mua chung'), ptb, -1) : '');
 }
 function productsHtml(items) {
     const t = items.reduce((n, x) => n + x.sum, 0), add = (l) => ({ qty: l.reduce((n, x) => n + x.qty, 0), sum: l.reduce((n, x) => n + x.sum, 0), cost: l.every((x) => x.cost != null) ? l.reduce((n, x) => n + x.cost, 0) : null }), cols = [[L('Món '), 'k'], [L('Số bán'), 'n'], ['Gross', 'n b'], [L('Tỷ trọng'), 'n v']], mx = Math.max(0, ...items.map((x) => x.sum)), row = (name, x, inl) => ({ c: [esc(name), numOf(x.qty, 1), money(x.sum), inl ? pctBar(x.sum, t, mx) : pctOf(x.sum, t)] }); /* lãi gộp có ô riêng (marginHtml) */

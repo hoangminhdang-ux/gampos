@@ -305,7 +305,19 @@ const inboxBtn = () => `<button class="btn inb" id="inb" aria-label="${L('Tin nh
 const chatBtn = (name, uid = '', ref = '') => (name && name !== user?.name ? `<button type="button" class="cb" data-chat="${esc(uid || '')}" data-cname="${esc(name)}" data-ref="${esc(ref)}" aria-label="${L('Nhắn cho {0}', name)}" title="${L('Nhắn cho {0}', name)}">${CHAT_SVG}</button>` : '');
 async function inboxPoll() {
   if (!$('#inb')) return;
-  try { INB.data = await api('GET', '/chat' + chatQ()); const n = INB.data.threads.reduce((a, t) => a + t.unread, 0), e = $('#inbn'); if (e) { e.hidden = !n; e.textContent = n > 99 ? '99+' : n; } $('#inb')?.classList.toggle('new', n > 0); /* có tin chưa đọc: nút nhấp nháy chậm tới khi đọc hết */ if (INB.pop) inboxDraw(); } catch {}
+  try { INB.data = await api('GET', '/chat' + chatQ()); await sysPoll(); const n = INB.data.threads.reduce((a, t) => a + t.unread, 0) + (INB.sys?.red || 0), e = $('#inbn'); if (e) { e.hidden = !n; e.textContent = n > 99 ? '99+' : n; } $('#inb')?.classList.toggle('new', n > 0); /* có tin chưa đọc: nút nhấp nháy chậm tới khi đọc hết */ if (INB.pop) inboxDraw(); } catch {}
+}
+// Cuộc "Hệ thống" ghim đầu Tin nhắn, chỉ quản lý (owner) trên trang quản lý: các mục Cần bổ sung / đang hỏng (cùng dữ liệu bong bóng vàng ở Dashboard); bấm một mục thì nhảy tới đúng trang. Đang hỏng (đỏ) tính như tin chưa đọc
+const sysOn = () => !INB.as && user?.role === 'owner' && typeof GAPS === 'function' && typeof goTab === 'function';
+async function sysPoll() {
+  if (!sysOn()) { INB.sys = null; return; } if (INB.sys && Date.now() - INB.sys.at < 3e5) return;
+  try { const { gaps } = await api('GET', '/gaps'); INB.sys = { gaps, at: Date.now(), red: gaps.filter((g) => g.red).length }; } catch { INB.sys = INB.sys || { gaps: [], at: Date.now(), red: 0 }; }
+}
+const sysItem = () => { const g = INB.sys?.gaps || [], red = INB.sys?.red || 0; return `<button class="th sys ${INB.th === 'sys' ? 'on' : ''} ${red ? 'un' : ''}" data-sys="1"><span class="av sysav">${CHAT_SVG}</span><span><b><span class="nm">${L('Hệ thống')}</span></b><small>${L('Thông báo cho quản lý')}</small><small class="lst">${g.length ? (red ? L('{0} đang hỏng · {1} cần bổ sung', red, g.length - red) : L('{0} việc cần bổ sung', g.length)) : L('Hệ thống chạy đủ')}</small></span><span>${red ? '<i class="dot"></i>' : ''}</span></button>`; };
+function sysDraw(p) {
+  const g = INB.sys?.gaps || [], T = GAPS(), where = (x) => (x.go && TABS[x.go] ? L(TABS[x.go][0]) : x.k === 'support' ? 'gampos.com' : '');
+  $('.cr', p.main).innerHTML = `<header class="ch"><span class="av sysav">${CHAT_SVG}</span><span><b>${L('Hệ thống')}</b><small>${L('Thông báo cho quản lý')}</small></span></header><div class="cm sysm" data-th="sys">${g.length ? g.map((x, i) => `<button type="button" class="mg ${x.red ? 'red' : ''}" data-sg="${i}" ${x.go && !mayOpen(x.go) ? 'disabled' : ''}><em>${esc(where(x))}</em><p><b>${L(T[x.k][0], numOf(x.n))}</b> ${L(T[x.k][1], numOf(x.n), numOf(x.extra || 0), esc(x.eg?.[0] || ''))}${x.eg?.length && x.k !== 'support' ? ` · ${esc(x.eg.join(', '))}${x.n > x.eg.length ? '…' : ''}` : ''}</p></button>`).join('') : `<p class="mut ctr">${L('Hệ thống chạy đủ, không có gì cần bổ sung')}</p>`}</div>`;
+  p.main.querySelectorAll('[data-sg]').forEach((b) => (b.onclick = () => { const x = g[+b.dataset.sg]; if (x.go) { p.close(); goTab(x.go); } }));
 }
 function inboxWire() {
   const b = $('#inb'); if (!b) return; b.onclick = () => inboxOpen();
@@ -329,9 +341,11 @@ function inboxDraw() {
   const item = (x, grouped = false) => `<button class="th ${x.th === cur ? 'on' : ''} ${x.unread ? 'un' : ''}" data-th="${esc(x.th || [INB.data?.me || user.id, x.with.id].sort().join('|'))}" data-id="${esc(x.with.id)}" data-name="${esc(x.with.name)}" data-role="${esc(x.with.role || '')}" data-store="${esc(x.with.store || '')}">${avatar(x.with.name)}<span><b><span class="nm">${esc(x.with.name)}</span></b><small>${grouped ? esc(L(roleText(x.with.role)) || '') : `${esc(x.with.store || L('Văn phòng'))}${x.with.role ? ` · ${esc(L(roleText(x.with.role)))}` : ''}`}</small>${x.last ? `<small class="lst">${x.last.uid === (INB.data?.me || user.id) ? L('Bạn') + ': ' : ''}${esc(x.last.text)}</small>` : ''}</span>${x.last ? `<span><span class="tm">${chatWhen(x.last.at)}</span>${x.unread ? '<i class="dot"></i>' : ''}</span>` : '<span></span>'}</button>`;
   const list = INB.tab === 'ppl'
     ? (() => { const g = new Map(); d.peers.forEach((x) => { const k = x.store || ''; g.set(k, [...(g.get(k) || []), x]); }); const keys = [...g.keys()].sort((a, b) => (b === '') - (a === '') || a.localeCompare(b, 'vi')); return keys.map((k) => `<h4 class="cg">${esc(k || L('Văn phòng'))}</h4>${g.get(k).map((x) => item({ with: x }, true)).join('')}`).join('') || `<p class="mut">${L('Chưa có ai')}</p>`; })() // Danh bạ gom theo quán, Văn phòng xếp đầu
-    : `${d.threads.map((t) => item(t)).join('')}${d.threads.length || INB.to ? '' : `<p class="mut">${L('Chưa có tin nhắn nào')}</p>`}`;
+    : `${sysOn() ? sysItem() : ''}${d.threads.map((t) => item(t)).join('')}${d.threads.length || INB.to || sysOn() ? '' : `<p class="mut">${L('Chưa có tin nhắn nào')}</p>`}`;
   cl.innerHTML = tabs + `<div class="cll">${list}</div>`; // tab đứng yên, chỉ danh sách cuộn
   cl.querySelectorAll('[data-ct]').forEach((b) => (b.onclick = () => { INB.tab = b.dataset.ct; inboxDraw(); }));
+  cl.querySelectorAll('[data-sys]').forEach((b) => (b.onclick = () => { INB.th = 'sys'; INB.to = null; INB.ref = ''; inboxDraw(); }));
+  if (INB.th === 'sys') { clearInterval(INB.mt); sysDraw(p); return; }
   cl.querySelectorAll('[data-th]').forEach((b) => (b.onclick = () => { INB.th = b.dataset.th; INB.to = { id: b.dataset.id, name: b.dataset.name, role: b.dataset.role, store: b.dataset.store }; INB.ref = ''; inboxDraw(); inboxLoad(); })); // chọn trong Danh bạ thì vẫn ở Danh bạ; gửi tin xong cuộc mới hiện bên Tin nhắn
   if (!INB.th && !INB.to) { $('.cr', p.main).innerHTML = `<p class="mut ctr">${L('Chọn một cuộc trò chuyện')}</p>`; return; }
   if (!$('.cm', p.main) || $('.cm', p.main).dataset.th !== INB.th) { $('.cr', p.main).innerHTML = `<header class="ch"></header><div class="cm"></div><form class="cf"><textarea rows="1" placeholder="${L('Nhắn tin…')}" aria-label="${L('Tin nhắn')}"></textarea><button class="snd" type="submit" aria-label="${L('Gửi')}" title="${L('Gửi')}"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 12l16-8-5 16-3-6z"/><path d="M12 14l8-10"/></svg></button></form>`; $('.cm', p.main).dataset.th = INB.th; if (!INB.th) $('.cm', p.main).innerHTML = `<p class="mut ctr">${L('Bắt đầu cuộc trò chuyện')}</p>`; }
@@ -342,7 +356,7 @@ function inboxDraw() {
   p.main.querySelectorAll('.th').forEach((b) => b.classList.toggle('on', b.dataset.th === INB.th || (!b.dataset.th && !!INB.to)));
 }
 async function inboxLoad() {
-  const p = INB.pop; if (!p || !INB.th) return; clearInterval(INB.mt);
+  const p = INB.pop; if (!p || !INB.th || INB.th === 'sys') return; clearInterval(INB.mt);
   const draw = async () => { if (!INB.pop || !$('.cm', INB.pop.main)) return; try { const { msgs } = await api('GET', '/chat' + chatQ('?th=' + encodeURIComponent(INB.th))); const box = $('.cm', INB.pop.main), was = box.dataset.th === INB.th ? box.dataset.n : ''; box.dataset.n = msgs.length; box.dataset.th = INB.th; if (was === String(msgs.length) && box.children.length) return; let lastDay = ''; const dayLab = (t) => { const d = new Date(t + 7 * 36e5).toISOString().slice(0, 10), today = new Date(Date.now() + 7 * 36e5).toISOString().slice(0, 10); return d === today ? L('Hôm nay') : `${d.slice(8)}/${d.slice(5, 7)}`; }; box.innerHTML = msgs.length ? msgs.map((m) => { const d = new Date(m.at + 7 * 36e5).toISOString().slice(0, 10), sep = d !== lastDay ? `<span class="day">${dayLab(m.at)}</span>` : ''; lastDay = d; return `${sep}<div class="mg ${m.uid === (INB.data?.me || user.id) ? 'me' : ''}"><p>${esc(m.text)}</p><small>${new Date(m.at + 7 * 36e5).toISOString().slice(11, 16)}</small></div>`; }).join('') : `<p class="mut ctr">${L('Bắt đầu cuộc trò chuyện')}</p>`; box.scrollTop = box.scrollHeight; const t = (INB.data?.threads || []).find((x) => x.th === INB.th); if (t && t.unread) { t.unread = 0; inboxPoll(); } } catch {} };
   await draw(); $('.cf textarea', p.main)?.focus(); INB.mt = setInterval(draw, 8000);
 }
