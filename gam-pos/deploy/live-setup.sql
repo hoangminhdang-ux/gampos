@@ -255,3 +255,4 @@
 -- 2026-12-29 c3152a23: lịch sử đặt phòng Giảm + Trạng thái; Đặt phòng chỉ giữ đã qua chưa chốt; MePOS bỏ qua bill trong trash; bill #60 28/12 NGT đã xoá hẳn (trash). Không đổi DB schema.
 -- 2026-12-29 19b05ed9: tin nhắn hiện dòng tin cuối. Không đổi DB.
 -- 2026-12-29 88738647: danh bạ gom theo quán. Không đổi DB.
+-- 2026-12-29 bản 7e469717: nút tin nhắn nhấp nháy khi có tin chưa đọc; popup tin nhắn chỉ cuộn nội dung (ô nhập + tab cố định). Không đổi DB.

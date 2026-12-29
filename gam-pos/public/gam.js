@@ -303,7 +303,7 @@ const inboxBtn = () => `<button class="btn inb" id="inb" aria-label="${L('Tin nh
 const chatBtn = (name, uid = '', ref = '') => (name && name !== user?.name ? `<button type="button" class="cb" data-chat="${esc(uid || '')}" data-cname="${esc(name)}" data-ref="${esc(ref)}" aria-label="${L('Nhắn cho {0}', name)}" title="${L('Nhắn cho {0}', name)}">${CHAT_SVG}</button>` : '');
 async function inboxPoll() {
   if (!$('#inb')) return;
-  try { INB.data = await api('GET', '/chat' + chatQ()); const n = INB.data.threads.reduce((a, t) => a + t.unread, 0), e = $('#inbn'); if (e) { e.hidden = !n; e.textContent = n > 99 ? '99+' : n; } if (INB.pop) inboxDraw(); } catch {}
+  try { INB.data = await api('GET', '/chat' + chatQ()); const n = INB.data.threads.reduce((a, t) => a + t.unread, 0), e = $('#inbn'); if (e) { e.hidden = !n; e.textContent = n > 99 ? '99+' : n; } $('#inb')?.classList.toggle('new', n > 0); /* có tin chưa đọc: nút nhấp nháy chậm tới khi đọc hết */ if (INB.pop) inboxDraw(); } catch {}
 }
 function inboxWire() {
   const b = $('#inb'); if (!b) return; b.onclick = () => inboxOpen();
@@ -328,7 +328,7 @@ function inboxDraw() {
   const list = INB.tab === 'ppl'
     ? (() => { const g = new Map(); d.peers.forEach((x) => { const k = x.store || ''; g.set(k, [...(g.get(k) || []), x]); }); const keys = [...g.keys()].sort((a, b) => (b === '') - (a === '') || a.localeCompare(b, 'vi')); return keys.map((k) => `<h4 class="cg">${esc(k || L('Văn phòng'))}</h4>${g.get(k).map((x) => item({ with: x }, true)).join('')}`).join('') || `<p class="mut">${L('Chưa có ai')}</p>`; })() // Danh bạ gom theo quán, Văn phòng xếp đầu
     : `${d.threads.map((t) => item(t)).join('')}${d.threads.length || INB.to ? '' : `<p class="mut">${L('Chưa có tin nhắn nào')}</p>`}`;
-  cl.innerHTML = tabs + list;
+  cl.innerHTML = tabs + `<div class="cll">${list}</div>`; // tab đứng yên, chỉ danh sách cuộn
   cl.querySelectorAll('[data-ct]').forEach((b) => (b.onclick = () => { INB.tab = b.dataset.ct; inboxDraw(); }));
   cl.querySelectorAll('[data-th]').forEach((b) => (b.onclick = () => { INB.th = b.dataset.th; INB.to = { id: b.dataset.id, name: b.dataset.name, role: b.dataset.role, store: b.dataset.store }; INB.ref = ''; inboxDraw(); inboxLoad(); })); // chọn trong Danh bạ thì vẫn ở Danh bạ; gửi tin xong cuộc mới hiện bên Tin nhắn
   if (!INB.th && !INB.to) { $('.cr', p.main).innerHTML = `<p class="mut ctr">${L('Chọn một cuộc trò chuyện')}</p>`; return; }
