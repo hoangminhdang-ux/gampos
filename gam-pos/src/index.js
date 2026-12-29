@@ -415,6 +415,8 @@ async function route(req, env, url, log = {}) {
     return json({ ok: true });
   }
   if (key === 'POST /punch') { need(u, 'sell'); return json(await punch(env, await body(), { bad, Stop, checkPin, dayOf, OT_WHYS: CFG.ot_whys })); }
+  // Máy thu ngân là máy chung của quán: ai đăng nhập (chủ, quản lý) thì Tin nhắn trên màn Cashier vẫn là của tài khoản quầy (Cashier NGT…), vì người ngồi quầy mới là người đọc và trả lời. as=<mã quán> → đóng vai tài khoản quầy của quán đó, nếu được bán ở quán đó
+  const chatAs = async (u, as) => { if (!as) return u; const lim = only(u); if (lim && !lim.includes(as)) throw new Stop(403, 'Không bán ở quán này'); const t = await DB.prepare('SELECT id, name, store FROM users WHERE role = ?1 AND store = ?2 AND active = 1 ORDER BY id LIMIT 1').bind(TILL, id(as)).first(); if (!t) return u; return { id: t.id, name: t.name, store: t.store, role: TILL, company: '', co_stores: '[]' }; };
   switch (key) {
     case 'GET /menu': {
       const [cats, items, tops, promos, stores, companies, channels, brands] = await DB.batch(['SELECT id, name, tem, vat, service, brand, ptype, share, partner FROM cats WHERE gone = 0 ORDER BY pos, name', 'SELECT id, cat, name, price, sizes, tops, sale, sold, unit, pic, combo, descr, people, stock, area FROM items WHERE gone = 0 ORDER BY pos, name', 'SELECT id, name, one, list FROM tops WHERE gone = 0 ORDER BY rowid', 'SELECT data FROM promos WHERE gone = 0 ORDER BY name', 'SELECT s.*, c.name company_name, c.bank_bin, c.bank_acc, c.bank_name, c.bank_url FROM stores s LEFT JOIN companies c ON c.id = s.company ORDER BY s.pos, s.name', 'SELECT id, name, bank_bin, bank_acc, bank_name, legal, tax, address, rep, rep_title, email, phone, einv, apps, mfee, hq, pay_terms FROM companies ORDER BY hq DESC, pos, name', 'SELECT id, name, kind, fee, fvat, askfee, noid, pic, brand FROM channels WHERE gone = 0 ORDER BY pos, name', 'SELECT id, name, color, pic FROM brands WHERE gone = 0 ORDER BY pos, name'].map((q) => DB.prepare(q)));
@@ -475,7 +477,7 @@ async function route(req, env, url, log = {}) {
     }
     // ---- Tin nhắn nội bộ: 1-1 giữa người dùng. Quản lý, văn phòng (tài khoản không bị giới hạn quán) nhắn ai cũng được; nhân viên quán chỉ trả lời trong cuộc đã có ----
     case 'GET /chat': {
-      const me = u.id, th = url.searchParams.get('th') || '';
+      const mu = await chatAs(u, url.searchParams.get('as')), me = mu.id, th = url.searchParams.get('th') || '';
       if (th) { // một cuộc: 200 tin gần nhất, và đánh dấu đã đọc tới giờ
         if (!th.split('|').includes(me)) throw new Stop(403, 'Không phải cuộc trò chuyện của bạn');
         const { results } = await DB.prepare('SELECT id, uid, name, text, ref, at FROM msgs WHERE th = ?1 ORDER BY at DESC LIMIT 200').bind(th).all();
@@ -485,18 +487,18 @@ async function route(req, env, url, log = {}) {
       const { results } = await DB.prepare("SELECT m.th, m.uid, m.name, m.text, m.at, (SELECT COUNT(*) FROM msgs x WHERE x.th = m.th AND x.uid <> ?1 AND x.at > COALESCE((SELECT s.at FROM msg_seen s WHERE s.uid = ?1 AND s.th = m.th), 0)) unread FROM msgs m WHERE (m.th LIKE ?2 OR m.th LIKE ?3) AND m.at = (SELECT MAX(y.at) FROM msgs y WHERE y.th = m.th) ORDER BY m.at DESC LIMIT 100").bind(me, me + '|%', '%|' + me).all();
       const names = new Map((await DB.prepare("SELECT u.id, u.name, COALESCE(NULLIF(r.name, ''), u.role) role, COALESCE(s.name, '') store FROM users u LEFT JOIN roles r ON r.id = u.role LEFT JOIN stores s ON s.id = u.store").all()).results.map((x) => [x.id, x])); // vai trò: tên trong bảng roles (Thu ngân, Pha chế…), chủ thì 'owner'
       const threads = results.map((r) => { const o = r.th.split('|').find((x) => x !== me), w = names.get(o); return { th: r.th, with: { id: o, name: w?.name || '?', role: w?.role || '', store: w?.store || '' }, last: { uid: r.uid, name: r.name, text: r.text, at: r.at }, unread: r.unread }; });
-      return json({ threads, peers: only(u) ? [] : (await DB.prepare("SELECT u.id, u.name, COALESCE(NULLIF(r.name, ''), u.role) role, COALESCE(s.name, '') store FROM users u LEFT JOIN roles r ON r.id = u.role LEFT JOIN stores s ON s.id = u.store WHERE u.active = 1 AND u.id <> ?1 ORDER BY u.name").bind(me).all()).results, me });
+      return json({ threads, peers: only(mu) ? [] : (await DB.prepare("SELECT u.id, u.name, COALESCE(NULLIF(r.name, ''), u.role) role, COALESCE(s.name, '') store FROM users u LEFT JOIN roles r ON r.id = u.role LEFT JOIN stores s ON s.id = u.store WHERE u.active = 1 AND u.id <> ?1 ORDER BY u.name").bind(me).all()).results, me });
     }
     case 'POST /chat': {
-      const d = await body(), text = str(d.text, 2000, 'Tin nhắn'), ref = opt(d.ref, 120) || '';
+      const d = await body(), mu = await chatAs(u, url.searchParams.get('as')), text = str(d.text, 2000, 'Tin nhắn'), ref = opt(d.ref, 120) || '';
       let to = typeof d.to === 'string' && ID.test(d.to) ? await DB.prepare('SELECT id, name FROM users WHERE id = ?1 AND active = 1').bind(d.to).first() : null;
       if (!to && d.name) to = await DB.prepare('SELECT id, name FROM users WHERE name = ?1 AND active = 1 ORDER BY id LIMIT 1').bind(String(d.name).slice(0, 80)).first(); // nút chat cạnh tên người tạo: chỉ có tên
-      if (!to) throw bad('Không tìm thấy người nhận'); if (to.id === u.id) throw bad('Không tự nhắn cho mình được');
-      const th = [u.id, to.id].sort().join('|');
-      if (only(u) && !(await DB.prepare('SELECT 1 FROM msgs WHERE th = ?1 LIMIT 1').bind(th).first())) throw new Stop(403, 'Nhân viên quán chỉ trả lời tin đã nhận; quản lý nhắn trước');
-      const dup = await DB.prepare('SELECT id FROM msgs WHERE th = ?1 AND uid = ?2 AND text = ?3 AND at > ?4').bind(th, u.id, text, Date.now() - 5000).first(); if (dup) return json({ msg: { id: dup.id }, th, with: to }); // gửi trùng trong 5 giây (bấm hai lần) thì bỏ
-      const m = { id: crypto.randomUUID(), th, uid: u.id, name: u.name, text, ref, at: Date.now() };
-      await DB.batch([DB.prepare('INSERT INTO msgs (id, th, uid, name, text, ref, at) VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7)').bind(m.id, th, m.uid, m.name, text, ref, m.at), DB.prepare('INSERT INTO msg_seen (uid, th, at) VALUES (?1, ?2, ?3) ON CONFLICT(uid, th) DO UPDATE SET at = ?3').bind(u.id, th, m.at)]);
+      if (!to) throw bad('Không tìm thấy người nhận'); if (to.id === mu.id) throw bad('Không tự nhắn cho mình được');
+      const th = [mu.id, to.id].sort().join('|');
+      if (only(mu) && !(await DB.prepare('SELECT 1 FROM msgs WHERE th = ?1 LIMIT 1').bind(th).first())) throw new Stop(403, 'Nhân viên quán chỉ trả lời tin đã nhận; quản lý nhắn trước');
+      const dup = await DB.prepare('SELECT id FROM msgs WHERE th = ?1 AND uid = ?2 AND text = ?3 AND at > ?4').bind(th, mu.id, text, Date.now() - 5000).first(); if (dup) return json({ msg: { id: dup.id }, th, with: to }); // gửi trùng trong 5 giây (bấm hai lần) thì bỏ
+      const m = { id: crypto.randomUUID(), th, uid: mu.id, name: mu.name, text, ref, at: Date.now() };
+      await DB.batch([DB.prepare('INSERT INTO msgs (id, th, uid, name, text, ref, at) VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7)').bind(m.id, th, m.uid, m.name, text, ref, m.at), DB.prepare('INSERT INTO msg_seen (uid, th, at) VALUES (?1, ?2, ?3) ON CONFLICT(uid, th) DO UPDATE SET at = ?3').bind(mu.id, th, m.at)]);
       await tellUser(env, to.id); return json({ msg: m, th, with: to });
     }
     case 'GET /orders': {

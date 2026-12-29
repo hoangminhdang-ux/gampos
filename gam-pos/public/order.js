@@ -90,7 +90,7 @@ function shell() {
   $('#webb').onclick = openWeb; drawWeb(); $('#punch').onclick = punch; api('GET', '/print-status?store=' + here).then((r) => duty(r.on)).catch(() => {}); if ($('#st')) $('#st').onclick = changeStore;
   document.querySelectorAll('[data-v]').forEach((b) => (b.onclick = () => go(b.dataset.v)));
   $('#go').onclick = checkout;
-  $('#me').onclick = $('#mn').onclick = menu; inboxWire();
+  $('#me').onclick = $('#mn').onclick = menu; INB.as = WAITER ? '' : here; INB.data = null; inboxWire(); // Cashier: tin nhắn của tài khoản quầy quán này
   homeTitle($('h1 .dt'), keepOrder);
   $('#see').onclick = () => (cart.length ? cartView(true) : openHeld()); $('#more').onclick = () => cartView(false);
   H = { ch: '', id: '', orders: null, note: '' }; draw(); go(view);
