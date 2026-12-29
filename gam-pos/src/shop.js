@@ -81,7 +81,7 @@ function shut(s, now) {
 const bankOf = (s) => (s.bank_bin && s.bank_acc ? { bank_bin: s.bank_bin, bank_acc: s.bank_acc, bank_name: s.bank_name } : null);
 const STORES = 'SELECT s.*, c.bank_bin, c.bank_acc, c.bank_name FROM stores s LEFT JOIN companies c ON c.id = s.company WHERE s.active = 1 AND s.depot = 0';
 const svcOk = (i) => i.sale && !i.gone && i.price > 0; // dịch vụ: bán theo giờ cũng được
-const shown = (i) => i.sale && !i.gone && i.unit !== 'hour' && i.price > 0 && !HIDE.test(i.name);
+const shown = (i) => i.sale && !i.gone && !i.rd && i.unit !== 'hour' && i.price > 0 && !HIDE.test(i.name); // rd: món R&D đang thử, chưa bán
 
 // Số ly đã bán của mỗi món, cộng mọi quán: đơn trên GAMPOS (trừ đơn hoàn) và số bán thời MePOS (old_items, khớp theo tên). Tính lại mỗi giờ, giữ ở settings 'shop_sold'
 async function soldCounts(env, now) {
@@ -98,7 +98,7 @@ async function menu(env, sid, now) {
   const cfgRows = (await env.DB.prepare("SELECT k, v FROM settings WHERE k IN ('shop', 'web_pct', 'web_cap', 'brand_sold')").all()).results, cfg = Object.fromEntries(cfgRows.map((r) => [r.k, r.v])), brand = cfg.shop || 'GAM Coffee'; // tên thương hiệu hiện trên đầu trang
   const out = { shop: brand, stores: stores.map((x) => ({ id: x.id, name: x.name, full: x.full || '', pics: JSON.parse(x.pics || '{}'), address: x.address, hours: x.open ? `${x.open}–${x.close}` : '', shut: shut(x, now), pays: bankOf(x) ? ['cash', 'transfer'] : ['cash'] })) };
   if (!s) return out;
-  const [cats, items, tops, promos, channels, brands] = (await env.DB.batch(['SELECT id, name, service, ptype, brand FROM cats WHERE gone = 0 ORDER BY pos, name', 'SELECT id, cat, name, price, sizes, tops, sale, sold, unit, gone, pic, descr, people, stock, area FROM items WHERE gone = 0 ORDER BY pos, name', 'SELECT id, name, one, list FROM tops WHERE gone = 0 ORDER BY rowid', 'SELECT data FROM promos WHERE gone = 0 ORDER BY name', 'SELECT id, name FROM channels WHERE gone = 0', 'SELECT id, sold FROM brands WHERE gone = 0'].map((q) => env.DB.prepare(q)))).map((r) => r.results);
+  const [cats, items, tops, promos, channels, brands] = (await env.DB.batch(['SELECT id, name, service, ptype, brand FROM cats WHERE gone = 0 ORDER BY pos, name', 'SELECT id, cat, name, price, sizes, tops, sale, sold, unit, gone, pic, descr, people, stock, area, rd FROM items WHERE gone = 0 ORDER BY pos, name', 'SELECT id, name, one, list FROM tops WHERE gone = 0 ORDER BY rowid', 'SELECT data FROM promos WHERE gone = 0 ORDER BY name', 'SELECT id, name FROM channels WHERE gone = 0', 'SELECT id, sold FROM brands WHERE gone = 0'].map((q) => env.DB.prepare(q)))).map((r) => r.results);
   const sold = await soldCounts(env, now).catch(() => ({}));
   // Giờ hôm nay đã có người đặt của từng dịch vụ ở quán này, để trang Dịch vụ ghi ngay dưới tên
   const bk = (await env.DB.prepare("SELECT k.item, k.t1, k.t2 FROM bookings k JOIN web_orders w ON w.id = k.oid WHERE k.store = ?1 AND k.day = ?2 AND w.st <> 'no' ORDER BY k.t1").bind(s.id, dayOf(now)).all().catch(() => ({ results: [] }))).results;

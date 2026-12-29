@@ -20,7 +20,7 @@ let CATB = new Map();
 const brandNow = () => (type === 'app' && app ? channels.find((c) => c.id === app)?.brand || '' : '');
 const chNow = () => (type === 'app' ? app || '' : type), brandSold = (bid) => { const m = bid ? BRANDS.find((b) => b.id === bid)?.sold : (() => { try { return JSON.parse(cfg.brand_sold || '{}'); } catch { return {}; } })(); return !m || !Object.keys(m).length || soldIn(m, here, chNow()); }; // thương hiệu bán ở quán này, kênh này? (Thiết lập › Thương hiệu)
 const brandOk = (p) => { const b = brandNow(), pb = CATB.get(p.cat) || ''; return (!b || !pb || pb === b) && brandSold(pb); };
-const sells = (p, cs = ids(chans())) => (p.sale || (isSvc(p) && p.price > 0)) && cs.some((c) => soldIn(p.sold, here, c));
+const sells = (p, cs = ids(chans())) => !p.rd && (p.sale || (isSvc(p) && p.price > 0)) && cs.some((c) => soldIn(p.sold, here, c)); // rd: món R&D đang thử, chưa bán
 const lineOk = (l) => { const p = prods.find((x) => x.id === l.id); return !!p && sells(p, now()); };
 // pick: '' là mặc định, các mã chương trình thu ngân chọn (cách nhau dấu phẩy), hoặc 'none' là không giảm
 // Giảm riêng một món: {kind: 'pct' | 'amt', v, why}. Áp dụng cho mọi kênh, kể cả app.

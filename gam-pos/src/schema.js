@@ -627,5 +627,12 @@ export const LATER = [
 "ALTER TABLE brands ADD COLUMN sold TEXT NOT NULL DEFAULT '{}'",
 "INSERT OR IGNORE INTO brands (id, name, color, pos, sold) VALUES ('grill-capsule', 'Grill Capsule', '#b4472e', (SELECT COUNT(*) FROM brands), '{\"store-ngt\":[\"takeaway\",\"grab\",\"shopee\"]}')"
 ]
+],
+[
+103,
+[
+"ALTER TABLE items ADD COLUMN rd TEXT NOT NULL DEFAULT ''",
+"ALTER TABLE items ADD COLUMN rd_note TEXT NOT NULL DEFAULT ''"
+]
 ]
 ];

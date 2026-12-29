@@ -75,6 +75,30 @@ function vRcp() {
   });
 }
 
+// ---- R&D: món bếp đang thử. Là một món (items.rd = try/ok/no) chưa bán ở Cashier, web; dùng chung công thức và giá nguyên liệu để ra giá vốn, biên lãi dự kiến. Duyệt xong bấm Đưa lên menu → món thật ----
+const RD_ST = { try: ['Đang thử', 'warn'], ok: ['Đã duyệt', 'ok'], no: ['Bỏ', 'bad'] };
+Object.assign(EN, { 'R&D': 'R&D', 'Thêm món thử': 'Add trial item', 'Món thử': 'Trial item', 'Đang thử': 'Testing', 'Đã duyệt': 'Approved', 'Bỏ': 'Dropped', 'Giá dự kiến': 'Target price', 'Giá bán dự kiến (đ)': 'Target price (đ)', 'Ghi chú thử món': 'Trial notes', 'Đưa lên menu': 'Add to menu', 'Đã đưa lên menu': 'Added to the menu', 'Xoá món thử này?': 'Delete this trial item?', 'Chưa có': 'None yet', 'Chưa có món nào đang thử. Bấm Thêm món thử.': 'No trial items yet. Click Add trial item.', 'Món đang thử không hiện ở Cashier và app khách. Nhập công thức như món thật để thấy giá vốn, biên lãi dự kiến; duyệt xong bấm Đưa lên menu là thành món bán.': 'Trial items are hidden from Cashier and the guest app. Enter the recipe like a real item to see cost and expected margin; once approved, click Add to menu to make it a real item.', 'Chưa có công thức nên chưa tính được giá vốn.': 'No recipe yet, so no cost can be worked out.', 'Giá vốn {0} · tỷ lệ vốn {1} · lãi gộp {2} mỗi món': 'Cost {0} · cost ratio {1} · gross margin {2} per item', 'Đưa "{0}" lên menu bán? Món sẽ hiện ở Đồ ăn & uống, bán mọi cửa hàng; sửa nơi bán sau ở đó.': 'Add "{0}" to the menu? It will appear under Food & Drink, sold at every store; change where it sells there.', 'Chưa có nhóm món. Tạo ở Sản phẩm › Đồ ăn & uống trước.': 'No categories yet. Create one under Products › Food & Drink first.' });
+function vRd() {
+  acts(['nrd', L('Thêm món thử')]);
+  show(['/kho'], (k) => {
+    K = k; const items = D.items.filter((p) => p.rd && !p.gone), cv = new Map(items.map((p) => [p.id, coverage(p)]));
+    const rcp = (c) => (c.ok ? pill(L('Đủ'), 'ok') : [c.ing.length ? pill(L('Thiếu nguyên liệu ({0})', c.ing.length), 'warn') : '', c.pack.length ? pill(L('Thiếu bao bì ({0})', c.pack.length), 'warn') : ''].join(' ') || pill(L('Chưa có'), 'warn'));
+    const body = grid([[L('Món'), 'k'], [L('Nhóm'), ''], [L('Giá dự kiến'), 'n'], [L('Công thức'), ''], ...(seeCost() ? [[L('Giá vốn'), 'n'], [L('Tỷ lệ vốn'), 'n'], [L('Lãi gộp'), 'n']] : []), [L('Trạng thái'), ''], [L('Ghi chú'), 'w']], items.map((p) => { const c = refCost(p), pr = p.sizes[0]?.price || p.price, st = RD_ST[p.rd] || RD_ST.try; return { attr: `data-rd="${esc(p.id)}"`, off: p.rd === 'no', c: [esc(p.name), esc(byId(D.cats, p.cat)?.name || ''), money(pr), rcp(cv.get(p.id)), ...(seeCost() ? [c == null ? none : money(RR(c)), c == null ? '' : pctOf(c, pr), c == null || !pr ? '' : money(RR(pr - c))] : []), pill(L(st[0]), st[1]), esc(p.rd_note || '')] }; }), L('Chưa có món nào đang thử. Bấm Thêm món thử.'));
+    $('#sv').innerHTML = `<p class="mut">${L('Món đang thử không hiện ở Cashier và app khách. Nhập công thức như món thật để thấy giá vốn, biên lãi dự kiến; duyệt xong bấm Đưa lên menu là thành món bán.')}</p>${body}`;
+    $('#nrd').onclick = () => rdPop();
+    each('rd', (i) => rdPop(byId(D.items, i)));
+  });
+}
+function rdPop(p) {
+  const cats = D.cats.filter((c) => ptypeOf(c) === 'food');
+  if (!cats.length) return toast(L('Chưa có nhóm món. Tạo ở Sản phẩm › Đồ ăn & uống trước.'), true);
+  const c = p ? refCost(p) : null, pr = p ? p.sizes[0]?.price || p.price : 0;
+  const pop = popup({ title: p ? L('Món thử') : L('Thêm món thử'), body: `${field(L('Tên món'), 'name', p?.name, 'maxlength="80"')}<div class="two">${select(L('Nhóm món'), 'cat', cats.map((x) => [x.id, x.name]), p?.cat || cats[0].id)}${field(L('Giá bán dự kiến (đ)'), 'price', p?.price ? vnd(p.price) : '', VND)}</div>${p ? select(L('Trạng thái'), 'rd', Object.entries(RD_ST).map(([k, [t]]) => [k, L(t)]), p.rd) : ''}${field(L('Ghi chú thử món'), 'rd_note', p?.rd_note, 'maxlength="600"')}${p && seeCost() ? `<p class="mut">${c == null ? L('Chưa có công thức nên chưa tính được giá vốn.') : L('Giá vốn {0} · tỷ lệ vốn {1} · lãi gộp {2} mỗi món', money(RR(c)), pctOf(c, pr), money(RR(pr - c)))}</p>` : ''}`,
+    buttons: [...(p ? [{ label: L('Công thức'), act: () => { pop.close(); recipeItem(p); } }, { label: L('Xoá'), cls: 'bad', act: async () => { if (!confirm(L('Xoá món thử này?'))) return; await api('DELETE', '/items/' + p.id); pop.close(); reload(); } }] : []),
+      ...(p?.rd === 'ok' ? [{ label: L('Đưa lên menu'), cls: 'main', act: async () => { if (!confirm(L('Đưa "{0}" lên menu bán? Món sẽ hiện ở Đồ ăn & uống, bán mọi cửa hàng; sửa nơi bán sau ở đó.', p.name))) return; await save(''); } }] : []),
+      { label: L('Lưu'), cls: p?.rd === 'ok' ? '' : 'main', act: () => save() }] });
+  async function save(rd) { const m = pop.main, body = { name: val(m, 'name'), cat: val(m, 'cat'), price: parseMoney(val(m, 'price')), sizes: p?.sizes || [], tops: p?.tops || [], sold: p?.sold || {}, sale: true, unit: '', combo: p?.combo || [], rd: rd !== undefined ? rd : p ? val(m, 'rd') : 'try', rd_note: val(m, 'rd_note') }; await api('PUT', '/items/' + (p?.id || uid()), body); pop.close(); toast(rd === '' ? L('Đã đưa lên menu') : L('Đã lưu')); reload(); }
+}
 // Một món: hai phần tách riêng. Nguyên liệu theo size × nóng/đá; bao bì theo (size, nóng/đá) × loại đơn
 function recipeItem(p) {
   let part = 'ing';
