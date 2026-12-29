@@ -250,3 +250,4 @@
 -- 2026-12-29 2273601b: tin nhắn giao diện mới + chống trùng, phân trang bảng (15/trang), bỏ nút Grab Cashier, kênh bán bỏ chấm, máy in tem chữ riêng. Không đổi DB.
 -- 2026-12-29 e8e5decb: tin nhắn tab Tin nhắn / Danh bạ, tên / quán · vai trò. Không đổi DB.
 -- 2026-12-29 750ecdef: Cashier chat as till account (as=store), Danh bạ giữ tab, icon tròn. Không đổi DB.
+-- 2026-12-29 269c5cbb: gaps thêm bankurl (link e-banking). Không đổi DB.

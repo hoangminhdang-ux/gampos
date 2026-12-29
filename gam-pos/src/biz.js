@@ -310,11 +310,12 @@ export async function bizRoute(key, b, c, u, url, h) {
         q("SELECT name, COUNT(*) n FROM (SELECT (SELECT l.value ->> 'name' FROM json_each(o.lines) l WHERE l.key = sc.line) name FROM sale_costs sc JOIN orders o ON o.id = sc.oid WHERE sc.st = 'missing_recipe' AND o.day >= date('now', '-30 days')) GROUP BY name ORDER BY n DESC LIMIT 6"),
         q("SELECT id, name FROM ings WHERE gone = 0 AND kind <> 'prep' AND COALESCE(stocked, 1) = 1 AND low <= 0 AND EXISTS (SELECT 1 FROM rlines l JOIN rsets r ON r.id = l.rset WHERE l.ing = ings.id AND r.st = 'active') ORDER BY name LIMIT 200")]);
       // Sâu hơn: cầu in không phản hồi (đã cấu hình nhưng >10 phút không thấy, hoặc lỗi in), hoá đơn điện tử đang lỗi, công ty thiếu tài khoản ngân hàng / MST, quán chưa có ca, món chưa có giá, GAMPOS chưa có email hỗ trợ
-      const tenMin = Date.now() - 6e5, [prnOff, prnErr, einvErr, noBank, noTax, noShift, noPrice2] = await Promise.all([
+      const tenMin = Date.now() - 6e5, [prnOff, prnErr, einvErr, noBank, noBankUrl, noTax, noShift, noPrice2] = await Promise.all([
         q(`SELECT id, name FROM stores WHERE active = 1 AND COALESCE(pkey, '') <> '' AND COALESCE(printer, '') <> '' AND COALESCE(seen, 0) < ${tenMin} ORDER BY pos`),
         q("SELECT id, name FROM stores WHERE active = 1 AND (COALESCE(perr, '') <> '' OR COALESCE(tperr, '') <> '') ORDER BY pos"),
         q("SELECT c.name, COUNT(*) n FROM einvs e JOIN companies c ON c.id = e.company WHERE e.st = 'err' GROUP BY c.name"),
         q("SELECT id, name FROM companies WHERE COALESCE(bank_acc, '') = '' OR COALESCE(bank_bin, '') = '' ORDER BY pos"),
+        q("SELECT id, name FROM companies WHERE COALESCE(bank_url, '') = '' ORDER BY pos"), // link e-banking: nút Ngân hàng trên Cashier
         q("SELECT id, name FROM companies WHERE einv LIKE '{%' AND COALESCE(json_extract(einv, '$.on'), 0) = 1 AND (COALESCE(tax, '') = '' OR COALESCE(legal, '') = '') ORDER BY pos"),
         q("SELECT s.id, s.name FROM stores s WHERE s.active = 1 AND COALESCE(s.depot, 0) = 0 AND NOT EXISTS (SELECT 1 FROM shifts h WHERE h.store = s.id AND h.gone = 0) ORDER BY s.pos"),
         q("SELECT i.id, i.name FROM items i JOIN cats c ON c.id = i.cat WHERE i.gone = 0 AND i.sale = 1 AND i.price <= 0 AND COALESCE(c.service, 0) = 0 AND i.sizes = '[]' ORDER BY i.name")]);
@@ -335,6 +336,7 @@ export async function bizRoute(key, b, c, u, url, h) {
         { k: 'prnerr', n: prnErr.length, eg: names(prnErr), go: 'stores', perm: 'settings', red: true },
         { k: 'einverr', n: einvErr.reduce((t, x) => t + x.n, 0), eg: einvErr.map((x) => x.name), go: 'einv', perm: 'report', red: true },
         { k: 'bank', n: noBank.length, eg: names(noBank), go: 'companies', perm: 'settings' },
+        { k: 'bankurl', n: noBankUrl.length, eg: names(noBankUrl), go: 'companies', perm: 'settings' },
         { k: 'tax', n: noTax.length, eg: names(noTax), go: 'companies', perm: 'settings' },
         { k: 'shift', n: noShift.length, eg: names(noShift), go: 'cas', perm: 'staff' },
         { k: 'itemprice', n: noPrice2.length, eg: names(noPrice2), go: 'menu', perm: 'menu' },

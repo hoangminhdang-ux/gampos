@@ -131,6 +131,7 @@ const GAPS = () => ({
   prnerr: ['{0} cửa hàng: máy in báo lỗi', 'Lệnh in gần nhất thất bại. Kiểm tra máy in bật, giấy, mạng. Vào Thiết lập › Cửa hàng.'],
   einverr: ['{0} hoá đơn điện tử đang lỗi', 'Chưa gửi được lên MISA: kiểm tra tài khoản, ký hiệu hoá đơn hoặc thông tin người mua. Vào Bán hàng › Hoá đơn ĐT.'],
   bank: ['{0} công ty chưa có tài khoản ngân hàng', 'Bill và màn hình khách không hiện mã QR chuyển khoản. Vào Thiết lập › Công ty › Tài khoản ngân hàng.'],
+  bankurl: ['{0} công ty chưa có link ngân hàng', 'Nút Ngân hàng trên Cashier không hiện, thu ngân không mở được e-banking để kiểm tiền vào. Vào Thiết lập › Công ty › Link ngân hàng.'],
   tax: ['{0} công ty bật hoá đơn điện tử nhưng thiếu MST / tên trên hoá đơn', 'Hoá đơn sẽ bị từ chối. Vào Thiết lập › Công ty › Thông tin.'],
   shift: ['{0} cửa hàng chưa định nghĩa ca', 'Chưa xếp lịch, chấm công không biết trễ sớm. Vào Nhân sự › Ca của quán.'],
   itemprice: ['{0} món đang bán chưa có giá', 'Cashier sẽ bán 0đ. Vào Sản phẩm › Đồ ăn & uống.'],
