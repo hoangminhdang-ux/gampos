@@ -87,6 +87,7 @@ async function open1() {
 async function run() {
   const [name, , files] = SPACES[space], last = files.at(-1);
   document.title = brand() + ' · ' + L(name); $('#app').innerHTML = '';
+  if (space === 'admin') { window.BOOT = adminData(store.get('session').user); window.BOOT.catch(() => {}); }
   try { await Promise.all(files.filter((f) => f !== last).map(add)); await add(last); } catch (e) { failScreen(e); }
 }
 open1();

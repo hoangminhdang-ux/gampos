@@ -278,3 +278,4 @@
 -- 1c2b77bd: Dashboard trái doanh thu / phải bill và món, bỏ Cần bổ sung (Tin nhắn › Hệ thống); mobile: bảng gọn, P&L, báo cáo vừa khung
 -- 22bbd9f4: Admin mobile: bảng thành dòng gọn (mobCols), dòng bung tại chỗ, menu ⋯ dùng chung (popup, đầu trang), nút hình; sửa Tồn kho / Giá nguyên liệu bị ẩn số
 -- 2026-12-29 build 6b75b050: phone header, filter popup, standard forms, booking bill, iPhone fixes. No DB change.
+-- 2026-12-29 build 9316a3f8: orders paged on the server, 1-minute client cache, parallel start. No DB change.

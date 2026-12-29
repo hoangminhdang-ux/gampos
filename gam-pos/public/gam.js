@@ -119,7 +119,18 @@ const iconOf = (name) => { const [, c, d] = ICONS.find(([k]) => k.test(plain(nam
 const wayOf = (o) => (o.app ? `${o.app} ${o.app_id || ''}`.trim() : `${sourceOf(o)} · ${L(METHOD[o.mode])}`);
 
 let online = true; // theo lần gọi máy chủ gần nhất
+// Bản giữ trong máy cho các trang Admin (chỉ trong lúc trang đang mở): mở lại trang vừa xem trong 1 phút thì hiện ngay, quá 1 phút thì tải mới. Lưu, sửa, xoá bất cứ gì thì bỏ hết. Số liệu đang chạy (LIVE) không giữ
+const GC = new Map(), GC_NEW = 6e4, LIVE = /^\/(dash|working|mepos|einv|kho\/waits)\b/;
+async function get(path) {
+  if (LIVE.test(path)) return api('GET', path);
+  const x = GC.get(path); if (x && Date.now() - x.at < GC_NEW) return structuredClone(await x.d);
+  const d = api('GET', path); GC.set(path, { at: Date.now(), d }); d.catch(() => GC.delete(path)); return structuredClone(await d);
+}
 async function api(method, path, body, headers = {}) {
+  if (method !== 'GET') { GC.clear(); try { return await ask1(method, path, body, headers); } finally { GC.clear(); } }
+  return ask1(method, path, body, headers);
+}
+async function ask1(method, path, body, headers) {
   const s = store.get('session');
   let r;
   try {
@@ -283,6 +294,8 @@ function signIn(box, done) {
 }
 // Người đang đăng nhập. Không có quyền ở đây thì về màn hình chính.
 const login = (ps) => { const s = store.get('session'); if (s && can(s.user, ...ps)) return s.user; goTo(''); return new Promise(() => {}); };
+// Dữ liệu nền của Admin: menu và nhân sự tải cùng lúc. Trang chủ gọi trước (BOOT) trong khi còn nạp file, đỡ phải chờ nối tiếp
+const adminData = (u) => Promise.all([api('GET', '/menu'), can(u, 'staff', 'pay') ? api('GET', '/staff') : {}]);
 // Tải bảng ra CSV mở bằng Excel
 function saveCsv(name, rows) {
   const cell = (v) => { const t = String(v); return `"${(/^[=+\-@\t]/.test(t) && typeof v !== 'number' ? "'" + t : t).replace(/"/g, '""')}"`; };

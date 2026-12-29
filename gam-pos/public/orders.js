@@ -54,31 +54,37 @@ async function delLog() {
   } catch (e) { pop.set(`<p class="err">${esc(e.message)}</p>`); }
 }
 
-// Tab Đơn hàng trong Admin. Lấy đủ đơn của một ngày rồi lọc ngay trên máy
-const OF = { ch: '', day: '', how: '', q: '', list: null }; // khoảng ngày dùng chung RP/RF/RT (report.js)
+// Tab Đơn hàng trong Admin
+const OF = { ch: '', br: '', how: '', q: '', page: 1 }; // khoảng ngày dùng chung RP/RF/RT (report.js)
 const oMulti = () => { const [a, b] = spanNow(); return a !== b; };
 function vOrders() {
   const all = can(user, 'report');
   $('#v').innerHTML = `<div class="bar wrapb fbar">${storeSeg()}${all ? periodBar() : ''}${findBox('oq', L('Tìm đơn'), L('Số đơn, món, mã app, mã chuyển khoản'), OF.q, 'g')}</div><div id="os"></div><div class="bar flt"><nav class="pick">${[['', L('Tất cả')], ['cash', L('Tiền mặt')], ['transfer', L('Chuyển khoản')], ['app', L('Qua app')], ['refund', L('Đã hoàn')], ['einv', L('Có hoá đơn')]].map(([k, t]) => `<button class="btn sm" data-h="${k}">${t}</button>`).join('')}</nav>${BRANDS.length ? select(L('Thương hiệu'), 'obr', [['', L('Tất cả')], ...BRANDS.map((b) => [b.id, b.name])], OF.br || '') : ''}${select(L('Kênh bán'), 'och', [['', L('Tất cả')], ...srcs()], OF.ch)}</div><div id="ol"><p class="mut">${L('Đang tải…')}</p></div>`;
-  if (all) periodWire(() => { OF.list = null; vOrders(); });
+  if (all) periodWire(vOrders);
   acts(...(user.role === 'owner' ? [['dlog', L('Nhật ký xoá')]] : []), ...(can(user, 'sell') ? [`<a class="btn sm" id="new" href="#cashier" target="${matchMedia('(display-mode: standalone)').matches ? '_self' : '_blank'}">${L('Tạo đơn')}</a>`] : []));
   if ($('#dlog')) $('#dlog').onclick = delLog;
-  $('[name=och]').onchange = (e) => { OF.ch = e.target.value; drawOrders(); };
-  if ($('[name=obr]')) $('[name=obr]').onchange = (e) => { OF.br = e.target.value; drawOrders(); };
-  $('#oq').oninput = (e) => { OF.q = e.target.value; drawOrders(); };
-  document.querySelectorAll('[data-h]').forEach((b) => (b.onclick = () => { OF.how = b.dataset.h; drawOrders(); }));
-  drawOrders(); loadOrders();
+  const again = () => { OF.page = 1; loadOrders(); };
+  $('[name=och]').onchange = (e) => { OF.ch = e.target.value; again(); };
+  if ($('[name=obr]')) $('[name=obr]').onchange = (e) => { OF.br = e.target.value; again(); };
+  let wait; $('#oq').oninput = (e) => { OF.q = e.target.value; clearTimeout(wait); wait = setTimeout(again, 300); };
+  document.querySelectorAll('[data-h]').forEach((b) => (b.onclick = () => { OF.how = b.dataset.h; again(); }));
+  OF.page = 1; loadOrders();
 }
+// Mỗi lần chỉ lấy một trang đơn; tổng tiền do server tính. Trang đã xem giữ trong GC (gam.js): mở lại thì hiện ngay, cũ hơn 1 phút thì tải lại ngầm, cũ hơn 5 phút thì bỏ
 async function loadOrders() {
-  const [f, t] = spanNow(), d = OF.day = f, all = [], key = f + t; OF.key = key;
+  if (!$('#ol')) return;
+  if (SH !== '-' && !myStores().some((s) => s.id === SH)) SH = '';
+  const [f, t] = spanNow(), today = f === day() && t === day(), scope = coOf() || myCos().length ? coStores().map((s) => s.id).join(',') || 'store-khong-co' : '';
+  const base = 'o:' + new URLSearchParams({ ...(today ? {} : { from: f, to: t }), store: scope, ch: OF.ch, br: OF.br || '', how: OF.how, q: OF.q.trim() }).toString(), key = `${base}&pick=${SH}&size=${pgSize()}&page=${OF.page}`, now = Date.now();
+  GC.forEach((x, k) => now - x.at > 3e5 && GC.delete(k)); OF.key = key;
+  document.querySelectorAll('[data-h]').forEach((b) => b.setAttribute('aria-pressed', b.dataset.h === OF.how));
+  const old = GC.get(key), sums = GC.get(base); if (old && sums) { drawOrders(old.d, sums.d); if (now - old.at < GC_NEW && now - sums.at < GC_NEW) return; }
+  const needSum = !sums || now - sums.at >= GC_NEW; $('#ol').classList.toggle('busy', !old);
   try {
-    for (let skip = 0; ; skip += 500) {
-      const { orders } = await api('GET', `/orders?limit=500&food=1&skip=${skip}${f === day() && t === day() ? '' : `&from=${f}&to=${t}`}`); // chỉ bill ăn uống; đặt phòng, cho thuê xem ở tab Đặt phòng
-      if (OF.key !== key) return; // người dùng vừa đổi khoảng khác
-      all.push(...orders); if (orders.length < 500) break;
-    }
-    if (d === OF.day) { OF.list = all; drawOrders(); }
-  } catch (e) { if (d === OF.day && $('#ol')) { if (OF.list) toast(e.message, true); else $('#ol').innerHTML = `<p class="err">${esc(e.message)}</p>`; } }
+    const r = await api('GET', `/orders/page?${key.slice(2)}${needSum ? '' : '&sum=0'}`); GC.set(key, { at: Date.now(), d: r.orders }); if (r.sums) GC.set(base, { at: Date.now(), d: r.sums });
+    if (OF.key !== key || !$('#ol')) return; // người dùng vừa đổi trang hoặc đổi lọc
+    const s = GC.get(base)?.d || sums.d; if (!old || JSON.stringify([old.d, sums?.d]) !== JSON.stringify([r.orders, s])) drawOrders(r.orders, s); // tải lại ngầm mà không có gì mới thì không vẽ lại
+  } catch (e) { if (OF.key === key && $('#ol')) { if (old) toast(e.message, true); else $('#ol').innerHTML = `<p class="err">${esc(e.message)}</p>`; } } finally { if (OF.key === key) $('#ol')?.classList.remove('busy'); }
 }
 const storeOf = (o) => D.stores.find((s) => s.id === o.store);
 // Các dòng tiền trong ô cửa hàng: Gross − Giảm giá − Đã hoàn = Net; rồi trung bình một đơn và từng kênh.
@@ -113,29 +119,20 @@ const moneyTable = (rows, back) => {
 // Thanh toán hiện bằng biểu tượng (tiền mặt / chuyển khoản / qua app), rê chuột thấy chữ; không có cột Người bán cho gọn
 const PAY_ICON = { cash: '<path d="M3 7h18v10H3z"/><circle cx="12" cy="12" r="2.500"/><path d="M6 10v4M18 10v4"/>', transfer: '<path d="M3 10l9-6 9 6"/><path d="M5 10v9M9 10v9M15 10v9M19 10v9M3 19h18"/>', app: '<rect x="7" y="2.500" width="10" height="19" rx="2"/><path d="M11 18h2"/>' };
 const payIcon = (o) => { const k = o.type === 'app' || o.mode === 'app' ? 'app' : o.mode === 'transfer' ? 'transfer' : 'cash', t = L(METHOD[o.mode]); return `<svg class="pic ${k}" viewBox="0 0 24 24" aria-label="${esc(t)}"><title>${esc(t)}</title>${PAY_ICON[k]}</svg>`; };
-const orderGrid = (rows, key, empty, shop) => grid([[L('Số đơn'), 'k'], [L('Giờ'), 'num'], [L('Cửa hàng '), ''], [L('Kênh bán '), ''], [L('Số món'), 'n'], [L('Khách'), 'lo'], [L('Thanh toán '), 'c'], [L('Tạm tính'), 'n'], [L('Giảm'), 'n'], [L('Tổng'), 'n'], ['VAT', 'n'], [L('Hoa hồng'), 'n'], ['Net', 'n v']], rows.map((o, i) => ({ attr: `data-${key}="${i}"`, off: !!o.refund_at, c: [`${shortNo(o)}${o.no && o.label ? ` <small>Offline #${esc(o.label)}</small>` : ''}`, (oMulti() ? `<small class="mut">${esc(o.day.slice(8))}/${esc(o.day.slice(5, 7))}</small> ` : '') + `${timeOf(o.at)}<br><small class="mut byw">${esc(o.seller || '')}${chatBtn(o.seller, o.uid || '', '#' + String(o.no).padStart(3, '0') + ' ' + dm2(o.day))}</small>`, esc(shop(o)), `${brandChip(o)}${brandOf(o) ? ' ' : ''}${chChip(sourceOf(o).replace(/\s*·\s*(Bàn|Table)\s+\S+$/, ''))}${o.app_id ? ` <small>${esc(o.app_id)}</small>` : ''}`, /* bảng Đơn hàng không cần số bàn, chi tiết đơn vẫn có */ String(o.lines.reduce((n, l) => n + (l.hour ? 1 : l.qty || 0), 0)), `${esc(o.client_name || o.client_phone || o.buyer?.legal || '')}${o.einv_no ? ` ${pill('HĐ ' + esc(o.einv_no), 'ok')}` : o.buyer ? ` ${pill(L('HĐ công ty'), '')}` : ''}`, o.refund_at ? pill(L('Đã hoàn'), 'bad') : payIcon(o), money(o.total + (o.discount || 0)), o.discount ? '−' + money(o.discount) : '', money(o.total), o.vat ? '−' + money(o.vat) : '', feeOf(o) ? '−' + money(feeOf(o)) : '', money(o.total - (o.vat || 0) - feeOf(o))] })), empty, 'sm og');
-function drawOrders() {
-  if (!$('#ol')) return;
-  document.querySelectorAll('[data-h]').forEach((b) => b.setAttribute('aria-pressed', b.dataset.h === OF.how));
-  if (!OF.list) return;
-  const q = plain(OF.q).trim(), no = q.match(/^#?0*(\d{1,4})$/)?.[1];
-  // Đơn chỉ có đặt phòng, thiết bị không nằm ở trang Đơn hàng: xem và tính riêng ở Bán hàng › Đặt phòng
-  const svcIds = new Set(D.items.filter((i) => D.cats.find((c) => c.id === i.cat)?.service).map((i) => i.id)), onlyBook = (o) => o.lines.length > 0 && o.lines.every((l) => l.book || svcIds.has(l.item));
-  const all = OF.list.filter((o) => !onlyBook(o) && inCo(storeOf(o)) && (!OF.ch || o.ch === OF.ch) && (!OF.br || o.brand === OF.br) && (!OF.how || (OF.how === 'refund' ? o.refund_at : OF.how === 'einv' ? (o.einv_no || o.buyer) && !o.refund_at : (o.mode === OF.how || o.type === OF.how) && !o.refund_at)) && (!q || ((no && String(o.no) === no) || (!no || o.app_id) && plain([o.label, o.memo, sourceOf(o), o.app_id, o.seller, o.client_name, o.client_phone, o.einv_no, o.buyer?.legal, o.buyer?.tax, ...o.lines.map(itemName)].join(' ')).includes(q))));
-  // Thẻ tổng theo cửa hàng, bên trong chia theo kênh, tính theo các ô lọc đang chọn. Bấm thẻ để xem đơn của cửa hàng đó, bấm lại để đóng. Tìm đơn thì tìm ở mọi cửa hàng.
-  const at = (o) => storeOf(o)?.id || '-', sum = (l) => l.reduce((s, o) => s + o.total, 0), vsum = (l) => l.reduce((s, o) => s + (o.vat || 0), 0), fsum = (l) => l.reduce((s, o) => s + feeOf(o), 0), counted = all.filter((o) => OF.how === 'refund' || !o.refund_at);
-  const shops = [...coStores().filter((s) => s.active || all.some((o) => o.store === s.id)), ...(all.some((o) => at(o) === '-') ? [{ id: '-', name: L('Chưa có cửa hàng') }] : [])].filter((s) => !user.store || user.role === 'owner' || s.id === user.store);
-  if (!shops.some((s) => s.id === SH)) SH = '';
-  const byCh = (l) => [...l.reduce((m, o) => m.set(o.ch, [...(m.get(o.ch) || []), o]), new Map())].map(([ch, r]) => ({ ch, ch_name: r[0].ch_name, n: r.length, total: sum(r), vat: vsum(r), fee: fsum(r) }));
-  const box = (id, name, l, backs) => ({ id, name, x: { n: l.length, total: sum(l), vat: vsum(l), fee: fsum(l), fx: l.reduce((s, o) => s + (o.refund_at ? 0 : o.fee_x || 0), 0), off: [...l, ...backs].reduce((t, o) => t + o.discount, 0), backs: backs.length, back: sum(backs) }, ch: byCh(l), n: L('{0} đơn', l.length), big: money(OF.how === 'refund' ? sum(l) : sum(l) - vsum(l) - fsum(l)), ...(OF.how === 'refund' ? { title: L('Đã hoàn'), lines: byChannel(byCh(l)) } : { title: 'Net', lines: moneyLines({ n: l.length, total: sum(l), vat: vsum(l), fee: fsum(l), off: [...l, ...backs].reduce((t, o) => t + o.discount, 0), backs: backs.length, back: sum(backs) }, byCh(l)) }) });
-  const back = all.filter((o) => o.refund_at);
-  const sums = withTotal(box('', L('Tổng'), counted, back), shops.map((s) => box(s.id, s.name, counted.filter((o) => at(o) === s.id), back.filter((o) => at(o) === s.id))));
-  $('#os').innerHTML = storeBox(sums);
-  boxClick(drawOrders);
-  const rows = all.filter((o) => !SH || at(o) === SH);
-  const live = rows.filter((o) => !o.refund_at), gone = rows.length - live.length;
-  $('#ol').innerHTML = `<p class="mut">${L('{0} đơn', live.length)} · <b class="num">${money(sum(live))}</b>${gone ? ` · ${L('{0} đơn đã hoàn', gone)}` : ''}</p>${orderGrid(rows, 'o', OF.list.length ? L('Không có đơn nào khớp') : L('Chưa có đơn nào'), (o) => storeOf(o)?.name || '')}`;
-  document.querySelectorAll('[data-o]').forEach((b) => (b.onclick = () => detail(rows[b.dataset.o], loadOrders, { cfg: cfgAt(D.cfg, storeOf(rows[b.dataset.o])), place: storeOf(rows[b.dataset.o])?.name, owner: can(user, 'refund') })));
+const orderGrid = (rows, key, empty, shop, srv) => grid([[L('Số đơn'), 'k'], [L('Giờ'), 'num'], [L('Cửa hàng '), ''], [L('Kênh bán '), ''], [L('Số món'), 'n'], [L('Khách'), 'lo'], [L('Thanh toán '), 'c'], [L('Tạm tính'), 'n'], [L('Giảm'), 'n'], [L('Tổng'), 'n'], ['VAT', 'n'], [L('Hoa hồng'), 'n'], ['Net', 'n v']], rows.map((o, i) => ({ attr: `data-${key}="${i}"`, off: !!o.refund_at, c: [`${shortNo(o)}${o.no && o.label ? ` <small>Offline #${esc(o.label)}</small>` : ''}`, (oMulti() ? `<small class="mut">${esc(o.day.slice(8))}/${esc(o.day.slice(5, 7))}</small> ` : '') + `${timeOf(o.at)}<br><small class="mut byw">${esc(o.seller || '')}${chatBtn(o.seller, o.uid || '', '#' + String(o.no).padStart(3, '0') + ' ' + dm2(o.day))}</small>`, esc(shop(o)), `${brandChip(o)}${brandOf(o) ? ' ' : ''}${chChip(sourceOf(o).replace(/\s*·\s*(Bàn|Table)\s+\S+$/, ''))}${o.app_id ? ` <small>${esc(o.app_id)}</small>` : ''}`, /* bảng Đơn hàng không cần số bàn, chi tiết đơn vẫn có */ String(o.lines.reduce((n, l) => n + (l.hour ? 1 : l.qty || 0), 0)), `${esc(o.client_name || o.client_phone || o.buyer?.legal || '')}${o.einv_no ? ` ${pill('HĐ ' + esc(o.einv_no), 'ok')}` : o.buyer ? ` ${pill(L('HĐ công ty'), '')}` : ''}`, o.refund_at ? pill(L('Đã hoàn'), 'bad') : payIcon(o), money(o.total + (o.discount || 0)), o.discount ? '−' + money(o.discount) : '', money(o.total), o.vat ? '−' + money(o.vat) : '', feeOf(o) ? '−' + money(feeOf(o)) : '', money(o.total - (o.vat || 0) - feeOf(o))] })), empty, 'sm og', srv);
+// rows: một trang đơn; sums: tổng theo cửa hàng + kênh của mọi đơn khớp bộ lọc. Thẻ tổng chia theo kênh, bấm thẻ để xem đơn của cửa hàng đó
+function drawOrders(rows, sums) {
+  if (!$('#ol')) return; const back = OF.how === 'refund', F = ['n', 'total', 'vat', 'fee', 'fx', 'off', 'backs', 'back'];
+  const add = (l) => l.reduce((a, r) => { F.forEach((k) => (a[k] += r[k] || 0)); return a; }, Object.fromEntries(F.map((k) => [k, 0]))), at = (id) => sums.filter((r) => r.store === id);
+  const byCh = (l) => [...l.reduce((m, r) => m.set(r.ch, [...(m.get(r.ch) || []), r]), new Map())].map(([ch, r]) => { const x = add(r); return { ch, ch_name: r[0].ch_name, n: back ? x.backs : x.n, total: back ? x.back : x.total, vat: back ? 0 : x.vat, fee: back ? 0 : x.fee }; }).filter((c) => c.n);
+  const box = (id, name, l) => { const x = add(l), n = back ? x.backs : x.n; return { id, name, n: L('{0} đơn', n), big: money(back ? x.back : netX(x)), ...(back ? { title: L('Đã hoàn'), lines: byChannel(byCh(l)) } : { title: 'Net', lines: moneyLines({ ...x, fx: 0 }, byCh(l)) }) }; };
+  const shops = [...coStores().filter((s) => s.active || at(s.id).length), ...(at('-').length ? [{ id: '-', name: L('Chưa có cửa hàng') }] : [])].filter((s) => !user.store || user.role === 'owner' || s.id === user.store);
+  const go = () => { OF.page = 1; loadOrders(); };
+  $('#os').innerHTML = storeBox(withTotal(box('', L('Tổng'), sums), shops.map((s) => box(s.id, s.name, at(s.id))))); boxClick(go);
+  const x = add(SH ? at(SH) : sums), n = x.n + x.backs, any = OF.ch || OF.br || OF.how || OF.q.trim();
+  $('#ol').innerHTML = `<p class="mut">${L('{0} đơn', x.n)} · <b class="num">${money(x.total)}</b>${x.backs ? ` · ${L('{0} đơn đã hoàn', x.backs)}` : ''}</p>${orderGrid(rows, 'o', any ? L('Không có đơn nào khớp') : L('Chưa có đơn nào'), (o) => storeOf(o)?.name || '', { n, cur: OF.page })}`;
+  $('#ol .tb').turn = (p) => { OF.page = p; loadOrders(); };
+  document.querySelectorAll('[data-o]').forEach((b) => (b.onclick = () => { const o = rows[b.dataset.o]; detail(o, loadOrders, { cfg: cfgAt(D.cfg, storeOf(o)), place: storeOf(o)?.name, owner: can(user, 'refund') }); }));
 }
 
 // ---- Đơn dịch vụ: phòng họp, TV... khách đặt trên trang đặt món. Sắp tới ở trên, đã qua 30 ngày ở dưới ----

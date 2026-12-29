@@ -335,6 +335,28 @@ const places = (url, u) => {
   const l = ask.length ? ask.filter((x) => mine.includes(x)) : mine;
   return JSON.stringify(l.length ? l : ['-']);
 };
+// Trang Đơn hàng: trả đúng một trang đơn, kèm tổng tiền theo cửa hàng + kênh (sum=0 thì bỏ, khi chỉ chuyển trang). Lọc và tìm làm ở đây, máy không tải cả tháng.
+// pick: cửa hàng đang chọn trong danh sách ('-' là bill không thuộc cửa hàng nào); tổng thì luôn đủ mọi cửa hàng trong store
+async function orderPage(DB, url, u) {
+  need(u, 'sell', 'orders', 'report');
+  const p = (k) => (url.searchParams.get(k) || '').slice(0, 80), [from, to] = range(url, u), at = places(url, u), size = Math.min(100, Math.max(5, Number(p('size')) || 15)), page = Math.max(1, Math.floor(Number(p('page')) || 1)), how = p('how'), pick = p('pick');
+  const EINV = "FROM einvs e WHERE e.oid = o.id AND e.st = 'ok' AND e.kind <> 'cancel' AND e.no IS NOT NULL AND NOT EXISTS (SELECT 1 FROM einvs x WHERE x.of_id = e.id AND x.kind = 'cancel' AND x.st = 'ok') ORDER BY e.done_at DESC LIMIT 1", INV = `(SELECT COALESCE(e.series || ' ', '') || e.no ${EINV})`;
+  const W = [`o.day BETWEEN ?1 AND ?2 AND (?3 = '[]' OR o.store IN (SELECT value FROM json_each(?3))) AND NOT (${BK_SQL})`], v = [from, to, at], add = (sql, x) => { v.push(x); W.push(sql.replaceAll('?', '?' + v.length)); };
+  if (p('ch')) add('o.ch = ?', p('ch')); if (p('br')) add('o.brand = ?', p('br'));
+  if (how === 'refund') W.push('o.refund_at IS NOT NULL'); else if (how === 'einv') W.push(`o.refund_at IS NULL AND (o.buyer IS NOT NULL OR ${INV} IS NOT NULL)`); else if (how) add('o.refund_at IS NULL AND (o.mode = ? OR o.type = ?)', how);
+  const q = plain(p('q')).trim();
+  if (q) { // tìm không dấu nên so chữ ở đây, từng đợt 5.000 bill, chỉ lấy các cột cần tìm. Gõ số tới 4 chữ số là tìm đúng số đơn (hoặc mã app)
+    const no = q.match(/^#?0*(\d{1,4})$/)?.[1], ids = [], sql = `SELECT o.id, o.no, o.app_id, COALESCE(o.label, '') || ' ' || COALESCE(o.memo, '') || ' ' || COALESCE(o.ch_name, '') || ' ' || COALESCE(o.app_id, '') || ' ' || COALESCE(o.seller, '') || ' ' || COALESCE(c.name, '') || ' ' || COALESCE(c.phone, '') || ' ' || COALESCE(${INV}, '') || ' ' || COALESCE(o.buyer ->> 'legal', '') || ' ' || COALESCE(o.buyer ->> 'tax', '') || ' ' || COALESCE((SELECT GROUP_CONCAT((l.value ->> 'name') || COALESCE(' (' || (l.value ->> 'size') || ')', ''), ' ') FROM json_each(o.lines) l), '') t FROM orders o LEFT JOIN clients c ON c.id = o.client WHERE ${W.join(' AND ')} ORDER BY o.day DESC, o.at DESC, o.id LIMIT 5000 OFFSET `;
+    for (let skip = 0; skip < 100000; skip += 5000) { const { results } = await DB.prepare(sql + skip).bind(...v).all(); for (const r of results) if ((no && String(r.no) === no) || ((!no || r.app_id) && plain(r.t).includes(q))) ids.push(r.id); if (results.length < 5000) break; }
+    if (ids.length > 40000) throw bad('Khớp quá nhiều đơn, chọn khoảng ngày ngắn hơn'); // giới hạn cỡ tham số của database
+    add('o.id IN (SELECT value FROM json_each(?))', JSON.stringify(ids));
+  }
+  const all = W.join(' AND '), sv = v.slice(), known = "(SELECT id FROM stores)"; if (pick === '-') W.push(`(o.store IS NULL OR o.store NOT IN ${known})`); else if (pick) add('o.store = ?', pick);
+  const list = DB.prepare(`SELECT o.*, c.name client_name, c.phone client_phone, ${INV} einv_no FROM orders o LEFT JOIN clients c ON c.id = o.client WHERE ${W.join(' AND ')} ORDER BY o.day DESC, o.at DESC, o.id LIMIT ${size} OFFSET ${(page - 1) * size}`).bind(...v);
+  const sums = DB.prepare(`SELECT CASE WHEN o.store IN ${known} THEN o.store ELSE '-' END store, o.ch, MAX(o.ch_name) ch_name, COUNT(*) - COUNT(o.refund_at) n, COALESCE(SUM(CASE WHEN o.refund_at IS NULL THEN o.total END), 0) total, COALESCE(SUM(CASE WHEN o.refund_at IS NULL THEN o.vat END), 0) vat, COALESCE(SUM(CASE WHEN o.refund_at IS NULL THEN o.fee END), 0) fee, COALESCE(SUM(CASE WHEN o.refund_at IS NULL THEN o.fee_x END), 0) fx, COALESCE(SUM(o.discount), 0) off, COUNT(o.refund_at) backs, COALESCE(SUM(CASE WHEN o.refund_at IS NOT NULL THEN o.total END), 0) back FROM orders o WHERE ${all} GROUP BY 1, 2`).bind(...sv);
+  const r = await DB.batch(p('sum') === '0' ? [list] : [list, sums]);
+  return json({ orders: r[0].results.map(orderOut), ...(r[1] ? { sums: r[1].results } : {}) });
+}
 function range(url, u) {
   const today = dayOf(Date.now()), from = url.searchParams.get('from') || today, to = url.searchParams.get('to') || today;
   if (!DAY.test(from) || !DAY.test(to) || from > to) throw bad('Khoảng ngày không hợp lệ');
@@ -518,6 +540,7 @@ async function route(req, env, url, log = {}) {
       await tellUser(env, to.id); return json({ msg: m, th, with: to });
     }
     case 'GET /orders': {
+      if (b === 'page') return orderPage(DB, url, u);
       need(u, 'sell', 'orders', 'report');
       const [from, to] = range(url, u), limit = Math.min(500, Math.max(1, Number(url.searchParams.get('limit')) || 100)), skip = Math.max(0, Number(url.searchParams.get('skip')) || 0);
       const at = places(url, u), one = url.searchParams.get('id');

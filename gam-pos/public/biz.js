@@ -22,11 +22,11 @@ const ing = (i) => byId(B.ings, i), dec = (v) => Number(String(v).trim().replace
 const packOf = (i) => i.pack_name || (i.pack > 1 ? L('gói') : i.unit), pct2 = (v) => (+v || 0).toLocaleString(LANG === 'en' ? 'en-US' : 'vi-VN', { minimumFractionDigits: 2, maximumFractionDigits: 2 }) + '%', pctOf = (a, b) => (b ? pct2((a * 100) / b) : ''); // % luôn 2 số lẻ để các cột thẳng hàng
 // 2500 g với gói 1000 g hiện là "2,5 gói"; số gốc nằm bên cạnh
 const qtyOf = (q, i) => (i.pack > 1 ? `${numOf(q / i.pack)} ${esc(packOf(i))} <small>${numOf(q, 0)} ${esc(i.unit)}</small>` : `${numOf(q)} ${esc(i.unit)}`);
-const loadB = async () => (B = await api('GET', '/biz'));
+const loadB = async () => (B = await get('/biz'));
 // Tải rồi vẽ vào #sv. Đổi trang hay đổi bộ lọc giữa chừng thì bỏ kết quả cũ
 async function show(paths, draw) {
   const el = $('#sv'), mark = () => [tab, RP, MO, SH, coOf()].join(), m = mark(); if (!el.innerHTML) el.innerHTML = `<p class="mut">${L('Đang tải…')}</p>`;
-  try { const d = await Promise.all(paths.map((p) => (p === 'biz' ? loadB() : api('GET', p)))); if (m === mark() && $('#sv') === el) draw(...d); } catch (e) { if ($('#sv') === el) el.innerHTML = `<p class="err">${esc(e.message)}</p>`; }
+  try { const d = await Promise.all(paths.map((p) => (p === 'biz' ? loadB() : get(p)))); if (m === mark() && $('#sv') === el) draw(...d); } catch (e) { if ($('#sv') === el) el.innerHTML = `<p class="err">${esc(e.message)}</p>`; }
 }
 // Bộ lọc dùng chung: khoảng ngày như Báo cáo, tháng, cửa hàng
 const spanQ = () => { const [f, t] = spanNow(); return `from=${f}&to=${t}`; };
@@ -522,7 +522,7 @@ function editExp(x, ads = x ? isAds(x.cat) : EXK === 'ads') {
 // Báo cáo trong Dashboard: doanh thu (loadReport ghi vào #rpick, #rv), món bán và theo giờ (một lần gọi /analytics)
 async function loadDash() {
   const key = RP + RF + RT + storeQuery(); loadReport();
-  try { const { items, hours, basket } = await api('GET', `/analytics?${spanQ()}&store=${storeQuery()}`); if (key !== RP + RF + RT + storeQuery() || !$('#rprod')) return; $('#rprod').innerHTML = basketHtml(basket) + productsHtml(items) + marginHtml(items); $('#rhour').innerHTML = hoursHtml(hours); layoutRep(); /* mỗi bảng một ô riêng, chảy vào lưới 2 cột cùng các ô báo cáo */ } catch (e) { if ($('#rprod')) $('#rprod').innerHTML = `<p class="err">${esc(e.message)}</p>`; }
+  try { const { items, hours, basket } = await get(`/analytics?${spanQ()}&store=${storeQuery()}`); if (key !== RP + RF + RT + storeQuery() || !$('#rprod')) return; $('#rprod').innerHTML = basketHtml(basket) + productsHtml(items) + marginHtml(items); $('#rhour').innerHTML = hoursHtml(hours); layoutRep(); /* mỗi bảng một ô riêng, chảy vào lưới 2 cột cùng các ô báo cáo */ } catch (e) { if ($('#rprod')) $('#rprod').innerHTML = `<p class="err">${esc(e.message)}</p>`; }
 }
 // Bán kèm (giỏ hàng): mỗi bill mấy món, bill có nhóm nào, size/topping, cặp món hay mua chung — nằm đầu cột phải của Báo cáo, theo kỳ đang chọn
 function basketHtml(b) {

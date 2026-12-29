@@ -168,3 +168,4 @@ Object.assign(EN, { 'Thêm lựa chọn': 'More' });
 Object.assign(EN, { 'In bill': 'Print bill' });
 Object.assign(EN, { 'Để trống là thu đúng giá niêm yết. Gõ thấp hơn thì phần chênh ghi thành giảm giá trên bill.': 'Leave empty to charge the list price. A lower number is recorded as a discount on the bill.', 'Lúc hoàn tất chỉ thu phần còn lại.': 'Only the rest is collected on completion.', 'Thông tin món': 'Item details', 'Topping, combo, giá vốn': 'Toppings, combo, cost' });
 Object.assign(EN, { 'Bộ lọc': 'Filters', 'Xong': 'Done' });
+Object.assign(EN, { 'Khớp quá nhiều đơn, chọn khoảng ngày ngắn hơn': 'Too many matches, pick a shorter period' });

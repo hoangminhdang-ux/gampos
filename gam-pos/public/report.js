@@ -91,7 +91,7 @@ function vReport() {
 async function loadReport() {
   const key = RP + RF + RT + storeQuery(), q = new URLSearchParams({ store: storeQuery(), ...Object.fromEntries(spanNow().map((d, i) => [['from', 'to'][i], d])), ...($('#drep') ? Object.fromEntries(spanPrev().map((d, i) => [['pf', 'pt'][i], d])) : {}) }).toString();
   try {
-    const [r, { orders }] = await Promise.all([api('GET', '/report?' + q), $('#drep') ? { orders: [] } : api('GET', `/orders?${q}&limit=30`)]);
+    const [r, { orders }] = await Promise.all([get('/report?' + q), $('#drep') ? { orders: [] } : get(`/orders?${q}&limit=30`)]);
     if (key !== RP + RF + RT + storeQuery() || !$('#rv')) return;
     RL = r.stores; const shop = (o) => byId(RL, o.store)?.name || L('Chưa có cửa hàng'), count = (x) => x.n.toLocaleString('vi-VN');
     // Gộp các kênh trùng nhau khi cộng nhiều cửa hàng
