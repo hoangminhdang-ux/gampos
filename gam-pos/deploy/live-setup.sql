@@ -275,3 +275,4 @@
 -- 29/12/2026 bản 5d97f499 (không đổi DB): Đặt phòng › bảng "Đặt phòng sắp tới" luôn hiện (tên bảng ở cột đầu), nằm trên hộp Lịch tuần; cọc = 100% tổng (lúc đặt hay nhập cọc sau) thì tự ghi bill ngày đó (fullBill trong staff.js).
 -- 7fc0459c: Sắp tới: vòng tròn đếm ngược (ngày/giờ) cạnh ngày, số đơn + ngày tạo cột đầu
 -- c33414b7: Dashboard ô Bán kèm + Hay mua chung (GET /analytics basket); Tin nhắn cuộc Hệ thống cho quản lý (gaps, bấm nhảy trang)
+-- 1c2b77bd: Dashboard trái doanh thu / phải bill và món, bỏ Cần bổ sung (Tin nhắn › Hệ thống); mobile: bảng gọn, P&L, báo cáo vừa khung
