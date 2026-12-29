@@ -124,6 +124,10 @@ export async function bizRoute(key, b, c, u, url, h) {
       if (!r.meta.changes) throw new Stop(409, 'Đã mở ca rồi');
       return json({ id: d.id, by, at: now, open: counted, want, diff });
     }
+    case 'DELETE /tills': { // Chủ/Quản lý xoá một lần kết ca ghi nhầm (kết ca thử, gom nhầm dữ liệu cũ). Ca mở của lần đó cũng xoá để không mở lại; bill không đụng
+      if (u.role !== 'owner') throw new Stop(403, 'Chỉ Quản lý xoá được kết ca'); const tid = id(b), row = await DB.prepare('SELECT id, store, at FROM tills WHERE id = ?').bind(tid).first(); if (!row) throw new Stop(404, 'Không thấy lần kết ca này');
+      await DB.batch([DB.prepare('DELETE FROM till_opens WHERE till = ?').bind(tid), DB.prepare('DELETE FROM tills WHERE id = ?').bind(tid)]); return json({ ok: true });
+    }
     case 'GET /tills': { need(u, 'money'); const [f, t] = range(); const ids = JSON.stringify(await sids()); return json({ rows: (await DB.prepare(`SELECT * FROM tills WHERE day BETWEEN ? AND ? AND store IN ${IN} ORDER BY at DESC`).bind(f, t, ids).all()).results, open: (await DB.prepare(`SELECT s.* FROM till_opens s WHERE s.till IS NULL AND s.store IN ${IN} AND s.at > COALESCE((SELECT MAX(at) FROM tills WHERE store = s.store), 0) ORDER BY s.at DESC`).bind(ids).all()).results }); }
     // ---- Nguyên liệu, nhà cung cấp, công thức ----
     case 'GET /biz': {
