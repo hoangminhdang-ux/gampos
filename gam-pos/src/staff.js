@@ -567,12 +567,12 @@ export async function staffRoute(key, b, c, u, url, h) {
     }
     // ---- Đơn dịch vụ (phòng họp, TV...) khách đặt trên trang đặt món: 30 ngày qua và sắp tới ----
     case 'GET /svcorders': {
-      if (!can(u, 'orders') && !can(u, 'report')) throw new Stop(403, 'Không có quyền xem đơn');
+      if (!can(u, 'orders') && !can(u, 'report') && !can(u, 'sell')) throw new Stop(403, 'Không có quyền xem đơn'); // thu ngân: xem giờ nào đã có người đặt
       const { results } = await DB.prepare(`SELECT k.id, k.oid, k.store, k.item, k.name, k.day, k.t1, k.t2, k.at, w.no, w.name client, w.phone, w.st, w.pay, w.total, w.lines, w.memo, w.by, (SELECT 1 FROM orders o WHERE o.id = k.oid) done FROM bookings k JOIN web_orders w ON w.id = k.oid WHERE k.t2 > ?1 AND (?2 = '' OR k.store = ?2) ORDER BY k.t1`).bind(Date.now() - 30 * 864e5, mine && u.store ? u.store : '').all();
       return json({ rows: results.map(({ lines, ...r }) => ({ ...r, note: JSON.parse(lines || '[]').find((l) => l.item === r.item)?.note || '' })) });
     }
     case 'POST /svcorders': { // Quản lý đặt giúp khách (gọi điện, nhắn tin): giữ chỗ, khách tới quán trả ở quầy
-      if (!can(u, 'orders')) throw new Stop(403, 'Không có quyền tạo đơn');
+      if (!can(u, 'orders') && !can(u, 'sell')) throw new Stop(403, 'Không có quyền tạo đơn'); // thu ngân đặt giúp khách tại quầy
       const d = await body(), sto = await store(d.store), hrs = Number(d.hours), now = Date.now();
       if (mine && u.store && sto !== u.store) throw new Stop(403, 'Chỉ đặt được cho cửa hàng của bạn');
       // Một đơn chọn được nhiều dịch vụ cùng giờ: vài phòng, kèm TV

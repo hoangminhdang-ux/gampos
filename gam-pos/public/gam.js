@@ -2,6 +2,7 @@
 const $ = (s, r = document) => r.querySelector(s);
 const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]);
 const money = (n) => Math.round(Number(n) || 0).toLocaleString('vi-VN') + 'đ';
+const byId = (a, i) => a.find((x) => x.id === i);
 const plain = (s) => String(s || '').toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/đ/g, 'd'); // bỏ dấu để tìm
 const hit = (text, q) => { const t = plain(text); return plain(q).split(/\s+/).filter(Boolean).every((w) => t.includes(w)); }; // mọi chữ gõ đều có trong text, không phân biệt dấu
 const parseMoney = (s) => Number(String(s).replace(/\D/g, '')) || 0;
@@ -642,3 +643,34 @@ function vietqr(cfg, amount, memo) { const q = qrcode(0, 'M'); q.addData(vietqrT
 // Đường link bill điện tử của một đơn: khách quét mã QR là mở trang đơn trên web của quán (món nào xong, tiền, giảm giá)
 const billLink = (cfg, o) => (cfg.web && o?.id && !o.app ? cfg.web + '?don=' + o.id : '');
 const billQr = (cfg, o) => { const u = billLink(cfg, o); return u && typeof qrcode === 'function' ? `<div class="qrc"><img alt="" src="${qrPic(u, 6)}"><span>${L('Quét mã để nhận bill trên điện thoại')}</span></div>` : ''; };
+
+// ---- Đặt phòng theo giờ: giờ mở cửa của các quán và form đặt phòng, dùng chung Admin (Bán hàng › Đặt phòng) và Cashier (nhóm Đặt phòng) ----
+const svcHours = (ids) => { const l = (typeof D !== 'undefined' ? D.stores : stores).filter((s) => s.active && (ids ? ids.includes(s.id) : s.booking)), mins = (t) => { const [h, m] = String(t || '').split(':').map(Number); return h * 60 + (m || 0); }; const o = l.filter((s) => s.open && s.close); if (!o.length) return [6.5, 21]; return [Math.min(...o.map((s) => mins(s.open))) / 60, Math.max(...o.map((s) => (mins(s.close) > mins(s.open) ? mins(s.close) : 24 * 60))) / 60]; };
+// Cùng một form cho Admin và Cashier. fix: { store, done(id) } — Cashier: cố định quán đang bán, đặt xong gọi done để thu tiền, in bill ngay
+async function svcPop(pre = '', fix = null) { // pre: phòng chọn sẵn (bấm Đặt phòng từ danh sách phòng)
+  const [m0, { rows }] = await Promise.all([api('GET', '/menu'), api('GET', '/svcorders')]), sc = m0.cats.filter((c) => c.service), list = m0.items.filter((i) => sc.some((c) => c.id === i.cat) && i.unit !== 'month'); // phòng, tầng cho thuê tháng không đặt theo giờ
+  if (!list.length) return toast(L('Chưa có phòng. Bấm Quản lý phòng & thiết bị để thêm.'), true);
+  const today = new Date(Date.now() + 7 * 36e5).toISOString().slice(0, 10), has = (i, s) => !Object.keys(i.sold || {}).length || !!i.sold[s]?.length, allShops = fix ? (typeof D !== 'undefined' ? D.stores : stores).filter((s) => s.id === fix.store) : myStores(), shops = allShops.filter((s) => list.some((i) => has(i, s.id))), times = [], on = new Set(pre && list.some((i) => i.id === pre) ? [pre] : []);
+  const [o1, o2] = svcHours(shops.map((s) => s.id)); for (let m = Math.round(o1 * 60 / 30) * 30; m <= o2 * 60 - 60; m += 30) times.push(`${String(m / 60 | 0).padStart(2, '0')}:${String(m % 60).padStart(2, '0')}`); // bắt đầu trong giờ mở cửa, ít nhất một giờ trước giờ đóng
+  if (!shops.length) return toast(L('Cửa hàng này chưa có phòng nào'), true);
+  const pop = popup({ title: L('Thêm đặt phòng'), body: `${shops.length > 1 ? select(L('Cửa hàng'), 'store', shops.map((s) => [s.id, s.name]), (pre && shops.find((s) => has(byId(list, pre), s.id))?.id) || (shops.some((s) => s.id === SH) ? SH : shops[0].id)) : ''}${field(L('Ngày'), 'day', today, `type="date" ${can(user, 'refund') ? '' : `min="${today}"`}`)}<div class="two">${select(L('Bắt đầu'), 't', times.map((t) => [t, t]), '09:00')}${select(L('Số giờ'), 'hours', [1, 2, 3, 4, 5, 6, 8, 10, 12].map((h) => [String(h), h + ' ' + L('giờ')]), '2')}</div><div class="f"><span>${L('Phòng, thiết bị (chọn được nhiều)')}</span><div id="spk"></div></div>${field(L('Tên khách'), 'name', '', 'maxlength="40"')}${field(L('Số điện thoại'), 'phone', '', 'type="tel" maxlength="16"')}${field(L('Ghi chú'), 'note', '', 'maxlength="60"')}<div class="two"><label class="f"><span>${L('Giá thực thu (đ)')}</span><input name="price" ${VND} placeholder="${L('Theo niêm yết')}"></label>${field(L('Lý do giảm (nếu thu thấp hơn niêm yết)'), 'why', '', 'maxlength="90" placeholder="Khách quen, thuê dài…"')}</div><p class="mut" id="pxh">${L('Để trống là thu đúng giá niêm yết. Gõ số thấp hơn thì phần chênh ghi thành giảm giá trên bill, Gross vẫn theo niêm yết. Chương trình bên Marketing › Cho thuê vẫn tự áp khi thu tiền.')}</p>`,
+    buttons: [{ label: L('Huỷ'), act: () => pop.close() }, { label: L('Đặt chỗ'), cls: 'main', act: async () => {
+      if (!on.size) throw new Error(L('Chọn ít nhất một phòng hoặc TV'));
+      const px = parseMoney(val(m, 'price')); if (px && px < listSum() && !val(m, 'why').trim()) throw new Error(L('Nhập lý do giảm'));
+      const r = await api('POST', '/svcorders', { items: [...on], store: at(), day: val(m, 'day'), t: val(m, 't'), hours: Number(val(m, 'hours')), name: val(m, 'name'), phone: val(m, 'phone'), note: val(m, 'note'), price: px || 0, why: val(m, 'why') });
+      pop.close(); toast(L('Đã đặt chỗ')); if (fix?.done) fix.done(r.id); else vSvc(); } }] });
+  const m = pop.main, at = () => ($('[name=store]', m) ? val(m, 'store') : shops[0].id), go = $('.btn.main', pop.el);
+  const fill = () => { // quán không có thì ẩn, giờ đó có người đặt rồi thì khoá lại
+    const s = at(), h = Number(val(m, 'hours')), t1 = Date.parse(`${val(m, 'day')}T${val(m, 't')}:00+07:00`), t2 = t1 + h * 36e5, hm = (t) => new Date(t + 7 * 36e5).toISOString().slice(11, 16);
+    const busy = (i) => rows.find((r) => r.item === i.id && r.store === s && r.st !== 'no' && r.t1 < t2 && r.t2 > t1), show = list.filter((i) => has(i, s));
+    for (const x of [...on]) { const i = show.find((y) => y.id === x); if (!i || busy(i)) on.delete(x); }
+    // Ô chọn gọn như chips: tên · giá, cái nào trùng giờ thì mờ và không bấm được
+    $('#spk', m).innerHTML = sc.map((c) => [c, show.filter((i) => i.cat === c.id)]).filter(([, l]) => l.length).map(([c, l]) => `<p class="lab">${esc(c.name)}</p><div class="opts">${l.map((i) => { const b = busy(i); return `<button type="button" data-v="${esc(i.id)}" aria-pressed="${on.has(i.id)}" ${b ? 'disabled' : ''} title="${b ? esc(L('Đã đặt {0}', `${hm(b.t1)}–${hm(b.t2)}`)) : ''}">${esc(i.name)} <small>${b ? L('Đã đặt {0}', `${hm(b.t1)}–${hm(b.t2)}`) : `${money(i.price)}${i.unit === 'hour' ? `/${L('giờ')}` : ''}`}</small></button>`; }).join('')}</div>`).join('');
+    m.querySelectorAll('#spk [data-v]').forEach((x) => (x.onclick = () => { const v = x.dataset.v, now = x.getAttribute('aria-pressed') !== 'true'; x.setAttribute('aria-pressed', String(now)); now ? on.add(v) : on.delete(v); sum(); })); sum();
+  };
+  const listSum = () => [...on].reduce((t, x) => { const i = byId(list, x); return t + i.price * (i.unit === 'hour' ? Number(val(m, 'hours')) : 1); }, 0);
+  const sum = () => { const n = listSum(), px = parseMoney(val(m, 'price')); $('[name=price]', m).placeholder = on.size ? vnd(n) : L('Theo niêm yết'); go.textContent = on.size ? `${L('Đặt chỗ')} · ${money(px || n)}${px && px < n ? ` <small>(${L('giảm {0}', money(n - px))})</small>` : ''}` : L('Đặt chỗ'); };
+  $('[name=price]', m).addEventListener('input', sum);
+  for (const k of ['store', 'day', 't', 'hours']) if ($(`[name=${k}]`, m)) $(`[name=${k}]`, m).addEventListener('change', fill);
+  fill();
+}

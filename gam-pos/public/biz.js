@@ -444,8 +444,7 @@ function vPnl() {
       ['ebt', L('Lợi nhuận trước thuế'), ebt, 'sum', 1],
       ['intr', L('Lãi vay'), cost('intr'), 'sub'],
       ['np', L('Lợi nhuận sau thuế'), (x) => (ebt(x) == null ? null : ebt(x) - tax(x)), 'sum', 1],
-      ['cit', L('Thuế TNDN') + ' (' + rate + '%)', (x) => (ebt(x) == null ? null : -tax(x)), 'sub'],
-      ['margin', L('Biên EBITDA'), (x) => (x.food == null || !x.gross ? null : (x.net - x.food - x.vat - x.pack - x.ads - x.fee - x.pay - x.ga + mf(x)) / x.gross), 'pct', 1]];
+      ['cit', L('Thuế TNDN') + ' (' + rate + '%)', (x) => (ebt(x) == null ? null : -tax(x)), 'sub']]; // Biên EBITDA bỏ: % so gross đã nằm cạnh số EBITDA
     const mm = (m) => L('T{0}', +m.slice(5)) + '/' + m.slice(2, 4), fmt = (v, k) => (v == null ? none : k === 'pct' ? (v * 100).toFixed(1) + '%' : v < 0 ? '-' + money(-v) : money(v));
     // Thay đổi so với kỳ trước: % theo trị tuyệt đối (chi phí tăng là xấu), dòng % thì tính điểm phần trăm
     const chg = (v, p, k, good) => { if (v == null || p == null) return ''; if (k === 'pct') { const d = (v - p) * 100, up = d > 0; return Math.abs(d) < 0.05 ? '' : `<i class="ch ${up ? 'ok' : 'bad'}">${up ? '▲' : '▼'} ${Math.abs(d).toFixed(1)}pp</i>`; } if (!p) return ''; const d = (Math.abs(v) - Math.abs(p)) / Math.abs(p), up = d > 0, ok = good ? up : !up; return Math.abs(d) < 0.0005 ? '' : `<i class="ch ${ok ? 'ok' : 'bad'}">${up ? '▲' : '▼'} ${Math.abs(d * 100).toFixed(1)}%</i>`; };

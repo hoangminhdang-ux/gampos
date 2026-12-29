@@ -20,18 +20,21 @@ let CATB = new Map();
 const brandNow = () => (type === 'app' && app ? channels.find((c) => c.id === app)?.brand || '' : '');
 const chNow = () => (type === 'app' ? app || '' : type), brandSold = (bid) => { const m = bid ? BRANDS.find((b) => b.id === bid)?.sold : (() => { try { return JSON.parse(cfg.brand_sold || '{}'); } catch { return {}; } })(); return !m || !Object.keys(m).length || soldIn(m, here, chNow()); }; // thương hiệu bán ở quán này, kênh này? (Thiết lập › Thương hiệu)
 const brandOk = (p) => { const b = brandNow(), pb = CATB.get(p.cat) || ''; return (!b || !pb || pb === b) && brandSold(pb); };
-const sells = (p, cs = ids(chans())) => !p.rd && (p.sale || (isSvc(p) && p.price > 0)) && cs.some((c) => soldIn(p.sold, here, c)); // rd: món R&D đang thử, chưa bán
-const lineOk = (l) => { if (l.id === 'fee-line') return true; const p = prods.find((x) => x.id === l.id); return !!p && sells(p, now()); };
+const sells = (p, cs = ids(chans())) => !p.rd && p.unit !== 'month' && (p.sale || (isSvc(p) && p.price > 0)) && cs.some((c) => soldIn(p.sold, here, c)); // rd: món R&D đang thử, chưa bán. Phòng thuê tháng không bán ở quầy
+const lineOk = (l) => { if (l.id === 'fee-line' || l.book || type === 'booking') return true; /* phụ thu, dòng đặt phòng: không theo kênh bán của món */ const p = prods.find((x) => x.id === l.id); return !!p && sells(p, now()); };
 // pick: '' là mặc định, các mã chương trình thu ngân chọn (cách nhau dấu phẩy), hoặc 'none' là không giảm
 // Giảm riêng một món: {kind: 'pct' | 'amt', v, why}. Áp dụng cho mọi kênh, kể cả app.
 const cutOn = (l) => l.cut || null, cutText = (c) => `−${c.kind === 'pct' ? c.v + '%' : money(c.v)} · ${L(c.why)}`;
 const mostCut = () => (can(user, 'refund') ? 100 : Number(cfg.cut_max ?? 50)), mayCut = () => mostCut() > 0;
 let PTC = {}; // { loại sản phẩm: [mã nhóm] } cho khuyến mãi "cả đơn" theo loại
-const deal = (at = Date.now()) => ({ store: here, ch: type === 'app' ? app : type, ptcats: PTC, web: !!web, app: type === 'app', appoff: type === 'app' ? appOff : 0, appName: type === 'app' ? nameOf(app) : '', at, pick, voucher: vch, lines: cart.filter((l) => l.id !== 'fee-line').map((l) => ({ item: l.id, cat: prods.find((p) => p.id === l.id)?.cat, qty: l.qty, base: l.unit - l.addons.reduce((s, a) => s + a.price, 0), sum: Math.round(l.unit * l.qty), cut: cutOn(l) })) });
+const deal = (at = Date.now(), list = cart) => ({ store: here, ch: type === 'app' ? app : type, ptcats: PTC, web: !!web, app: type === 'app', appoff: type === 'app' ? appOff : 0, appName: type === 'app' ? nameOf(app) : '', at, pick, voucher: vch, lines: list.filter((l) => l.id !== 'fee-line').map((l) => ({ item: l.id, cat: prods.find((p) => p.id === l.id)?.cat, qty: l.qty, base: l.unit - l.addons.reduce((s, a) => s + a.price, 0), sum: Math.round(l.unit * l.qty), cut: cutOn(l) })) });
 let vch = null; // mã giảm giá khách đưa, máy chủ đã kiểm tra: {code, kind, v, cap, min, name}
 const promo = (at) => bestPromo(promos, deal(at));
 const picks = () => promos.filter((p) => promoRuns(p, deal())); // mọi chương trình đang chạy ở quán này, kênh này
-const sum = () => gross() - (promo()?.off || 0);
+// Tự tách bill: giỏ có cả phòng/thiết bị (đặt phòng) lẫn đồ ăn uống thì thu một lần nhưng ghi hai bill — đồ ăn uống theo kênh đang chọn, đặt phòng vào kênh Đặt phòng — để doanh thu cho thuê không lẫn vào F&B
+const svcLine = (l) => !!l.book || isSvc(prods.find((p) => p.id === l.id) || {});
+const partsOf = () => { if (type === 'app' || type === 'booking' || !cart.some(svcLine) || cart.every(svcLine)) return null; const fb = cart.filter((l) => !svcLine(l)), bk = cart.filter(svcLine); const mk = (list, ch, useV) => { const d = bestPromo(promos, { ...deal(Date.now(), list), ch, voucher: useV ? vch : null }), g = list.reduce((t, l) => t + Math.round(l.unit * l.qty), 0); return { list, ch, pr: d, total: g - (d?.off || 0) }; }; return [mk(fb, type, true), mk(bk, 'booking', false)]; };
+const sum = () => { const p = partsOf(); return p ? p[0].total + p[1].total : gross() - (promo()?.off || 0); };
 // Có mạng thì lấy menu mới và cất lại; mất mạng thì dùng bản đã cất.
 async function load() {
   let d;
@@ -188,11 +191,11 @@ const menu = (e) => dropMenu(e.currentTarget, user, [
 const clearFind = () => { find = ''; $('#fq').value = ''; $('.sr')?.classList.remove('open'); };
 const wireDo = () => { $('#hold').onclick = () => (cart.length ? hold() : openHeld()); $('#reset').onclick = reset; $('#reset').textContent = L('Làm lại'); };
 function draw() {
-  wireDo(); const cs = chans(), kinds = [...ids(cs.filter((c) => !isApp(c))), ...(cs.some(isApp) ? ['app'] : [])];
+  wireDo(); const cs = chans(), bk = !!web && type === 'booking', kinds = bk ? ['booking'] : [...ids(cs.filter((c) => !isApp(c))), ...(cs.some(isApp) ? ['app'] : [])]; // đơn đặt phòng: kênh Đặt phòng riêng, không chọn bàn, không đổi kênh
   if (!kinds.includes(type)) type = kinds[0]; if (app && !cs.some((c) => c.id === app)) app = ''; if (type === 'app' && !(app && (appId || noId(app)))) type = kinds[0]; // chọn app xong mới tính là đơn app
   drawMenu();
   $('#type').style.setProperty('--n', kinds.length > 3 ? 2 : kinds.length); // nhiều kênh tại quầy thì chia hai cột, không bị khuất nút App
-  $('#type').innerHTML = kinds.map((k) => [k, k === 'app' ? L('App') : logoImg(channels.find((c) => c.id === k), 'lgs') + esc(L(nameOf(k)))]).map(([k, t]) => `<button class="${k === type ? 'on' : ''}" ${chStyle(k === 'app' ? 'app' : nameOf(k))} data-t="${k}">${t}</button>`).join('');
+  $('#type').innerHTML = kinds.map((k) => [k, k === 'app' ? L('App') : k === 'booking' ? esc(L('Đặt phòng')) : logoImg(channels.find((c) => c.id === k), 'lgs') + esc(L(nameOf(k)))]).map(([k, t]) => `<button class="${k === type ? 'on' : ''}" ${chStyle(k === 'app' ? 'app' : nameOf(k))} data-t="${k}">${t}</button>`).join('');
   document.querySelectorAll('[data-t]').forEach((b) => (b.onclick = () => { if (b.dataset.t === 'app') return pickApp(); type = b.dataset.t; draw(); }));
   $('#type').hidden = false; $('#apps').hidden = type !== 'app'; $('#apps').onclick = pickApp;
   const tb = needTable(); if (tb) { $('#apps').hidden = false; $('#apps').onclick = pickTable; $('#apps').style.cssText = ''; $('#apps').innerHTML = `<span>${L('Bàn')}</span><b>${tbl ? esc(tbl) : L('Chọn bàn')}</b>`; }
@@ -279,8 +282,14 @@ function add(p, size, addons = [], note = '', at = -1, n = 0) {
   return cart.findIndex((l) => l.key === key);
 }
 // Món có size hoặc topping thì mở popup để chọn rồi mới vào giỏ; món không có gì để chọn thì vào giỏ ngay. Bấm vào dòng món trong giỏ để sửa.
+// Phòng, thiết bị theo giờ: mở form đặt phòng như Admin (ngày, giờ, số giờ, khách), giữ chỗ trên lịch, rồi vào thu tiền ngay để in bill cho khách; chưa trả thì đơn nằm ở Đơn web, thu sau
+function bookHere(p) {
+  if (cart.length) { hold(); if (cart.length) return; }
+  svcPop(p.id, { store: here, done: async (id) => { await loadWeb(); const o = webs.find((x) => x.id === id); if (o) takeWeb(o); else toast(L('Đã giữ chỗ, thu tiền ở Đơn web'), true); } });
+}
 function tap(p, at = -1) {
   const sz = p.sizes, svc = isSvc(p), gs = svc ? [] : topsOf(p, Object.values(groups)), cur = cart[at];
+  if (svc && p.unit === 'hour' && at < 0 && stores.find((s) => s.id === here)?.booking) return bookHere(p);
   if (!cur && !(svc && p.unit === 'hour') && sz.length < 2 && !gs.some((g) => g.list.length)) return add(p, sz[0]);
   let s = sz.find((v) => v.id === cur?.size?.id) || sz[0], q = cur ? cur.qty : 1; const step = p.unit === 'hour' ? 0.5 : 1, picked = new Set(cur?.addons.map((a) => a.id));
   const all = gs.flatMap((g) => g.list);
@@ -546,29 +555,34 @@ function checkout() {
   const no = cart.find((l) => !lineOk(l));
   if (no) return toast(L('{0} không bán ở kênh này, bỏ ra khỏi giỏ trước', no.name), true);
   drawCart();
-  const pr = promo(), total = gross() - (pr?.off || 0), w = web, memo = w?.memo || (plain(brand()).replace(/[^a-z]/g, '').slice(0, 3).toUpperCase() || 'POS') + String(Date.now()).slice(-6);
+  const parts = partsOf(), pr = parts ? null : promo(), total = parts ? parts[0].total + parts[1].total : gross() - (pr?.off || 0), w = web, memo = w?.memo || (plain(brand()).replace(/[^a-z]/g, '').slice(0, 3).toUpperCase() || 'POS') + String(Date.now()).slice(-6);
   let mode = type === 'app' ? 'app' : w && w.pay !== 'cash' ? 'transfer' : 'cash', given = total;
   const bill = billNow(), pop = popup({ title: L('Thanh toán'), onClose: () => { paying = false; tellCart(); } }); paying = true;
   const submit = async () => {
     if (mode === 'cash' && given < total) throw new Error(L('Tiền khách đưa chưa đủ'));
-    const a = { uid: user.id, live: true, o: { id: w?.id || tab?.id || uid(), store: here, at: Date.now(), ...(w ? { tag: w.tag } : {}), ch: type === 'app' ? app : type, ...(needTable() && tbl ? { tbl } : {}), ...(type === 'app' ? { app_id: appId.trim().toUpperCase(), ...(appOff ? { appoff: appOff } : {}), ...(appFee !== null && appFee !== undefined ? { appfee: appFee } : {}) } : {}), ...(who?.phone ? { client: { phone: who.phone, name: who.name } } : {}), ...(who?.buyer ? { buyer: who.buyer } : {}), discount: pr?.off || 0, promo: pr?.name, ...(pick ? { pick } : {}), ...(vch ? { voucher: vch.code } : {}), mode, given: mode === 'cash' ? given : total, total, memo, lines: cart.map((l) => ({ item: l.id, name: l.name, size: l.size || null, tops: l.addons, note: l.note, qty: l.qty, hour: l.hour, unit: l.unit, ...(cutOn(l) ? { cut: { ...l.cut, off: cutOff({ ...l, sum: Math.round(l.unit * l.qty) }) } } : {}) })) } };
-    try { keep(a); } catch { throw new Error(L('Bộ nhớ tablet đầy, chưa ghi được đơn. Có mạng thì chờ gửi bớt rồi thử lại.')); }
+    const lineOut = (l) => ({ item: l.id, name: l.name, size: l.size || null, tops: l.addons, note: l.note, qty: l.qty, hour: l.hour, unit: l.unit, ...(cutOn(l) ? { cut: { ...l.cut, off: cutOff({ ...l, sum: Math.round(l.unit * l.qty) }) } } : {}) });
+    // Một hoặc hai bill (tự tách đặt phòng khỏi đồ ăn uống). Tiền mặt: tiền khách đưa ghi hết vào bill đầu, bill sau vừa đủ
+    const one = (list, ch, pr1, total1, first, id1) => ({ uid: user.id, live: true, o: { id: id1, store: here, at: Date.now(), ...(w ? { tag: w.tag } : {}), ch, ...(first && needTable() && tbl ? { tbl } : {}), ...(type === 'app' ? { app_id: appId.trim().toUpperCase(), ...(appOff ? { appoff: appOff } : {}), ...(appFee !== null && appFee !== undefined ? { appfee: appFee } : {}) } : {}), ...(who?.phone ? { client: { phone: who.phone, name: who.name } } : {}), ...(who?.buyer ? { buyer: who.buyer } : {}), discount: pr1?.off || 0, promo: pr1?.name, ...(pick ? { pick } : {}), ...(vch && (first || !parts) ? { voucher: vch.code } : {}), mode, given: mode === 'cash' ? (first ? given - (total - total1) : total1) : total1, total: total1, memo: first ? memo : memo + 'B', lines: list.map(lineOut) } });
+    const all = parts ? [one(parts[0].list, parts[0].ch, parts[0].pr, parts[0].total, true, w?.id || tab?.id || uid()), one(parts[1].list, 'booking', parts[1].pr, parts[1].total, false, uid())] : [one(cart, type === 'app' ? app : type, pr, total, true, w?.id || tab?.id || uid())], a = all[0];
+    try { for (const x of all) keep(x); } catch { throw new Error(L('Bộ nhớ tablet đầy, chưa ghi được đơn. Có mạng thì chờ gửi bớt rồi thử lại.')); }
     pop.lock(true); pop.main.querySelectorAll('button,input').forEach((e) => (e.disabled = true));
-    let order = null;
+    let order = null, order2 = null;
     if (online) {
-      try { order = await push(a); } catch (e) {
-        if (refused(e)) { drop(a); pop.lock(false); await load().catch(() => {}); draw(); throw new Error(e.message + L('. Đóng lại và kiểm tra giỏ hàng.')); } // máy chủ từ chối, chưa ghi gì
+      try { order = await push(a); if (all[1]) order2 = await push(all[1]); } catch (e) {
+        if (refused(e)) { if (!order) { for (const x of all) drop(x); } else drop(all[1]); pop.lock(false); await load().catch(() => {}); draw(); throw new Error(e.message + L('. Đóng lại và kiểm tra giỏ hàng.')); } // máy chủ từ chối, chưa ghi gì
       }
     }
     const sent = !!order, wasTab = !!tab; // bill ở bàn: bếp đã có món từ lúc gửi, không in phiếu bếp lần nữa
     if (!sent) { a.o.label = nextLabel(); a.live = false; keep(a); order = viewOf(a); }
-    doneTill = Date.now() + 60000; if (mode !== 'app') tell({ ...bill, st: 'done', no: shortNo(order), when: order.at, mode, change: Math.max(0, order.given - total), ...(cfg.bill !== 'print' && sent ? { link: billLink(cfg, order) } : {}) }); // bill QR: màn hình khách hiện mã để khách quét
+    if (all[1] && !order2) { all[1].o.label = nextLabel(); all[1].live = false; keep(all[1]); order2 = viewOf(all[1]); }
+    doneTill = Date.now() + 60000; if (mode !== 'app') tell({ ...bill, st: 'done', no: shortNo(order), when: order.at, mode, change: Math.max(0, (mode === 'cash' ? given : total) - total), ...(cfg.bill !== 'print' && sent ? { link: billLink(cfg, order) } : {}) }); // bill QR: màn hình khách hiện mã để khách quét
     clearOrder(); badge();
     pop.lock(false); $('h2', pop.el).textContent = sent ? L('Xong') : L('Đã lưu trên tablet');
-    pop.set(`<p class="big">${shortNo(order)}</p><p class="c">${order.app ? esc(wayOf(order)) + ' ·' : L(METHOD[order.mode])} ${money(total)}</p>${order.given > total ? `<p class="big">${L('Thối {0}', money(order.given - total))}</p>` : ''}${sent ? '' : `<p class="c mut">${L('Chưa in được. Pha theo danh sách này, có mạng đơn sẽ tự gửi lên.')}</p>${itemsOf(order)}`}`);
-    pop.buttons([...(sent && cfg.bill !== 'print' && billLink(cfg, order) ? [{ label: L('QR bill'), act: () => { pop.set(`<p class="big">${shortNo(order)}</p>${billQr(cfg, order)}`); } }] : []), ...(sent && (cfg.printer === '1' || (cfg.tprinter === '1' && cfg.tlate === '0')) ? [{ label: L('In lại'), act: () => printOrder(cfg, order) }] : []), { label: L('Đơn mới'), cls: 'main', act: () => pop.close() }]);
+    pop.set(`<p class="big">${shortNo(order)}${order2 ? ' + ' + shortNo(order2) : ''}</p>${order2 ? `<p class="c mut">${L('Tách hai bill: đồ ăn uống {0}, đặt phòng {1}', money(order.total), money(order2.total))}</p>` : ''}<p class="c">${order.app ? esc(wayOf(order)) + ' ·' : L(METHOD[order.mode])} ${money(total)}</p>${mode === 'cash' && given > total ? `<p class="big">${L('Thối {0}', money(given - total))}</p>` : ''}${sent ? '' : `<p class="c mut">${L('Chưa in được. Pha theo danh sách này, có mạng đơn sẽ tự gửi lên.')}</p>${itemsOf(order)}`}`);
+    pop.buttons([...(sent && cfg.bill !== 'print' && billLink(cfg, order) ? [{ label: L('QR bill'), act: () => { pop.set(`<p class="big">${shortNo(order)}</p>${billQr(cfg, order)}`); } }] : []), ...(sent && (cfg.printer === '1' || (cfg.tprinter === '1' && cfg.tlate === '0')) ? [{ label: L('In lại'), act: () => { printOrder(cfg, order); if (order2) printOrder(cfg, order2, { ticket: false }); } }] : []), { label: L('Đơn mới'), cls: 'main', act: () => pop.close() }]);
     if (w) loadWeb();
     if (sent) printOrder(cfg, order, { drawer: order.mode === 'cash', ...(wasTab ? { ticket: false } : {}) }).catch((e) => toast(e.message, true));
+    if (sent && order2) printOrder(cfg, order2, { ticket: false }).catch((e) => toast(e.message, true)); // bill đặt phòng in riêng, không phiếu bếp
   };
   const paint = () => {
     if (mode === 'app') {
