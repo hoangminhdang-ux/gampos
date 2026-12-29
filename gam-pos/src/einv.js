@@ -63,7 +63,7 @@ function misaBody(ref, o, lines, co, cfg, buyer, orig) {
     RefID: ref, InvSeries: cfg.series, InvoiceName: 'Hóa đơn giá trị gia tăng khởi tạo từ máy tính tiền', InvDate: day, CurrencyCode: 'VND', ExchangeRate: 1,
     PaymentMethodName: o.mode === 'cash' ? 'Tiền mặt' : 'Chuyển khoản', IsInvoiceCalculatingMachine: true,
     SellerLegalName: co.legal || co.name, SellerTaxCode: co.tax, SellerAddress: co.address,
-    ...(buyer?.tax ? { BuyerLegalName: buyer.legal, BuyerTaxCode: buyer.tax, BuyerAddress: buyer.address, BuyerEmail: buyer.email || '', ContactName: buyer.legal } : { BuyerLegalName: '', BuyerFullName: 'Khách lẻ không lấy hoá đơn' }),
+    ...(buyer?.tax ? { BuyerLegalName: buyer.legal, BuyerTaxCode: buyer.tax, BuyerAddress: buyer.address, BuyerEmail: buyer.email || '', ContactName: buyer.legal } : buyer?.idno ? { BuyerLegalName: '', BuyerFullName: buyer.legal, BuyerCode: buyer.idno, BuyerAddress: buyer.address, BuyerEmail: buyer.email || '', ContactName: buyer.legal } : { BuyerLegalName: '', BuyerFullName: 'Khách lẻ không lấy hoá đơn' }), // cá nhân, hộ kinh doanh không có MST: tên + căn cước
     ...(orig ? { ReferenceType: 1, OrgInvoiceType: 1, OrgInvTemplateNo: orig.series.slice(0, 1), OrgInvSeries: orig.series.slice(1), OrgInvNo: orig.no, OrgInvDate: orig.day, InvoiceNote: 'Thay thế do bổ sung thông tin người mua' } : {}),
     TotalSaleAmountOC: net, TotalSaleAmount: net, TotalDiscountAmountOC: 0, TotalDiscountAmount: 0, TotalAmountWithoutVATOC: net, TotalAmountWithoutVAT: net, TotalVATAmountOC: vat, TotalVATAmount: vat, TotalAmountOC: net + vat, TotalAmount: net + vat, TotalAmountInWords: words(net + vat),
     OriginalInvoiceDetail: lines.map((l, i) => ({ ItemType: 1, LineNumber: i + 1, SortOrder: i + 1, ItemName: l.name, UnitName: l.unit, Quantity: l.qty, UnitPrice: Math.round((l.net / l.qty) * 100) / 100, UnitPriceAfterTax: Math.round((l.gross / l.qty) * 100) / 100, AmountOC: l.net, Amount: l.net, AmountWithoutVATOC: l.net, AmountAfterTax: l.gross, VATRateName: l.rate, VATAmountOC: l.vat, VATAmount: l.vat })),
@@ -122,11 +122,14 @@ export async function einvCancel(env, oid) { // bill huỷ hoặc hoàn tiền: 
 }
 // Khách lấy hoá đơn công ty: lưu vào bill; đã xuất rồi thì lập hoá đơn thay thế, đang chờ thì gửi theo thông tin mới
 export function parseBuyer(d) { // thông tin công ty của khách trên hoá đơn → chuỗi JSON
-  const tax = String(d?.tax || '').replace(/[\s.]/g, ''), legal = String(d?.legal || '').trim().slice(0, 160), address = String(d?.address || '').trim().slice(0, 240), email = String(d?.email || '').trim().toLowerCase().slice(0, 120);
-  if (!/^\d{10}(-\d{3})?$/.test(tax)) throw new EvErr('Mã số thuế gồm 10 số, chi nhánh thêm -3 số');
-  if (legal.length < 4) throw new EvErr('Nhập tên công ty trên hoá đơn'); if (address.length < 6) throw new EvErr('Nhập địa chỉ công ty');
+  // Công ty: mã số thuế bắt buộc. Hộ kinh doanh: căn cước bắt buộc, mã số thuế nếu có. Cá nhân: căn cước
+  const kind = ['co', 'hkd', 'person'].includes(d?.kind) ? d.kind : d?.idno && !d?.tax ? 'person' : 'co';
+  const tax = kind === 'person' ? '' : String(d?.tax || '').replace(/[\s.]/g, ''), idno = kind === 'co' ? '' : String(d?.idno || '').replace(/[\s.]/g, ''), legal = String(d?.legal || '').trim().slice(0, 160), address = String(d?.address || '').trim().slice(0, 240), email = String(d?.email || '').trim().toLowerCase().slice(0, 120);
+  if ((kind === 'co' || tax) && !/^\d{10}(-\d{3})?$/.test(tax)) throw new EvErr('Mã số thuế gồm 10 số, chi nhánh thêm -3 số');
+  if (kind !== 'co' && !/^\d{12}$/.test(idno)) throw new EvErr('Số căn cước gồm 12 số');
+  if (legal.length < (kind === 'co' ? 4 : 2)) throw new EvErr(kind === 'co' ? 'Nhập tên công ty trên hoá đơn' : 'Nhập tên trên hoá đơn'); if (address.length < 6) throw new EvErr('Nhập địa chỉ');
   if (email && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) throw new EvErr('Email chưa đúng');
-  return JSON.stringify({ tax, legal, address, email });
+  return JSON.stringify({ kind, tax, idno, legal, address, email });
 }
 // Khách công ty: ghi/ cập nhật theo mã số thuế mỗi lần có hoá đơn công ty; có số điện thoại thì gắn cá nhân đó với công ty
 const plainText = (t) => String(t || '').toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/đ/g, 'd');
@@ -156,7 +159,7 @@ export async function mailEinv(env, h, e, o, co, force) {
   const biz = await env.DB.prepare("SELECT v FROM settings WHERE k = 'shop'").first(), shop = biz?.v || 'GAMPOS', from = env.MAIL_FROM || 'bill@gampos.com', vnd = (n) => Math.round(n).toLocaleString('vi-VN') + 'đ';
   const esc = (t) => String(t ?? '').replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c])), when = new Date(e.done_at || Date.now()).toLocaleString('vi-VN', { timeZone: 'Asia/Ho_Chi_Minh', dateStyle: 'short', timeStyle: 'short' });
   const code = o.no ? '#' + String(o.no).padStart(3, '0') : '', kind = e.kind === 'replace' ? 'Hoá đơn thay thế' : 'Hoá đơn điện tử', no = [e.series, e.no].filter(Boolean).join(' ');
-  const lines = [[`${kind} ${no}`.trim(), ''], ['Người bán', `${co.legal || co.name}${co.tax ? ' · MST ' + co.tax : ''}`], ...(buyer?.tax ? [['Người mua', `${buyer.legal} · MST ${buyer.tax}`], ['Địa chỉ', buyer.address || '']] : []), ['Bill', `${code} · ${o.store_name || ''} · ${when}`], ['Tổng thanh toán', vnd(e.total || o.total)], ...(e.vat ? [['Trong đó thuế GTGT', vnd(e.vat)]] : []), ...(e.code ? [['Mã tra cứu', e.code]] : [])];
+  const lines = [[`${kind} ${no}`.trim(), ''], ['Người bán', `${co.legal || co.name}${co.tax ? ' · MST ' + co.tax : ''}`], ...(buyer?.tax || buyer?.idno ? [['Người mua', `${buyer.legal} · ${buyer.tax ? 'MST ' + buyer.tax : 'CCCD ' + buyer.idno}`], ['Địa chỉ', buyer.address || '']] : []), ['Bill', `${code} · ${o.store_name || ''} · ${when}`], ['Tổng thanh toán', vnd(e.total || o.total)], ...(e.vat ? [['Trong đó thuế GTGT', vnd(e.vat)]] : []), ...(e.code ? [['Mã tra cứu', e.code]] : [])];
   const text = [`${shop} gửi ${kind.toLowerCase()} cho đơn ${code}`, '', ...lines.map((r) => r.filter(Boolean).join(': ')), '', ...(e.link ? ['Xem hoá đơn: ' + e.link] : []), '', 'Cảm ơn quý khách!'].join('\n');
   const tr = (a, b) => `<tr><td style="padding:6px 12px 6px 0;color:#666;white-space:nowrap">${esc(a)}</td><td style="padding:6px 0">${esc(b)}</td></tr>`;
   const html = `<div style="font-family:-apple-system,Segoe UI,Roboto,sans-serif;max-width:520px;margin:0 auto;color:#1c1b1a"><h2 style="margin:0 0 4px">${esc(kind)} ${esc(no)}</h2><p style="margin:0 0 16px;color:#666">${esc(shop)} gửi cho đơn ${esc(code)}</p><table style="border-collapse:collapse">${lines.slice(1).map((r) => tr(r[0], r[1])).join('')}</table>${e.link ? `<p style="margin:18px 0"><a href="${esc(e.link)}" style="display:inline-block;padding:10px 16px;background:#1f4fb5;color:#fff;border-radius:10px;text-decoration:none">Xem hoá đơn</a></p>` : ''}<p style="color:#666">Cảm ơn quý khách!</p></div>`;

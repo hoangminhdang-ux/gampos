@@ -3,6 +3,7 @@ const $ = (s, r = document) => r.querySelector(s);
 const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]);
 const money = (n) => Math.round(Number(n) || 0).toLocaleString('vi-VN') + 'đ';
 const plain = (s) => String(s || '').toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/đ/g, 'd'); // bỏ dấu để tìm
+const hit = (text, q) => { const t = plain(text); return plain(q).split(/\s+/).filter(Boolean).every((w) => t.includes(w)); }; // mọi chữ gõ đều có trong text, không phân biệt dấu
 const parseMoney = (s) => Number(String(s).replace(/\D/g, '')) || 0;
 // Ô gõ tiền: đánh dấu data-vnd là tự thêm dấu phẩy hàng nghìn khi gõ (50,000). Đọc giá trị bằng parseMoney.
 const VND = 'data-vnd inputmode="numeric" autocomplete="off"', vnd = (v) => String(v ?? '').replace(/\D/g, '').replace(/^0+(?=\d)/, '').replace(/\B(?=(\d{3})+$)/g, ',');
@@ -477,7 +478,7 @@ const itemName = (l) => l.name + (l.size ? ` (${l.size})` : '');
 const amount = (l, h = 'giờ') => String(l.qty).replace('.', ',') + (l.hour ? ' ' + h : '');
 const brief = (o) => o.lines.map((l) => `${amount(l, L('giờ'))} ${l.name}`).join(', ');
 // Cấu hình theo quán: địa chỉ trên bill, máy in, và tài khoản ngân hàng của công ty mà quán thuộc về
-const cfgAt = (cfg, s) => ({ ...cfg, store: s?.id, address: s?.address || s?.name || '', phone: s?.phone || '', printer: s?.printer ? '1' : '0', paper: s?.paper || '80', tprinter: s?.tprinter ? '1' : '0', tpaper: s?.tpaper || '58', tlate: String(s?.tlate === true ? 1 : s?.tlate || 0), ticket: s?.ticket ? '1' : '0', drawer: s?.drawer ? '1' : '0', bank_bin: s?.bank_bin || '', bank_acc: s?.bank_acc || '', bank_name: s?.bank_name || '', bill: s?.bill || 'print' });
+const cfgAt = (cfg, s) => ({ ...cfg, store: s?.id, address: s?.address || s?.name || '', phone: s?.phone || '', printer: s?.printer ? '1' : '0', paper: s?.paper || '80', tprinter: s?.tprinter ? '1' : '0', tpaper: s?.tpaper || '58', tlate: String(s?.tlate === true ? 1 : s?.tlate || 0), ticket: s?.ticket ? '1' : '0', drawer: s?.drawer ? '1' : '0', bank_bin: s?.bank_bin || '', bank_acc: s?.bank_acc || '', bank_name: s?.bank_name || '', bill: s?.bill || 'print', wifi: s?.wifi || '', wifi_pass: s?.wifi_pass || '' });
 // Món con của combo, ví dụ '1 x Cà phê sữa (M)'
 const comboOf = (l) => (l.combo || []).map((c) => `${c.qty * (l.qty || 1)} x ${c.name}${c.size ? ` (${c.size})` : ''}`);
 // Tiền VAT đã gồm trong bill, theo từng mức có thuế
@@ -499,13 +500,16 @@ function billLines(cfg, o) {
   L.push({ t: 'Tổng cộng', r: money(o.total), s: 32, b: 1 }, { t: o.app ? 'Thanh toán qua app' : METHOD[o.mode], r: money(o.given), s: 22 });
   if (o.given > o.total) L.push({ t: 'Tiền thối', r: money(o.given - o.total), s: 22 });
   for (const [r, [, t]] of vatOf(o)) L.push({ t: `Giá đã gồm VAT ${r}%`, r: money(t), s: 21 });
+  // Khách trả chuyển khoản: in mã VietQR đúng số tiền bill (nội dung = mã chuyển khoản của bill)
+  if (o.mode === 'bank' && cfg.bank_bin && cfg.bank_acc && o.total > 0 && typeof qrcode === 'function') L.push({ t: ' ', s: 8 }, { qr: vietqrText(cfg, o.total, o.memo || shortNo(o).replace(/\W/g, '')) }, { t: `Chuyển khoản ${money(o.total)} · ${cfg.bank_name || ''} ${cfg.bank_acc}`.trim(), s: 20, c: 1 });
+  if (cfg.wifi) L.push({ t: ' ', s: 8 }, { t: `Wifi: ${cfg.wifi}${cfg.wifi_pass ? ' · Mật khẩu: ' + cfg.wifi_pass : ''}`, s: 22, c: 1 });
   L.push({ t: ' ', s: 10 }, { t: 'Cảm ơn quý khách!', s: 22, c: 1 });
   if (cfg.web && o.id && !o.app && typeof qrcode === 'function') L.push({ t: ' ', s: 8 }, { qr: cfg.web + '?don=' + o.id }, { t: 'Quét mã để xem món nào xong, điện thoại sẽ báo khi xong', s: 20, c: 1 });
   return L;
 }
 function ticketLines(o) {
   const L = [{ t: shortNo(o), s: 60, b: 1, c: 1 }, { t: `${(o.app ? wayOf(o) : o.ch_name).toUpperCase()} · ${timeOf(o.at)}`, s: 28, b: 1, c: 1 }, ...(o.tag ? [{ t: o.tag, s: 34, b: 1, c: 1 }] : []), { hr: 1 }];
-  for (const l of o.lines.filter((x) => !x.hour)) {
+  for (const l of o.lines.filter((x) => !x.hour && x.item !== 'fee-line')) {
     L.push({ t: `${amount(l)} x ${itemName(l)}`, s: 34, b: 1 });
     for (const t of l.tops) L.push({ t: '+ ' + t.name, s: 28, in: 40 });
     if (l.note) L.push({ t: l.note, s: 28, in: 40 });
@@ -513,9 +517,10 @@ function ticketLines(o) {
   return L;
 }
 // Tem dán ly: mỗi ly một tem, gồm số đơn, ly thứ mấy, tên món, topping và ghi chú. cfg.noTem là các món không cần tem (bánh, cho thuê...)
-const cupsOf = (cfg, o) => o.lines.filter((l) => !l.hour && !cfg.noTem?.has(l.item || l.id)).flatMap((l) => Array(l.qty).fill(l));
+const cupsOf = (cfg, o) => o.lines.filter((l) => !l.hour && l.item !== 'fee-line' && !cfg.noTem?.has(l.item || l.id)).flatMap((l) => Array(l.qty).fill(l));
 const noTemOf = (d) => new Set(d.items.filter((p) => d.cats.some((c) => c.id === p.cat && c.tem === 0)).map((p) => p.id)); // món thuộc nhóm không in tem
-const cupLines = (o, l, i, n) => [{ t: shortNo(o), r: `${i}/${n}`, s: 34, b: 1 }, { hr: 1 }, { t: itemName(l), s: 34, b: 1 }, ...(l.combo ? [{ t: comboOf({ ...l, qty: 1 }).join(', '), s: 25 }] : []), ...(l.tops.length ? [{ t: l.tops.map((t) => t.name).join(', '), s: 25 }] : []), ...(l.note ? [{ t: l.note, s: 25, b: 1 }] : []), { t: [o.app ? wayOf(o) : o.ch_name, o.tag || o.client_name, timeOf(o.at)].filter(Boolean).join(' · '), s: 20 }];
+// Dòng đầu: kênh (Grab + mã app, Tại quán, Mang đi…) bên trái, số bàn hoặc giờ bên phải. Dòng hai: số đơn bên trái, ly thứ mấy bên phải. Chữ nhỏ hơn bill
+const cupLines = (o, l, i, n) => [{ t: o.app ? wayOf(o) : String(o.ch_name || '').replace(/ · Bàn .*$/, ''), r: o.tbl ? `Bàn ${o.tbl}` : timeOf(o.at), s: 26, b: 1 }, { t: shortNo(o), r: `${i}/${n}`, s: 26 }, { hr: 1 }, { t: itemName(l), s: 30, b: 1 }, ...(l.combo ? [{ t: comboOf({ ...l, qty: 1 }).join(', '), s: 22 }] : []), ...(l.tops.length ? [{ t: l.tops.map((t) => t.name).join(', '), s: 22 }] : []), ...(l.note ? [{ t: l.note, s: 22, b: 1 }] : []), ...(o.tag || o.client_name || o.tbl ? [{ t: [o.tag || o.client_name, o.tbl ? timeOf(o.at) : ''].filter(Boolean).join(' · '), s: 18 }] : [])];
 // Xong đơn thì in: bill cho khách rồi phiếu bếp, ra liền nhau trên máy in bill. Tem dán ly ra máy in tem.
 const canPrint = (cfg) => cfg?.printer === '1' || cfg?.tprinter === '1';
 const printErrs = (cfg, r) => [cfg.printer === '1' && r.error ? LE(r.error) : '', cfg.tprinter === '1' && r.terror ? `${L('Máy in tem')}: ${LE(r.terror)}` : ''].filter(Boolean).join(' · ');
@@ -525,9 +530,9 @@ const temOf = (cfg, list) => (cfg.tprinter === '1' ? list.flatMap(({ o, i }) => 
 // Quán chọn bill QR (cfg.bill) thì không in bill giấy, chỉ in phiếu bếp; khách quét mã trên màn hình khách
 async function printOrder(cfg, o, { bill = true, ticket = true, cups = cfg.tlate === '0', drawer = false } = {}) {
   const page = (paper, lines) => packSlip(drawSlip(paper, lines)), pages = [];
-  if (cfg.printer === '1') { if (bill && cfg.bill !== 'qr') pages.push(page(cfg.paper, billLines(cfg, o))); if (ticket && cfg.ticket === '1' && o.lines.some((l) => !l.hour)) pages.push(page(cfg.paper, ticketLines(o))); }
+  if (cfg.printer === '1') { if (bill && cfg.bill !== 'qr') pages.push(page(cfg.paper, billLines(cfg, o))); if (ticket && cfg.ticket === '1' && o.lines.some((l) => !l.hour && l.item !== 'fee-line')) pages.push(page(cfg.paper, ticketLines(o))); }
   const tem = cups ? temOf(cfg, o.lines.map((l, i) => ({ o, i }))) : [];
-  const what = [...(cfg.printer === '1' && bill && cfg.bill !== 'qr' ? ['bill'] : []), ...(cfg.printer === '1' && ticket && cfg.ticket === '1' && o.lines.some((l) => !l.hour) ? ['kit'] : []), ...(tem.length ? ['tem'] : [])];
+  const what = [...(cfg.printer === '1' && bill && cfg.bill !== 'qr' ? ['bill'] : []), ...(cfg.printer === '1' && ticket && cfg.ticket === '1' && o.lines.some((l) => !l.hour && l.item !== 'fee-line') ? ['kit'] : []), ...(tem.length ? ['tem'] : [])];
   return sendSlips(cfg, pages, tem, drawer && cfg.drawer === '1' && cfg.printer === '1', { oid: o.id, what });
 }
 async function sendSlips(cfg, pages, tem, drawer = false, ref = {}) {
@@ -626,14 +631,14 @@ const qrPic = (t, size = 8) => { const q = qrcode(0, 'M'); q.addData(t); q.make(
 let snd; // tiếng báo đơn mới, dùng ở Bếp và đơn web. iPad chỉ cho phát tiếng sau khi có người chạm vào màn hình
 const audio = () => { try { snd ||= new (window.AudioContext || window.webkitAudioContext)(); if (snd.state !== 'running') snd.resume(); } catch {} };
 const ding = () => { if (snd?.state !== 'running') return; [[880, 0], [1175, 0.16]].forEach(([f, t]) => { const o = snd.createOscillator(), g = snd.createGain(), at = snd.currentTime + t; o.frequency.value = f; g.gain.setValueAtTime(0.0001, at); g.gain.exponentialRampToValueAtTime(0.5, at + 0.02); g.gain.exponentialRampToValueAtTime(0.0001, at + 0.5); o.connect(g).connect(snd.destination); o.start(at); o.stop(at + 0.55); }); };
-function vietqr(cfg, amount, memo) {
+function vietqrText(cfg, amount, memo) { // chuỗi EMVCo, in thành QR trên bill hay màn hình
   const t = (id, v) => id + String(v.length).padStart(2, '0') + v;
   const s = t('00', '01') + t('01', '12') + t('38', t('00', 'A000000727') + t('01', t('00', cfg.bank_bin) + t('01', cfg.bank_acc)) + t('02', 'QRIBFTTA')) + t('53', '704') + t('54', String(amount)) + t('58', 'VN') + t('62', t('08', memo)) + '6304';
   let c = 0xffff;
   for (const ch of s) { c ^= ch.charCodeAt(0) << 8; for (let i = 0; i < 8; i++) c = (c & 0x8000 ? (c << 1) ^ 0x1021 : c << 1) & 0xffff; }
-  const q = qrcode(0, 'M'); q.addData(s + c.toString(16).toUpperCase().padStart(4, '0')); q.make();
-  return q.createDataURL(10, 10);
+  return s + c.toString(16).toUpperCase().padStart(4, '0');
 }
+function vietqr(cfg, amount, memo) { const q = qrcode(0, 'M'); q.addData(vietqrText(cfg, amount, memo)); q.make(); return q.createDataURL(10, 10); }
 // Đường link bill điện tử của một đơn: khách quét mã QR là mở trang đơn trên web của quán (món nào xong, tiền, giảm giá)
 const billLink = (cfg, o) => (cfg.web && o?.id && !o.app ? cfg.web + '?don=' + o.id : '');
 const billQr = (cfg, o) => { const u = billLink(cfg, o); return u && typeof qrcode === 'function' ? `<div class="qrc"><img alt="" src="${qrPic(u, 6)}"><span>${L('Quét mã để nhận bill trên điện thoại')}</span></div>` : ''; };

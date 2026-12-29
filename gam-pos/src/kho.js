@@ -9,7 +9,7 @@ export const otypeOf = (ch, chans) => (ch === 'dine_in' ? 'dine_in' : ch === 'ta
 
 // ---- Sổ công thức: mọi bản (draft + active) để chọn theo giờ bán ----
 export async function loadBook(DB) {
-  const [sets, lines, ings, prices, fx, items, tops, chans] = await DB.batch(['SELECT * FROM rsets', 'SELECT * FROM rlines ORDER BY pos', 'SELECT id, code, name, kind, unit, pack, pack_name, priced, gone, stocked FROM ings', 'SELECT ing, price, from_at FROM ing_prices ORDER BY from_at, id', 'SELECT * FROM opt_fx', 'SELECT id, name, price, sizes, tops, combo FROM items', 'SELECT id, name, list FROM tops', 'SELECT id, kind FROM channels'].map((s) => DB.prepare(s)));
+  const [sets, lines, ings, prices, fx, items, tops, chans] = await DB.batch(['SELECT * FROM rsets', 'SELECT * FROM rlines ORDER BY pos', 'SELECT id, code, name, kind, unit, pack, pack_name, priced, gone, stocked FROM ings', 'SELECT ing, price, from_at FROM ing_prices ORDER BY from_at, id', 'SELECT * FROM opt_fx', 'SELECT id, name, price, sizes, tops, combo, cost FROM items', 'SELECT id, name, list FROM tops', 'SELECT id, kind FROM channels'].map((s) => DB.prepare(s)));
   const L = Map.groupBy(lines.results, (l) => l.rset), S = sets.results.map((s) => ({ ...s, lines: L.get(s.id) || [] })), byOwner = Map.groupBy(S.filter((s) => s.st === 'active'), (s) => s.owner);
   const I = new Map(ings.results.map((i) => [i.id, i])), P = Map.groupBy(prices.results, (p) => p.ing), F = new Map(fx.results.map((f) => [f.opt, f]));
   const IT = new Map(items.results.map((i) => [i.id, { ...i, sizes: JSON.parse(i.sizes || '[]'), tops: JSON.parse(i.tops || '[]'), combo: JSON.parse(i.combo || '[]') }])), OPT = new Map();
@@ -83,6 +83,8 @@ export async function stockOrders(DB, ids, max = 40) {
     if (o.refund_how === 'void') { w.push(DB.prepare('UPDATE orders SET stocked = ? WHERE id = ?').bind(now, o.id)); continue; } // hủy trước khi kịp ghi: không có gì để trừ
     const at = o.at || o.received, ot = otypeOf(o.ch, B.chans);
     JSON.parse(o.lines).forEach((l, i) => {
+      const bought = l.item === 'fee-line' ? 0 : B.items.get(l.item)?.cost; // phụ thu: không có giá vốn // món mua sẵn: giá vốn nhập tay, không trừ kho, không công thức
+      if (bought != null) { w.push(DB.prepare('INSERT OR IGNORE INTO sale_costs (oid, line, ing_cost, pack_cost, st, miss) VALUES (?, ?, ?, ?, ?, ?)').bind(o.id, i, bought * (l.qty || 0), 0, 'ok', '')); return; }
       const u = lineUse(B, l, ot, at), c = costOf(B, u.use, at), miss = [...u.miss, ...c.miss];
       for (const r of c.rows) if (r.qty) w.push(ins(DB, { k: `sale:${o.id}:${i}:${r.ing}`, at, store: o.store, ing: r.ing, qty: -r.qty, cost: r.cost, kind: 'SALE', src: 'order', src_id: o.id, line: i, rset: r.rset }));
       w.push(DB.prepare('INSERT OR IGNORE INTO sale_costs (oid, line, ing_cost, pack_cost, st, miss) VALUES (?, ?, ?, ?, ?, ?)').bind(o.id, i, c.ing, c.pack, status(miss), [...new Set(miss)].join(',')));

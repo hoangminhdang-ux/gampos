@@ -64,7 +64,7 @@
 dialog{border-radius:22px}.pop .x{width:34px;height:34px;margin-right:8px;border-radius:50%;background:var(--fill);font-size:22px;position:relative}.pop .x::after{content:'';position:absolute;inset:-6px}.pop footer{border-top:0}
 .login .btn{background:#fff}
 .hc button{border-radius:12px}.hc [aria-pressed=true]{background:var(--c,var(--go));color:var(--t,#fff)}.hc [aria-pressed=true] .dot::before{background:currentColor}.hc [aria-pressed=true] .num{color:inherit}
-.type button,.hc button{white-space:nowrap}@media(max-width:1080px){:root{--left:320px}.type button{padding:0 8px}.do{display:grid;grid-template-columns:repeat(4,minmax(0,1fr))}.do i{display:none}.do .btn{padding:0 8px;max-width:none!important}.do .main{grid-column:1/-1}}
+.type button,.hc button{white-space:nowrap}@media(max-width:1080px){:root{--left:320px}.type button{padding:0 8px}.do{display:grid;grid-template-columns:repeat(5,minmax(0,1fr))}.do i{display:none}.do .btn{padding:0 8px;max-width:none!important}.do .main{grid-column:1/-1}}
 @media(max-width:860px){.cats{width:132px}.cats button{padding:6px 12px;font-size:14px}.do{grid-template-columns:1fr 1fr}.do .btn{min-height:48px}.do .main{min-height:56px}.type button{padding:0 6px;white-space:nowrap}.hist{grid-template-columns:150px minmax(0,1fr) minmax(0,1.15fr)}.hc{padding:8px}.hc button{padding:0 10px;gap:6px}.dot::before{margin-right:7px}:root{--left:290px}.tr{gap:8px;padding:7px 12px}.tabs button{min-width:0;padding:0 12px}.top .btn{padding:0 12px}.top .find{min-width:80px}#me{max-width:118px}.grid{grid-template-columns:repeat(auto-fill,minmax(130px,1fr))}}
 .ph{display:none!important}
 @media(max-width:640px){

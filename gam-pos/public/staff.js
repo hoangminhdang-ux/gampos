@@ -23,32 +23,39 @@ const shopOf = (i) => byId(D.stores, i)?.name || '';
 // Nơi làm: cửa hàng, hoặc công ty nếu là văn phòng
 const placeOf = (s) => shopOf(s.store) || (s.role === 'owner' ? '' : coNames(s) || L('Mọi công ty'));
 // ---- Đội ngũ ----
-const posOf = (s) => (s.role === 'owner' || isTill(s) ? '' : s.official ? L('Chính thức') : L('Thử việc'));
+const dm = (d) => (d ? d.split("-").reverse().slice(0, 2).join("/") : "");
+const trialOver = (s) => !s.official && !!s.trial_till && s.trial_till <= day(); // hết hạn thử việc, chưa xác nhận chính thức
+const posOf = (s) => (s.role === 'owner' || isTill(s) ? '' : s.official ? L('Chính thức') : s.trial_till ? L('Thử việc tới {0}', dm(s.trial_till)) : L('Thử việc'));
 const payText = (s) => (s.pay && s.role !== 'owner' && !isTill(s) ? money(s.pay) + (s.pay_type === 'month' ? L('/tháng') : L('/giờ')) : '');
 // Ô cửa hàng theo người: số người, chính thức, thử việc
 const teamBox = () => { const box = (id, name, l) => { const n = l.filter((x) => x.official).length; return { id, name, big: L('{0} người', l.length), lines: [[L('Chính thức'), '', n], [L('Thử việc'), '', l.length - n]] }; }, all = team().filter(inCo); return storeBox(withTotal(box('', L('Tổng'), all), myStores().map((s) => box(s.id, s.name, all.filter((x) => x.store === s.id))))); };
-let TS = 'on'; // Đội ngũ: trạng thái đang lọc
+let TS = 'on', TR = '', TP = '', TQ = ''; // Đội ngũ: trạng thái, vai trò, vị trí đang lọc, chữ đang tìm
 function vTeam() {
   pickedStore();
   acts(['n', L('Thêm nhân viên')]);
-  const show = (s) => atStore(s) && (TS === 'all' || (TS === 'off') === !s.active); // lọc theo trạng thái, mặc định Đang làm
-  $('#sv').innerHTML = `${topBar(select(L('Trạng thái'), 'ts', [['on', L('Đang làm')], ['off', L('Đã nghỉ')], ['all', L('Tất cả')]], TS))}${teamBox()}${grid([[L('Nhân viên'), 'k'], [L('Vai trò'), ''], [L('Vị trí'), ''], [L('Cửa hàng '), ''], [L('Từ ngày'), 'lo num'], [L('Trạng thái'), 'v']], D.staff.filter(show).map((s) => ({ attr: `data-s="${esc(s.id)}"`, off: !s.active, c: [esc(s.name), roleTag(s), esc(posOf(s)), esc(placeOf(s)), s.since ? s.since.split('-').reverse().join('/') : '', s.active ? pill(L('Đang làm'), 'ok') : pill(L('Đã nghỉ'))] })))}`;
-  boxClick(vTeam); $('#n').onclick = () => editStaff(); $('[name=ts]').onchange = (e) => { TS = e.target.value; vTeam(); };
-  document.querySelectorAll('[data-s]').forEach((b) => (b.onclick = () => editStaff(byId(D.staff, b.dataset.s))));
+  const show = (s) => atStore(s) && (TS === 'all' || (TS === 'off') === !s.active) && (!TR || s.role === TR) && (!TP || (TP === 'till' ? isTill(s) : s.role !== 'owner' && !isTill(s) && (TP === 'on') === !!s.official)) && hit(`${s.name} ${L(s.role_name || byId(D.roles, s.role)?.name || "")} ${placeOf(s)}`, TQ); // lọc theo trạng thái (mặc định Đang làm), vai trò, vị trí; tìm theo tên, vai trò, cửa hàng
+  const roles = [['', L('Mọi vai trò')], ['owner', L('Quản lý')], ...D.roles.map((r) => [r.id, L(r.name)])];
+  const tbl = () => grid([[L('Nhân viên'), 'k'], [L('Vai trò'), ''], [L('Vị trí'), ''], [L('Cửa hàng '), ''], [L('Từ ngày'), 'lo num'], ...(can(user, 'pay') ? [[L('Mức lương'), 'lo num']] : []), [L('Trạng thái'), 'v']], D.staff.filter(show).map((s) => ({ attr: `data-s="${esc(s.id)}"`, off: !s.active, c: [esc(s.name), roleTag(s), esc(posOf(s)) + (s.active && trialOver(s) ? ' ' + pill(L('Hết thử việc'), 'warn') : ''), esc(placeOf(s)), s.since ? s.since.split('-').reverse().join('/') : '', ...(can(user, 'pay') ? [esc(payText(s))] : []), s.active ? pill(L('Đang làm'), 'ok') : pill(L('Đã nghỉ'))] })), TQ || TR || TP ? L('Không có ai khớp') : undefined);
+  $('#sv').innerHTML = `${topBar(`${select(L('Vai trò'), 'tr', roles, TR)}${select(L('Vị trí'), 'tp', [['', L('Mọi vị trí')], ['try', L('Thử việc')], ['on', L('Chính thức')], ['till', L('Máy thu ngân')]], TP)}${select(L('Trạng thái'), 'ts', [['on', L('Đang làm')], ['off', L('Đã nghỉ')], ['all', L('Tất cả')]], TS)}${findBox('tq', L('Tìm nhân viên'), L('Tên, vai trò, cửa hàng'), TQ, 'g')}`)}${teamBox()}<div id="tml">${tbl()}</div>`;
+  const wire = () => document.querySelectorAll('[data-s]').forEach((b) => (b.onclick = () => editStaff(byId(D.staff, b.dataset.s))));
+  boxClick(vTeam); $('#n').onclick = () => editStaff(); $('[name=ts]').onchange = (e) => { TS = e.target.value; vTeam(); }; $('[name=tr]').onchange = (e) => { TR = e.target.value; vTeam(); }; $('[name=tp]').onchange = (e) => { TP = e.target.value; vTeam(); };
+  $('#tq').oninput = (e) => { TQ = e.target.value; $('#tml').innerHTML = tbl(); wire(); }; wire();
 }
 function editStaff(s) {
-  const own = s?.role === 'owner', roles = own ? [['owner', L('Quản lý')]] : [...D.roles.filter((r) => user.role === 'owner' || r.id === s?.role || r.perms.every((p) => p === 'sell' || (can(user, p) && p !== 'staff' && p !== 'pay'))).map((r) => [r.id, L(r.name)]), ...(user.role === 'owner' ? [['owner', L('Quản lý')]] : [])]; // chỉ Quản lý mới tạo được Quản lý khác
+  const own = s?.role === 'owner';
+  if (own && !user.super && s.id !== user.id) return toast(L('Chỉ Chủ mới sửa được tài khoản Quản lý khác.'), true);
+  const roles = own ? [['owner', L('Quản lý')]] : [...D.roles.filter((r) => user.role === 'owner' || r.id === s?.role || r.perms.every((p) => p === 'sell' || (can(user, p) && p !== 'staff' && p !== 'pay'))).map((r) => [r.id, L(r.name)]), ...(user.super ? [['owner', L('Quản lý')]] : [])]; // chỉ Chủ mới tạo được Quản lý khác
   const money1 = can(user, 'pay') && !own;
   // Công ty trước, rồi tới cửa hàng của công ty đó. Bỏ trống cửa hàng là văn phòng.
   // Công ty: chọn một hoặc nhiều (chỉ trong các công ty mình quản lý). Cửa hàng chính lấy trong các công ty đã chọn
   const coList = D.cos.filter((c) => !myCos().length || myCos().includes(c.id)), cos0 = s ? cosOf(s) : [coOf() || coList[0]?.id].filter(Boolean);
   const shopList = (cos) => [...(user.role !== 'owner' && user.store ? [] : [['', L('Văn phòng, không cố định')]]), ...D.stores.filter((x) => cos.includes(x.company) && (user.role === 'owner' || !user.store || x.id === user.store)).map((x) => [x.id, x.name])];
   const save = async (active) => {
-    const m = pop.main, r = await api('PUT', '/staff/' + (s?.id || uid()), { name: val(m, 'name'), role: val(m, 'role'), ...(own || val(m, 'role') === 'owner' ? {} : { store: val(m, 'store'), companies: picked(m, 'cos') }), active, ...(money1 ? { since: val(m, 'pos') ? val(m, 'since') || day() : '' } : {}) });
+    const m = pop.main, r = await api('PUT', '/staff/' + (s?.id || uid()), { name: val(m, 'name'), role: val(m, 'role'), ...(own || val(m, 'role') === 'owner' ? {} : { store: val(m, 'store'), companies: picked(m, 'cos') }), active, ...(money1 ? { since: val(m, 'pos') ? val(m, 'since') || day() : '', trial_till: val(m, 'pos') ? '' : val(m, 'trial_till') || '' } : {}) });
     pop.close(); r.out && s.id === user.id ? logout() : reload();
   };
-  const pop = popup({ title: s ? L('Sửa nhân viên') : L('Thêm nhân viên'), body: `${field(L('Tên'), 'name', s?.name)}${select(L('Vai trò'), 'role', roles, s?.role || 'store')}${own ? '' : `<div class="cosb">${chips(L('Công ty'), 'cos', coList.map((c) => [c.id, c.name]), cos0)}<div class="two">${select(L('Cửa hàng chính'), 'store', shopList(cos0), s ? s.store : shopList(cos0).at(-1)?.[0] ?? '')}</div></div>`}${money1 ? `<div class="two">${select(L('Vị trí'), 'pos', [['', L('Thử việc')], ['1', L('Chính thức')]], s?.since ? '1' : '')}${field(L('Chính thức từ ngày'), 'since', s?.since || day(), 'type="date"')}</div><p class="mut" id="prate"></p>` : ''}`, buttons: [
-    ...(s && !own ? [{ label: s.active ? L('Cho nghỉ') : L('Mở lại'), cls: s.active ? 'bad' : '', act: () => save(!s.active) }] : []),
+  const pop = popup({ title: s ? L('Sửa nhân viên') : L('Thêm nhân viên'), body: `${field(L('Tên'), 'name', s?.name)}${select(L('Vai trò'), 'role', roles, s?.role || 'store')}${own ? '' : `<div class="cosb">${chips(L('Công ty'), 'cos', coList.map((c) => [c.id, c.name]), cos0)}<div class="two">${select(L('Cửa hàng chính'), 'store', shopList(cos0), s ? s.store : shopList(cos0).at(-1)?.[0] ?? '')}</div></div>`}${money1 ? `<div class="two">${select(L('Vị trí'), 'pos', [['', L('Thử việc')], ['1', L('Chính thức')]], s?.since ? '1' : '')}${field(L('Chính thức từ ngày'), 'since', s?.since || day(), 'type="date"')}${field(L('Hết thử việc ngày'), 'trial_till', s?.trial_till || (s?.since ? '' : day(60)), 'type="date"')}</div>${s && trialOver(s) ? `<p class="warn">${L('Đã hết hạn thử việc từ {0}. Chọn Chính thức để chuyển, hoặc dời ngày hết thử việc.', dm(s.trial_till))}</p>` : ''}<p class="mut" id="prate"></p>` : ''}`, buttons: [
+    ...(s && (!own || (user.super && s.id !== user.id && !s.super)) ? [{ label: s.active ? L('Cho nghỉ') : L('Mở lại'), cls: s.active ? 'bad' : '', act: () => save(!s.active) }] : []), // Chủ cho nghỉ được Quản lý khác (trừ chính mình)
     { label: L('Lưu'), cls: 'main', act: () => save(s ? s.active : true) }] });
   const role = $('[name=role]', pop.main);
   if (!own) chipTaps(pop.main, () => { const st = $('[name=store]', pop.main), was = st.value, l = shopList(picked(pop.main, 'cos')); st.innerHTML = l.map(([k, t]) => `<option value="${esc(k)}" ${k === was ? 'selected' : ''}>${esc(t)}</option>`).join(''); });
@@ -63,7 +70,7 @@ function editStaff(s) {
     $('[name=pos]', pop.main).closest('.two').hidden = till;
     if (till) { $('#prate', pop.main).textContent = L('Tài khoản chung của máy thu ngân, không tính công và lương.'); return; }
     const m = pop.main, pos = !!val(m, 'pos'), r = byId(D.roles, role.value), pay = r[pos ? 'pay_official' : 'pay_trial'];
-    $('[name=since]', m).closest('.f').hidden = !pos;
+    $('[name=since]', m).closest('.f').hidden = !pos; $('[name=trial_till]', m).closest('.f').hidden = pos;
     $('#prate', m).textContent = `${L('Lương cơ bản')}: ${payText({ ...r, pay }) || L('chưa có mức lương')}`;
   };
   role.onchange = show; if (money1) $('[name=pos]', pop.main).onchange = show; show();
@@ -86,7 +93,7 @@ function vPin() {
   pickedStore();
   const state = (s) => (s.own_pin ? `<span class="mut">${L('Đã có PIN')}</span>` : signsIn(s) ? `<span class="warn">${L('Chưa có PIN')}</span>` : '<span class="mut num">123456</span>');
   $('#sv').innerHTML = `${topBar()}${teamBox()}<p class="mut">${L('Bấm vào tên để tạo hoặc đổi PIN. Nhân viên chưa có PIN riêng thì check in bằng 123456.')}</p>${grid([[L('Nhân viên'), 'k'], [L('Vai trò'), ''], [L('Cửa hàng '), ''], ['PIN', 'v']], D.staff.filter((s) => s.active && atStore(s)).map((s) => ({ attr: `data-pn="${esc(s.id)}"`, c: [esc(s.name), esc(L(s.role_name)), esc(placeOf(s)), state(s)] })))}`;
-  boxClick(vPin); document.querySelectorAll('[data-pn]').forEach((b) => (b.onclick = () => editPin(byId(D.staff, b.dataset.pn))));
+  boxClick(vPin); document.querySelectorAll('[data-pn]').forEach((b) => (b.onclick = () => { const x = byId(D.staff, b.dataset.pn); if (x.role === 'owner' && !user.super && x.id !== user.id) return toast(L('Chỉ Chủ mới đặt PIN cho Quản lý khác.'), true); editPin(x); }));
 }
 function editPin(s) {
   const save = async (pin) => { await api('PUT', '/pin/' + s.id, { pin }); pop.close(); if (s.id === user.id) return logout(); toast(L('Đã lưu PIN của {0}', s.name)); reload(); };
@@ -419,8 +426,11 @@ function vRoles() {
   acts(['n', L('Thêm vai trò')]);
   const yes = `<svg class="yes1" viewBox="0 0 16 16" role="img" aria-label="${L('Có')}"><path d="M3 8.500l3.500 3.500L13 4.500"/></svg>`;
   const on = (r, g) => !r.menus || r.menus.includes(g), cell = (r, g) => `<input type="checkbox" data-rm="${esc(r.id)}" data-g="${g}" ${on(r, g) ? 'checked' : ''} aria-label="${esc(L(r.name))} · ${L(groups.find(([k]) => k === g)[1].trim())}">`;
-  $('#sv').innerHTML = `<p class="mut">${L('Tick mục nào thì người giữ vai trò thấy mục đó trong Admin. Thiết lập chỉ Quản lý thấy. Bấm tên vai trò để sửa quyền chi tiết (hoàn tiền, giá vốn, kho…).')}</p>${grid([[L('Vai trò'), 'k'], [L('Số người'), 'n'], ...groups.map(([, t]) => [L(t.trim()), 'c'])], [{ c: [L('Quản lý'), n('owner'), ...groups.map(() => yes)] }, ...D.roles.map((r) => ({ c: [`<button class="tk" data-r="${esc(r.id)}">${roleTag({ role: r.id, role_name: r.name })}</button>`, n(r.id), ...groups.map(([g]) => cell(r, g))] }))], '', 'sc')}`;
-  $('#n').onclick = () => editRole();
+  const boss1 = D.staff.find((x) => x.super), owners = D.staff.filter((x) => x.role === 'owner' && x.active);
+  const superBox = `<section class="fsec"><div class="fsh"><b>${L('Chủ')}</b>: ${boss1 ? esc(boss1.name) : L('chưa đặt (mọi Quản lý đều là Chủ)')} · <span class="mut">${L('Chỉ Chủ mới thêm, sửa, cho nghỉ, đặt PIN các Quản lý khác và sửa trang này. Quản lý khác quản nhân viên, không đụng được tài khoản Quản lý.')}</span>${user.super ? ` <button class="btn sm" id="sup">${L('Chuyển quyền Chủ')}</button>` : ''}</div></section>`;
+  $('#sv').innerHTML = `${superBox}<p class="mut">${L('Tick mục nào thì người giữ vai trò thấy mục đó trong Admin. Thiết lập chỉ Quản lý thấy. Bấm tên vai trò để sửa quyền chi tiết (hoàn tiền, giá vốn, kho…).')}${user.super ? '' : ` <b>${L('Bạn không phải Chủ nên chỉ xem.')}</b>`}</p>${grid([[L('Vai trò'), 'k'], [L('Số người'), 'n'], ...groups.map(([, t]) => [L(t.trim()), 'c'])], [{ c: [L('Quản lý'), n('owner'), ...groups.map(() => yes)] }, ...D.roles.map((r) => ({ c: [`<button class="tk" data-r="${esc(r.id)}">${roleTag({ role: r.id, role_name: r.name })}</button>`, n(r.id), ...groups.map(([g]) => cell(r, g))] }))], '', 'sc')}`;
+  $('#n').onclick = () => editRole(); if (!user.super) { $('#n').hidden = true; document.querySelectorAll('[data-rm]').forEach((c) => (c.disabled = true)); }
+  if ($('#sup')) $('#sup').onclick = () => { const pop = popup({ title: L('Chuyển quyền Chủ'), body: `<p>${L('Người được chuyển sẽ là Chủ duy nhất; bạn vẫn là Quản lý nhưng không sửa được Quản lý khác và phân quyền nữa.')}</p>${select(L('Chuyển cho'), 'to', owners.filter((x) => x.id !== user.id).map((x) => [x.id, x.name]), '')}`, buttons: [{ label: L('Chuyển'), cls: 'bad', act: async () => { const to = val(pop.main, 'to'); if (!to) throw new Error(L('Chọn người')); if (!confirm(L('Chuyển quyền Chủ cho {0}? Không tự lấy lại được.', byId(D.staff, to).name))) return; await api('PUT', '/super/' + to); pop.close(); logout(); } }] }); };
   document.querySelectorAll('[data-r]').forEach((b) => (b.onclick = () => editRole(byId(D.roles, b.dataset.r))));
   document.querySelectorAll('[data-rm]').forEach((c) => (c.onchange = async () => {
     const r = byId(D.roles, c.dataset.rm), menus = groups.map(([g]) => g).filter((g) => (g === c.dataset.g ? c.checked : on(r, g))), perms = [...new Set([...r.perms, ...(c.checked ? SECT_NEED(c.dataset.g) : [])])];

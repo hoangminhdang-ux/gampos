@@ -21,13 +21,14 @@ const brandNow = () => (type === 'app' && app ? channels.find((c) => c.id === ap
 const chNow = () => (type === 'app' ? app || '' : type), brandSold = (bid) => { const m = bid ? BRANDS.find((b) => b.id === bid)?.sold : (() => { try { return JSON.parse(cfg.brand_sold || '{}'); } catch { return {}; } })(); return !m || !Object.keys(m).length || soldIn(m, here, chNow()); }; // thương hiệu bán ở quán này, kênh này? (Thiết lập › Thương hiệu)
 const brandOk = (p) => { const b = brandNow(), pb = CATB.get(p.cat) || ''; return (!b || !pb || pb === b) && brandSold(pb); };
 const sells = (p, cs = ids(chans())) => !p.rd && (p.sale || (isSvc(p) && p.price > 0)) && cs.some((c) => soldIn(p.sold, here, c)); // rd: món R&D đang thử, chưa bán
-const lineOk = (l) => { const p = prods.find((x) => x.id === l.id); return !!p && sells(p, now()); };
+const lineOk = (l) => { if (l.id === 'fee-line') return true; const p = prods.find((x) => x.id === l.id); return !!p && sells(p, now()); };
 // pick: '' là mặc định, các mã chương trình thu ngân chọn (cách nhau dấu phẩy), hoặc 'none' là không giảm
 // Giảm riêng một món: {kind: 'pct' | 'amt', v, why}. Áp dụng cho mọi kênh, kể cả app.
 const cutOn = (l) => l.cut || null, cutText = (c) => `−${c.kind === 'pct' ? c.v + '%' : money(c.v)} · ${L(c.why)}`;
 const mostCut = () => (can(user, 'refund') ? 100 : Number(cfg.cut_max ?? 50)), mayCut = () => mostCut() > 0;
 let PTC = {}; // { loại sản phẩm: [mã nhóm] } cho khuyến mãi "cả đơn" theo loại
-const deal = (at = Date.now()) => ({ store: here, ch: type === 'app' ? app : type, ptcats: PTC, web: !!web, app: type === 'app', appoff: type === 'app' ? appOff : 0, appName: type === 'app' ? nameOf(app) : '', at, pick, lines: cart.map((l) => ({ item: l.id, cat: prods.find((p) => p.id === l.id)?.cat, qty: l.qty, base: l.unit - l.addons.reduce((s, a) => s + a.price, 0), sum: Math.round(l.unit * l.qty), cut: cutOn(l) })) });
+const deal = (at = Date.now()) => ({ store: here, ch: type === 'app' ? app : type, ptcats: PTC, web: !!web, app: type === 'app', appoff: type === 'app' ? appOff : 0, appName: type === 'app' ? nameOf(app) : '', at, pick, voucher: vch, lines: cart.filter((l) => l.id !== 'fee-line').map((l) => ({ item: l.id, cat: prods.find((p) => p.id === l.id)?.cat, qty: l.qty, base: l.unit - l.addons.reduce((s, a) => s + a.price, 0), sum: Math.round(l.unit * l.qty), cut: cutOn(l) })) });
+let vch = null; // mã giảm giá khách đưa, máy chủ đã kiểm tra: {code, kind, v, cap, min, name}
 const promo = (at) => bestPromo(promos, deal(at));
 const picks = () => promos.filter((p) => promoRuns(p, deal())); // mọi chương trình đang chạy ở quán này, kênh này
 const sum = () => gross() - (promo()?.off || 0);
@@ -77,9 +78,9 @@ function shell() {
   $('#app').innerHTML = `<header class="top"><div class="tl"><button class="btn ph" id="mn" aria-label="${L('Mở menu')}">${WAITER ? '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 7h16M4 12h16M4 17h16"/></svg>' : '☰'}</button><h1><span class="dt">${esc(WAITER ? 'Waiter App' : cfg.shop)} </span>${user.role === 'owner' && stores.filter((s) => s.active).length > 1 ? `<button class="btn" id="st" aria-label="${L('Đổi cửa hàng')}">${esc(shopName())} ${ARROW}</button>` : `<span class="mut">${esc(shopName())}</span>`}</h1></div><div class="tr"><nav class="seg tabs" id="tabs"><button data-v="new">${L('Mới')}</button><button data-v="history">${L('Xong')}</button></nav><span class="warn" id="pw" role="status"></span><span class="find sr"><button type="button" class="btn srb" id="fs" aria-label="${L('Tìm món')}"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="11" cy="11" r="6.500"/><path d="M15.800 15.800L20 20"/></svg></button>${findBox('fq', L('Tìm món'), L('Tìm món'), '', '')}</span><button class="btn" id="webb" hidden></button><a class="btn srb" id="bank" target="_blank" rel="noopener" aria-label="${L('Ngân hàng')}" title="${L('Ngân hàng')}" hidden><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 9.500L12 4l9 5.500M5 10v8M9.500 10v8M14.500 10v8M19 10v8M3 20.500h18"/></svg></a><button class="btn" id="punch">Check in</button>${inboxBtn()}${meBtn(user, 'dt')}</div></header>
   <div class="work"><aside class="cart"><div class="seg type" id="type"></div><button class="appr" id="apps"></button><button class="ph back" id="more">‹ ${L('Chọn thêm món')}</button><div class="lines" id="lines"></div><div class="pay"><div id="promo"></div><div class="tot"><span>${L('Tổng')} <small id="qn"></small></span><span class="num" id="sum"></span></div></div></aside>
   <section class="menu"><nav class="seg cats" id="cats" aria-label="${L('Nhóm món')}"></nav><div class="grid" id="grid"></div></section>
-  <div class="do"><button class="btn" id="who"></button><button class="btn" id="disc"></button><i></i><button class="btn" id="hold"></button><button class="btn" id="reset">${L('Làm lại')}</button><button class="btn main" id="go">${L('Thanh toán')}</button></div><button class="btn main ph" id="see"></button></div>
+  <div class="do"><button class="btn" id="who"></button><button class="btn" id="disc"></button><button class="btn" id="fee">${L('Phụ thu')}</button><i></i><button class="btn" id="hold"></button><button class="btn" id="reset">${L('Làm lại')}</button><button class="btn main" id="go">${L('Thanh toán')}</button></div><button class="btn main ph" id="see"></button></div>
   <div class="hist"><nav class="hc" id="hc" aria-label="${L('Kênh bán')}"></nav><section class="hl" id="hl"></section><section class="hd" id="hd"></section></div>`;
-  $('#who').onclick = pickClient; $('#disc').onclick = pickDeal; wireDo();
+  $('#who').onclick = pickClient; $('#disc').onclick = pickDeal; $('#fee').onclick = () => feePop(); wireDo();
   $('#fq').oninput = (e) => { find = e.target.value; drawMenu(); };
   // Tìm món: một nút kính lúp, bấm thì ô tìm mở rộng ra; bỏ trống và bấm ra ngoài thì thu lại
   // Trang ngân hàng của công ty, thu ngân đăng nhập tài khoản chỉ xem. Ngân hàng không cho nhúng trang của họ vào app khác,
@@ -228,11 +229,11 @@ function drawCart() {
   $('#lines').innerHTML = cart.map((l, i) => `<div class="line" data-l="${i}"><b class="cnt num">${amount(l, L('giờ'))}</b><div class="lb"><div><button class="ln" data-e="${i}" title="${L('Sửa món trong giỏ')}">${esc(l.name)}${l.size ? ` (${esc(l.size.name)})` : ''}</button><span class="num">${money(Math.round(l.unit * l.qty))}</span></div>${lineOk(l) ? '' : `<div class="warn">${L('Không bán ở kênh này')}</div>`}${cutOn(l) ? `<div class="cutl"><span>${esc(cutText(l.cut))}</span><span class="num">−${money(cutOff({ ...l, sum: Math.round(l.unit * l.qty) }))}</span></div>` : ''}<div><span class="mut g">${esc([...l.addons.map((a) => a.name), l.note].filter(Boolean).join(', '))}</span><div class="qty"><button data-d="${i}" aria-label="${L('Bớt')}">−</button><button data-u="${i}" aria-label="${L('Thêm')}">+</button></div></div></div></div>`).join('') || `<div class="empty">${L('Chọn món để bắt đầu')}</div>`;
   document.querySelectorAll('[data-d]').forEach((b) => (b.onclick = () => { if (tab && +b.dataset.d < tab.sent) return toast(L('Món đã gửi bếp, không bớt được'), true); const l = cart[b.dataset.d]; (l.qty -= l.hour ? 0.5 : 1) > 0 || cart.splice(b.dataset.d, 1); drawCart(); }));
   // Bấm đâu trên dòng cũng mở sửa, trừ cụm − +
-  document.querySelectorAll('[data-l]').forEach((b) => { if (tab && +b.dataset.l < tab.sent) b.classList.add('sent'); b.onclick = (e) => { if (e.target.closest('.qty')) return; if (tab && +b.dataset.l < tab.sent) return toast(L('Món đã gửi bếp, không sửa được. Thêm món mới nếu khách gọi thêm.'), true); const p = prods.find((x) => x.id === cart[b.dataset.l].id); if (p) tap(p, +b.dataset.l); }; });
+  document.querySelectorAll('[data-l]').forEach((b) => { if (tab && +b.dataset.l < tab.sent) b.classList.add('sent'); b.onclick = (e) => { if (e.target.closest('.qty')) return; if (tab && +b.dataset.l < tab.sent) return toast(L('Món đã gửi bếp, không sửa được. Thêm món mới nếu khách gọi thêm.'), true); if (cart[b.dataset.l].id === 'fee-line') return feePop(+b.dataset.l); const p = prods.find((x) => x.id === cart[b.dataset.l].id); if (p) tap(p, +b.dataset.l); }; });
   document.querySelectorAll('[data-u]').forEach((b) => (b.onclick = () => { const l = cart[b.dataset.u]; l.qty += l.hour ? 0.5 : 1; drawCart(); }));
   $('#who').textContent = who ? (who.name || who.phone) + (who.buyer ? ' · HĐ' : '') : L('+Khách');
   const deals = picks(), chose = deals.filter((p) => pick.split(',').includes(p.id)), mine = chose.find((p) => !onItem(p)); if (!chose.length && pick !== 'none') pick = '';
-  $('#disc').disabled = !cart.length || !(deals.length || mayCut()); $('#disc').textContent = mine ? mine.name : pick === 'none' ? L('Không giảm') : L('+Giảm giá');
+  $('#disc').disabled = !cart.length; $('#disc').textContent = vch ? L('Mã {0}', vch.code) : mine ? mine.name : pick === 'none' ? L('Không giảm') : L('+Giảm giá');
   const kept = held().length, tail = kept ? ` (${kept})` : ''; $('#hold').disabled = !cart.length && !kept; $('#hold').textContent = L('Giữ') + tail;
   $('#reset').disabled = !cart.length && !who && !appId;
   tabBar(); if (atTables()) { $('#lines').innerHTML = `<p class="mut none">${L('Chọn bàn bên phải để bắt đầu')}</p>`; $('#type').hidden = true; $('#apps').hidden = true; }
@@ -244,7 +245,7 @@ function drawCart() {
   $('#see').hidden = !cart.length && !kept; if (!cart.length) cartView(false);
   $('#see').innerHTML = !cart.length ? `<span>${L('Đơn giữ')}${tail}</span>` : `<span>${L('Xem giỏ · {0} món', count(cart))}</span>${WAITER ? '' : `<span class="num">${money(sum())}</span>`}`; // Order App không hiện tiền, thu tiền ở quầy
 }
-const clearOrder = () => { web = null; tab = null; cart = []; type = app = appId = pick = tbl = ''; appOff = 0; appFee = null; who = null; draw(); };
+const clearOrder = () => { web = null; tab = null; cart = []; type = app = appId = pick = tbl = ''; appOff = 0; appFee = null; who = null; vch = null; draw(); };
 function reset() {
   if (!cart.length) return clearOrder();
   const pop = popup({ title: L('Làm lại đơn đang làm?'), body: `<p>${L('{0} món, {1}. Đơn chưa thanh toán sẽ bị xoá.', count(cart), money(sum()))}</p>`, buttons: [{ label: L('Làm lại'), cls: 'bad', act: () => { pop.close(); clearOrder(); } }, { label: L('Giữ lại'), cls: 'main', act: () => pop.close() }] });
@@ -349,6 +350,19 @@ function badge(printer) {
 // Giảm ngay một món trên bill, không cần chương trình có sẵn. Bắt buộc lý do, và có mức tối đa cho thu ngân (Admin › Thiết lập › Chung).
 const whys = () => String(cfg.whys || '').split(',').map((w) => w.trim()).filter(Boolean); // lý do đặt sẵn ở Admin, thu ngân chỉ chọn
 const CASH = VND.replace('numeric', 'none'); // ô tiền ở Cashier dùng bàn phím số của mình
+// ---- Phụ thu: khách làm vỡ ly, hư đồ đạc… Một dòng trên bill, tên 'Phụ thu: lý do', tiền tự gõ; không trừ kho, không VAT, không giảm giá ----
+const FEE_WHYS = ['Làm vỡ ly, tách', 'Làm hư đồ đạc', 'Khác'];
+function feePop(at = -1) {
+  const l = at >= 0 ? cart[at] : null, was = l ? l.name.replace(/^Phụ thu: /, '') : '', std = FEE_WHYS.includes(was) ? was : was ? 'Khác' : FEE_WHYS[0];
+  const pop = popup({ title: L('Phụ thu'), body: `<label class="f"><span>${L('Số tiền (đ)')}</span><input name="fv" ${CASH} maxlength="11" placeholder="0" value="${l ? vnd(l.unit) : ''}"></label>${chips(L('Lý do'), 'fw', FEE_WHYS.map((w) => [w, L(w)]), [std], 1)}${field(L('Ghi rõ (hiện trên bill)'), 'fn', std === 'Khác' ? was : '', 'maxlength="60"')}`, buttons: [...(l ? [{ label: L('Bỏ phụ thu'), act: () => { cart.splice(at, 1); drawCart(); pop.close(); } }] : []), { label: l ? L('Lưu') : L('Thêm vào bill'), cls: 'main', act: () => {
+    const m = pop.main, v = parseMoney(val(m, 'fv')), why = picked(m, 'fw')[0] || '', more = val(m, 'fn').trim(), name = 'Phụ thu: ' + (why === 'Khác' || !why ? more : more ? `${why} (${more})` : why);
+    if (!(v > 0)) throw new Error(L('Gõ số tiền phụ thu')); if ((why === 'Khác' || !why) && !more) throw new Error(L('Ghi rõ lý do phụ thu'));
+    const line = { key: JSON.stringify(['fee-line', name, v]), id: 'fee-line', name, size: null, addons: [], note: '', qty: 1, unit: v };
+    if (l) cart[at] = line; else cart.push(line);
+    drawCart(); pop.close(); if (!l) $('#lines').scrollTop = 1e6;
+  } }] });
+  chipTaps(pop.main);
+}
 function cutItem(i) {
   const l = cart[i]; if (!l) return;
   const c = l.cut, most = mostCut(), many = !l.hour && l.qty > 1, steps = [10, 20, 30, 50, 100].filter((n) => n <= most), priceAt = (cut) => l.unit - cutOff({ sum: l.unit, qty: 1, cut });
@@ -407,15 +421,26 @@ addEventListener('focusout', (x) => { if (!tapping && !padOwn(x.relatedTarget)) 
 addEventListener('click', (x) => { const now = numOn(); if (now && (padOwn(x.target) || now !== had)) return keypad(now); if (padOwn(x.target)) return; now?.blur(); padOff(); }); // nút vừa bấm tự chọn ô số (như +Khách) thì mở luôn
 // Từ nút +Giảm giá: chọn món nào trên bill để giảm
 function cutWhich() {
-  if (cart.length === 1) return cutItem(0);
-  const pop = popup({ title: L('Giảm món nào'), body: `<div class="list">${cart.map((l, i) => `<button class="row" data-ci="${i}"><span class="g">${amount(l, L('giờ'))} x ${esc(l.name)}${l.size ? ` (${esc(l.size.name)})` : ''}${cutOn(l) ? `<br><span class="mut">${esc(cutText(l.cut))}</span>` : ''}</span><span class="num">${money(Math.round(l.unit * l.qty))}</span></button>`).join('')}</div>` });
+  const cut1 = cart.map((l, i) => [l, i]).filter(([l]) => l.id !== 'fee-line'); // không giảm trên dòng phụ thu
+  if (cut1.length === 1) return cutItem(cut1[0][1]);
+  const pop = popup({ title: L('Giảm món nào'), body: `<div class="list">${cut1.map(([l, i]) => `<button class="row" data-ci="${i}"><span class="g">${amount(l, L('giờ'))} x ${esc(l.name)}${l.size ? ` (${esc(l.size.name)})` : ''}${cutOn(l) ? `<br><span class="mut">${esc(cutText(l.cut))}</span>` : ''}</span><span class="num">${money(Math.round(l.unit * l.qty))}</span></button>`).join('')}</div>`, buttons: [{ ...voucherBtn(), act: () => { pop.close(); voucherPop(); } }] });
   pop.main.querySelectorAll('[data-ci]').forEach((b) => (b.onclick = () => { pop.close(); cutItem(+b.dataset.ci); }));
 }
 
 // Gắn khách vào đơn bằng số điện thoại. Có mạng thì tra tên khách cũ; mất mạng vẫn ghi được, máy chủ tự ghép sau.
 // Giảm giá thu ngân chọn: các chương trình đặt sẵn ở Admin › Khuyến mãi, hoặc giảm riêng một món.
+// Mã giảm giá: thu ngân gõ mã khách đưa, máy chủ kiểm tra còn hạn, chưa dùng. Cần mạng
+function voucherPop() {
+  const pop = popup({ title: L('Mã giảm giá'), body: `${vch ? `<p>${L('Đang áp dụng mã <b>{0}</b> · {1}', esc(vch.code), esc(vch.name))}</p>` : ''}${field(L('Nhập mã'), 'code', '', 'maxlength="16" autocomplete="off" autocapitalize="characters" spellcheck="false" placeholder="CS-ABC123"')}`, buttons: [...(vch ? [{ label: L('Bỏ mã'), act: () => { vch = null; drawCart(); pop.close(); } }] : []), { label: L('Áp dụng'), cls: 'main', act: async () => {
+    const code = val(pop.main, 'code').trim().toUpperCase(); if (!code) throw new Error(L('Gõ mã'));
+    const { voucher } = await api('GET', `/vouchers/check/${encodeURIComponent(code)}?store=${here}`); vch = voucher; drawCart();
+    const d = promo(), c = d?.cuts.find((x) => x.name === 'Mã ' + code); pop.close(); toast(c ? L('Mã {0}: giảm {1}', code, money(c.off)) : L('Mã {0} chưa giảm được trên đơn này (đơn tối thiểu {1})', code, money(voucher.min || 0)), !c);
+  } }] });
+  $('[name=code]', pop.main).focus();
+}
+const voucherBtn = () => ({ label: vch ? L('Mã {0}', vch.code) : L('Mã giảm giá'), act: () => voucherPop() });
 function pickDeal() {
-  if (!picks().length) return cutWhich();
+  if (!picks().length) return mayCut() ? cutWhich() : voucherPop();
   // Giảm trên món: bật tắt từng cái. Giảm trên đơn: chọn một. Mặc định đã đánh dấu sẵn theo trang Khuyến mãi của Admin.
   const all = picks(), top = all.filter(onItem), low = all.filter((p) => !onItem(p)), same = (a, b) => [...a].sort().join() === [...b].sort().join();
   const calc = (ids) => { const was = pick; pick = ids === null ? '' : ids.length ? ids.join() : 'none'; const d = promo(); pick = was; return d; }, off = (ids) => calc(ids)?.off || 0;
@@ -428,7 +453,7 @@ function pickDeal() {
     const list = (t, l) => (l.length ? `${top.length && low.length ? `<p class="lab">${t}</p>` : ''}<div class="list">${l.join('')}</div>` : '');
     return list(L('Giảm trên món'), top.map((p) => row(p, off([p.id])))) + list(L('Giảm trên đơn, chọn một'), low.map((p) => row(p, off([...tops, p.id]) - base))) + `<div class="list nodeal"><button class="row dealr" data-pk="none" aria-pressed="${!on.length}"><i></i><span class="g">${L('Không giảm')}</span></button></div>`;
   };
-  const pop = popup({ title: L('Giảm giá'), body: '', buttons: [...(mayCut() ? [{ label: L('Giảm riêng một món'), act: () => { pop.close(); cutWhich(); } }] : []), { label: L('Xong'), cls: 'main', act: () => pop.close() }] });
+  const pop = popup({ title: L('Giảm giá'), body: '', buttons: [{ ...voucherBtn(), act: () => { pop.close(); voucherPop(); } }, ...(mayCut() ? [{ label: L('Giảm riêng một món'), act: () => { pop.close(); cutWhich(); } }] : []), { label: L('Xong'), cls: 'main', act: () => pop.close() }] });
   const show = () => { pop.set(body()); pop.main.querySelectorAll('[data-pk]').forEach((b) => (b.onclick = () => {
     const id = b.dataset.pk; if (id === 'none') { put([]); return show(); }
     const has = on.includes(id), item = top.some((p) => p.id === id);
@@ -526,7 +551,7 @@ function checkout() {
   const bill = billNow(), pop = popup({ title: L('Thanh toán'), onClose: () => { paying = false; tellCart(); } }); paying = true;
   const submit = async () => {
     if (mode === 'cash' && given < total) throw new Error(L('Tiền khách đưa chưa đủ'));
-    const a = { uid: user.id, live: true, o: { id: w?.id || tab?.id || uid(), store: here, at: Date.now(), ...(w ? { tag: w.tag } : {}), ch: type === 'app' ? app : type, ...(needTable() && tbl ? { tbl } : {}), ...(type === 'app' ? { app_id: appId.trim().toUpperCase(), ...(appOff ? { appoff: appOff } : {}), ...(appFee !== null && appFee !== undefined ? { appfee: appFee } : {}) } : {}), ...(who?.phone ? { client: { phone: who.phone, name: who.name } } : {}), ...(who?.buyer ? { buyer: who.buyer } : {}), discount: pr?.off || 0, promo: pr?.name, ...(pick ? { pick } : {}), mode, given: mode === 'cash' ? given : total, total, memo, lines: cart.map((l) => ({ item: l.id, name: l.name, size: l.size || null, tops: l.addons, note: l.note, qty: l.qty, hour: l.hour, unit: l.unit, ...(cutOn(l) ? { cut: { ...l.cut, off: cutOff({ ...l, sum: Math.round(l.unit * l.qty) }) } } : {}) })) } };
+    const a = { uid: user.id, live: true, o: { id: w?.id || tab?.id || uid(), store: here, at: Date.now(), ...(w ? { tag: w.tag } : {}), ch: type === 'app' ? app : type, ...(needTable() && tbl ? { tbl } : {}), ...(type === 'app' ? { app_id: appId.trim().toUpperCase(), ...(appOff ? { appoff: appOff } : {}), ...(appFee !== null && appFee !== undefined ? { appfee: appFee } : {}) } : {}), ...(who?.phone ? { client: { phone: who.phone, name: who.name } } : {}), ...(who?.buyer ? { buyer: who.buyer } : {}), discount: pr?.off || 0, promo: pr?.name, ...(pick ? { pick } : {}), ...(vch ? { voucher: vch.code } : {}), mode, given: mode === 'cash' ? given : total, total, memo, lines: cart.map((l) => ({ item: l.id, name: l.name, size: l.size || null, tops: l.addons, note: l.note, qty: l.qty, hour: l.hour, unit: l.unit, ...(cutOn(l) ? { cut: { ...l.cut, off: cutOff({ ...l, sum: Math.round(l.unit * l.qty) }) } } : {}) })) } };
     try { keep(a); } catch { throw new Error(L('Bộ nhớ tablet đầy, chưa ghi được đơn. Có mạng thì chờ gửi bớt rồi thử lại.')); }
     pop.lock(true); pop.main.querySelectorAll('button,input').forEach((e) => (e.disabled = true));
     let order = null;

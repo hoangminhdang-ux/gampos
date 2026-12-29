@@ -122,6 +122,7 @@ const GAPS = () => ({
   mepos: ['{0} tên món từ MePOS chưa khớp', '{1} dòng bán 30 ngày qua không tính được giá vốn. Đặt tên món GAMPOS trùng tên MePOS hoặc thêm công thức.'],
   pin: ['{0} nhân viên chưa có mã PIN', 'Chưa đăng nhập Cashier, chấm công được. Vào Nhân sự › Mã PIN.'],
   fullname: ['{0} nhân viên chưa ghi đủ họ tên', 'Bảng lương, hợp đồng cần họ tên đầy đủ. Vào Nhân sự › Đội ngũ.'],
+  trial: ['{0} nhân viên đã hết hạn thử việc', 'Xác nhận chính thức (lương chính thức) hoặc gia hạn thử việc. Vào Nhân sự › Đội ngũ, bấm tên.'],
   count: ['{0} cửa hàng chưa kiểm kê lần nào', 'Chưa biết tồn kho nên không cảnh báo hết hàng được. Vào Kho hàng › Kiểm kê.'],
   printer: ['{0} cửa hàng chưa cấu hình máy in', 'Bill và phiếu bếp chưa in được. Vào Thiết lập › Cửa hàng.'],
   einv: ['{0} công ty chưa bật hoá đơn điện tử', 'Bill chưa xuất hoá đơn máy tính tiền. Vào Thiết lập › Công ty › Hoá đơn điện tử.'],

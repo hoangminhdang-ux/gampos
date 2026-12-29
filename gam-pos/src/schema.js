@@ -642,5 +642,18 @@ export const LATER = [
 "UPDATE web_orders SET ch = 'booking' WHERE id IN (SELECT DISTINCT oid FROM bookings)",
 "UPDATE orders SET ch = 'booking', ch_name = 'Đặt phòng', tbl = '' WHERE ch <> 'lease' AND json_array_length(lines) > 0 AND NOT EXISTS (SELECT 1 FROM json_each(lines) l WHERE l.value ->> 'book' IS NULL AND (l.value ->> 'item' IS NULL OR l.value ->> 'item' NOT IN (SELECT id FROM items WHERE cat IN (SELECT id FROM cats WHERE service = 1))))"
 ]
+],
+[
+105,
+[
+"ALTER TABLE items ADD COLUMN cost INTEGER; -- null: giá vốn theo công thức; có số: món mua sẵn, giá vốn mỗi phần",
+"ALTER TABLE stores ADD COLUMN wifi TEXT NOT NULL DEFAULT ''; -- tên wifi in cuối bill",
+"ALTER TABLE stores ADD COLUMN wifi_pass TEXT NOT NULL DEFAULT ''; -- mật khẩu wifi cho khách (in trên bill, không phải bí mật)",
+"ALTER TABLE users ADD COLUMN trial_till TEXT NOT NULL DEFAULT ''; -- ngày hết thử việc, quá ngày thì nhắc xác nhận chính thức",
+"INSERT OR IGNORE INTO settings (k, v) SELECT 'super', id FROM users WHERE role = 'owner' AND active = 1 ORDER BY rowid LIMIT 1",
+"CREATE TABLE IF NOT EXISTS vouchers (\n  code TEXT PRIMARY KEY, batch TEXT NOT NULL, src TEXT NOT NULL DEFAULT 'care', who TEXT NOT NULL DEFAULT '', -- who: id nhân viên được phát (src staff) hoặc tên đối tác\n  kind TEXT NOT NULL DEFAULT 'amt', v INTEGER NOT NULL, cap INTEGER NOT NULL DEFAULT 0, min INTEGER NOT NULL DEFAULT 0, -- amt: giảm đ, pct: giảm % (cap: tối đa đ)\n  stores TEXT NOT NULL DEFAULT '[]', from_day TEXT NOT NULL DEFAULT '', till TEXT NOT NULL DEFAULT '', note TEXT NOT NULL DEFAULT '',\n  used_at INTEGER, used_oid TEXT, used_store TEXT NOT NULL DEFAULT '', gone INTEGER NOT NULL DEFAULT 0, by TEXT NOT NULL DEFAULT '', at INTEGER NOT NULL\n)",
+"CREATE INDEX IF NOT EXISTS vouchers_batch ON vouchers (batch, at)",
+"CREATE INDEX IF NOT EXISTS vouchers_who ON vouchers (who, used_at)"
+]
 ]
 ];

@@ -19,11 +19,18 @@ const moText = (m) => L('Tháng {0}', m.slice(5) + '/' + m.slice(0, 4)), moAdd =
 async function month() {
   const m = MO, tab = TB, now = day().slice(0, 7);
   const paint = (body, more = '') => { $('#v').innerHTML = `<div class="wkn ${more ? 'wbar' : ''}"><button class="btn" id="pv" aria-label="${L('Tháng trước')}">‹</button><div><b>${moText(m)}</b><span class="mut">${m === now ? L('Tháng này') : ''}</span></div><button class="btn" id="nx" aria-label="${L('Tháng sau')}" ${m >= now ? 'disabled' : ''}>›</button>${more}</div>${body}`; $('#pv').onclick = () => { MO = moAdd(m, -1); P = null; month(); }; $('#nx').onclick = () => { MO = moAdd(m, 1); P = null; month(); }; };
-  const show = () => { if (tab === 'work') paint(workView(), workBar()); else paint(payView(m === now)); if ($('#ot')) $('#ot').onclick = () => editOt(); document.querySelectorAll('[data-otr]').forEach((b) => (b.onclick = () => editOt(b.dataset.otr))); };
+  const show = () => { if (tab === 'work') paint(workView(), workBar()); else { paint(payView(m === now)); myCodes(); } if ($('#ot')) $('#ot').onclick = () => editOt(); document.querySelectorAll('[data-otr]').forEach((b) => (b.onclick = () => editOt(b.dataset.otr))); };
   if (P) show(); else paint(`<p class="mut">${L('Đang tải…')}</p>`);
   try { const d = await api('GET', '/my/month?month=' + m); if (m === MO && tab === TB) { P = d; show(); } } catch (e) { if (m === MO && tab === TB && !P) paint(`<p class="err">${esc(e.message)}</p>`); }
 }
 const stat = (t, v) => `<div><span>${t}</span><b class="num">${v}</b></div>`;
+// Mã giảm giá được phát cho tôi (quyền lợi nhân viên): đưa mã cho thu ngân, mỗi mã dùng một lần
+async function myCodes() {
+  const { rows } = await api('GET', '/vouchers/mine').catch(() => ({ rows: [] })); const box = $('#myv'); if (!box) return;
+  if (!rows.length) return;
+  const cut = (v) => (v.kind === 'pct' ? `${v.v}%${v.cap ? ' (' + L('tối đa {0}', money(v.cap)) + ')' : ''}` : money(v.v)), st = (v) => (v.used_at ? L('Đã dùng') : v.gone ? L('Thu hồi') : v.till && v.till < day() ? L('Hết hạn') : v.till ? L('Dùng tới {0}', v.till.split('-').reverse().slice(0, 2).join('/')) : L('Còn dùng được'));
+  box.innerHTML = `<h3>${L('Mã giảm giá của tôi')}</h3><p class="mut">${L('Đưa mã cho thu ngân khi tính tiền. Mỗi mã dùng một lần, giảm trên cả đơn.')}</p><div class="list">${rows.map((v) => `<div class="row ${v.used_at || v.gone ? 'off' : ''}"><span class="g"><b class="num">${esc(v.code)}</b><br><span class="mut">${esc(v.batch)} · ${cut(v)}</span></span><span class="mut">${st(v)}</span></div>`).join('')}</div>`;
+}
 const waiting = () => P.work.filter((r) => !r.open && clockTag(r)[1] === 'bad').length; // quên ra ca hoặc OT chưa duyệt, không tính ca đang làm
 // Tăng ca: nhân viên tự đăng ký cho ngày đã ra ca, Quản lý duyệt thì mới tính tiền
 const canOt = (r) => P.pay.pay_type === 'hour' && r.t_out && !(r.ot > 0) && r.day >= day(-31);
@@ -55,7 +62,7 @@ function workView() {
 }
 function payView(cur) {
   const r = P.pay, wait = waiting();
-  return `<div class="inc"><span>${cur ? L('Tạm tính tháng này') : L('Thu nhập trong tháng')}</span><b class="num">${money(r.total)}</b></div>${wait ? `<p class="wait">${L('{0} ngày chờ Quản lý xem lại, chưa tính đủ giờ.', wait)}</p>` : ''}${payLines(r, P.ot_hour)}<p class="mut foot">${L('Chưa tính thuế, bảo hiểm và phụ cấp làm đêm.')} ${L('Có gì chưa đúng thì báo Quản lý.')}</p>`;
+  return `<div class="inc"><span>${cur ? L('Tạm tính tháng này') : L('Thu nhập trong tháng')}</span><b class="num">${money(r.total)}</b></div>${wait ? `<p class="wait">${L('{0} ngày chờ Quản lý xem lại, chưa tính đủ giờ.', wait)}</p>` : ''}${payLines(r, P.ot_hour)}<p class="mut foot">${L('Chưa tính thuế, bảo hiểm và phụ cấp làm đêm.')} ${L('Có gì chưa đúng thì báo Quản lý.')}</p><div id="myv"></div>`;
 }
 async function load() {
   const w = W; if (!M) $('#v').innerHTML = `<p class="mut">${L('Đang tải…')}</p>`;

@@ -43,6 +43,7 @@ const missPrice = (lines, d = 0) => lines.some((l) => { const x = kIng(l.ing); r
 
 // Tình trạng công thức của một món: những ô thiếu
 function coverage(p) {
+  if (p.cost != null) return { ing: [], pack: [], L: false, hot: false, price: false, ok: true, bought: true }; // món mua sẵn: giá vốn nhập tay, không cần công thức
   if (p.combo?.length) { const l = p.combo.map((c) => byId(D.items, c.item)).filter(Boolean).map(coverage), out = { ing: l.flatMap((x) => x.ing), pack: l.flatMap((x) => x.pack), L: l.some((x) => x.L), hot: l.some((x) => x.hot), price: l.some((x) => x.price), combo: true }; out.ok = !out.ing.length && !out.pack.length; return out; }
   const out = { ing: [], pack: [], L: false, hot: false, price: false, ok: true }, sz = sizesOf(p), tp = tempsOf(p);
   for (const [s, sn] of sz) for (const [t] of tp) {
@@ -53,6 +54,7 @@ function coverage(p) {
 }
 // Giá vốn tham khảo: size đầu, đá, mang đi
 function refCost(p) {
+  if (p.cost != null) return p.cost;
   if (p.combo?.length) { let n = 0; for (const c of p.combo) { const q = byId(D.items, c.item); if (!q) return null; const sz = c.size || sizesOf(q)[0][0], [t] = tempsOf(q)[0], a = kPick(q.id, 'ing', sz, t, ''), b = kPick(q.id, 'pack', sz, t, 'takeaway'), x = a && linesCost(a.lines), y = b && linesCost(b.lines); if (x == null || y == null) return null; n += (x + y) * c.qty; } return n; }
   const [s] = sizesOf(p)[0], [t] = tempsOf(p)[0], a = kPick(p.id, 'ing', s, t, ''), b = kPick(p.id, 'pack', s, t, 'takeaway');
   if (!a || !b) return null; const x = linesCost(a.lines), y = linesCost(b.lines); return x == null || y == null ? null : x + y;
@@ -66,12 +68,12 @@ function vRcp() {
     const items = D.items.filter((p) => !p.gone), cv = new Map(items.map((p) => [p.id, coverage(p)])), hit = (p) => { const c = cv.get(p.id); return !KF || (KF === 'ok' ? c.ok : KF === 'ing' ? c.ing.length : KF === 'pack' ? c.pack.length : c[KF]); };
     const cnt = (f) => (f === 'prep' ? K.ings.filter((i) => i.kind === 'prep' && !i.gone).length : items.filter((p) => { const c = cv.get(p.id); return !f || (f === 'ok' ? c.ok : f === 'ing' ? c.ing.length : f === 'pack' ? c.pack.length : c[f]); }).length);
     const bar = `<div class="bar flt"><nav class="pick">${F.map(([k2, t]) => `<button class="btn sm" data-kf="${k2}" aria-pressed="${k2 === KF}">${L(t)} (${cnt(k2)})</button>`).join('')}</nav></div>`;
-    const st = (c) => (c.ok ? pill(L('Đủ'), 'ok') : [c.ing.length ? pill(L('Thiếu nguyên liệu ({0})', c.ing.length), 'warn') : '', c.pack.length ? pill(L('Thiếu bao bì ({0})', c.pack.length), 'warn') : ''].join(' ')) + (c.price ? ' ' + pill(L('Thiếu giá'), 'warn') : '');
+    const st = (c) => (c.bought ? pill(L('Mua sẵn'), 'ok') : c.ok ? pill(L('Đủ'), 'ok') : [c.ing.length ? pill(L('Thiếu nguyên liệu ({0})', c.ing.length), 'warn') : '', c.pack.length ? pill(L('Thiếu bao bì ({0})', c.pack.length), 'warn') : ''].join(' ')) + (c.price ? ' ' + pill(L('Thiếu giá'), 'warn') : '');
     let body;
     if (KF === 'prep') body = grid([[L('Đồ pha sẵn'), 'k'], [L('Một mẻ'), 'n'], [L('Trạng thái'), ''], ...(seeCost() ? [[L('Giá vốn / đơn vị'), 'n']] : [])], K.ings.filter((i) => i.kind === 'prep' && !i.gone).map((i) => { const s = kPick(i.id, 'ing', '', '', ''), c = prepCost(i.id); return { attr: `data-kp="${esc(i.id)}"`, c: [esc(i.name), `${numOf(i.pack)} ${esc(i.unit)}`, s ? (draftOf(i.id, 'ing', '', '', '') ? pill(L('Nháp'), 'warn') + ' ' : '') + pill(L('{0} dòng', s.lines.length), 'ok') : pill(L('Chưa nhập'), 'warn'), ...(seeCost() ? [c == null ? pill(L('Thiếu giá'), 'warn') : money(RR(c * 100) / 100)] : [])] }; }), L('Chưa có đồ pha sẵn. Thêm ở Kho › Nguyên liệu & giá, loại "Đồ pha sẵn".'));
     else body = grid([[L('Món'), 'k'], [L('Giá'), 'n'], [L('Trạng thái'), 'w'], ...(seeCost() ? [[L('Giá vốn'), 'n'], [L('Tỷ lệ vốn'), 'n']] : [])], D.cats.flatMap((g) => { const l = items.filter((p) => p.cat === g.id && hit(p)); return l.length ? [{ head: esc(g.name) }, ...l.map((p) => { const c = refCost(p); return { attr: `data-ki="${esc(p.id)}"`, c: [esc(p.name), money(p.price), st(cv.get(p.id)), ...(seeCost() ? [c == null ? none : money(RR(c)), c == null ? '' : pctOf(c, p.sizes[0]?.price || p.price)] : [])] }; })] : []; }), L('Không có món nào'));
     $('#sv').innerHTML = `${bar}<p class="mut">${L('Giá vốn tham khảo: size đầu, đá, mang đi. Bấm một món để nhập công thức theo size, nóng/đá và tại chỗ/mang đi.')}</p>${body}`;
-    each('kf', (f) => { KF = f; vRcp(); }); each('ki', (i) => { const p = byId(D.items, i); if (p.combo?.length) return toast(L('Combo trừ kho theo từng món con. Sửa công thức ở món con, sửa thành phần combo ở Menu › Món.')); recipeItem(p); }); each('kp', (i) => recipeCell({ owner: i, part: 'ing', size: '', temp: '', otype: '', title: kIng(i).name, prep: kIng(i) }, vRcp));
+    each('kf', (f) => { KF = f; vRcp(); }); each('ki', (i) => { const p = byId(D.items, i); if (p.cost != null) return toast(L('Món mua sẵn, giá vốn nhập ở Sản phẩm › Đồ ăn & uống › sửa món.')); if (p.combo?.length) return toast(L('Combo trừ kho theo từng món con. Sửa công thức ở món con, sửa thành phần combo ở Menu › Món.')); recipeItem(p); }); each('kp', (i) => recipeCell({ owner: i, part: 'ing', size: '', temp: '', otype: '', title: kIng(i).name, prep: kIng(i) }, vRcp));
   });
 }
 
@@ -184,7 +186,7 @@ function vOptFx() {
 }
 
 // ---- Nguyên liệu & giá ----
-let KK = '', KP = false;
+let KK = '', KP = false, KQ = ''; // KQ: chữ đang tìm ở Nguyên liệu
 // Nhóm nguyên liệu: lọc, xếp theo thứ tự nhóm, chèn dòng tiêu đề nhóm vào bảng
 let KG = '';
 const grpOf = (i) => (i.grp && byId(K.groups, i.grp)) || null;
@@ -213,10 +215,14 @@ function vIngs() {
   acts(...(can(user, 'catalog') ? [['gm', L('Nhóm')], ['ni', L('Thêm mã')], ['ii', L('Nhập danh sách')]] : []));
   show(['/kho'], (k) => {
     K = k; if (KG && KG !== '-' && !byId(K.groups, KG)) KG = '';
-    const l = groupSort(K.ings.filter((i) => (!KK || (KK === 'gone' ? i.gone : KK === 'noprice' ? !i.gone && i.kind !== 'prep' && !i.has_price : !i.gone && i.kind === KK)) && inGrp(i)));
     const F = [['', L('Tất cả')], ['food', L('Nguyên liệu')], ['pack', L('Bao bì')], ['prep', L('Đồ pha sẵn')], ['own', L('GAM tự làm (P)')], ['resale', L('Hàng bán sẵn')], ['gone', L('Ngưng dùng')]];
-    $('#sv').innerHTML = `<div class="bar flt"><nav class="pick">${F.map(([k2, t]) => `<button class="btn sm" data-kk="${k2}" aria-pressed="${k2 === KK}">${t}</button>`).join('')}</nav>${grpPick()}</div>${grid([[L('Mã'), ''], [L('Tên'), 'k'], [L('Loại'), 'lo'], [L('Đơn vị kho'), ''], [L('Quy đổi'), 'lo w']], withHeads(l, (i) => ({ attr: `data-ii="${esc(i.id)}"`, off: !!i.gone, c: [esc(i.code || ''), esc(i.name), L(KIND_NAME[i.kind] || i.kind), esc(i.unit), esc(i.kind === 'prep' ? L('mẻ {0}', numOf(i.pack) + i.unit) : K.units.filter((u) => u.ing === i.id).map((u) => `1 ${u.unit} = ${numOf(u.factor, 4)} ${i.unit}`).join(', '))] })), L('Chưa có mã nào'))}<p class="mut">${L('Giá nhập nằm ở Mua hàng › Giá nguyên liệu, tự cập nhật theo phiếu nhập.')}</p>`;
-    each('kk', (f) => { KK = f; vIngs(); }); each('ii', (i) => editIng2(kIng(i))); grpWire(vIngs);
+    // Ô tìm: gõ thì chỉ vẽ lại bảng, giữ con trỏ trong ô
+    const list = () => groupSort(K.ings.filter((i) => (!KK || (KK === 'gone' ? i.gone : KK === 'noprice' ? !i.gone && i.kind !== 'prep' && !i.has_price : !i.gone && i.kind === KK)) && inGrp(i) && hit(i.name + ' ' + (i.code || ''), KQ)));
+    const tbl = () => grid([[L('Mã'), ''], [L('Tên'), 'k'], [L('Loại'), 'lo'], [L('Đơn vị kho'), ''], [L('Quy đổi'), 'lo w']], withHeads(list(), (i) => ({ attr: `data-ii="${esc(i.id)}"`, off: !!i.gone, c: [esc(i.code || ''), esc(i.name), L(KIND_NAME[i.kind] || i.kind), esc(i.unit), esc(i.kind === 'prep' ? L('mẻ {0}', numOf(i.pack) + i.unit) : K.units.filter((u) => u.ing === i.id).map((u) => `1 ${u.unit} = ${numOf(u.factor, 4)} ${i.unit}`).join(', '))] })), KQ ? L('Không tìm thấy mã nào') : L('Chưa có mã nào'));
+    $('#sv').innerHTML = `<div class="bar flt wrapb"><nav class="pick">${F.map(([k2, t]) => `<button class="btn sm" data-kk="${k2}" aria-pressed="${k2 === KK}">${t}</button>`).join('')}</nav>${grpPick()}${findBox('kq', L('Tìm mã'), L('Tên hoặc mã'), KQ, 'g')}</div><div id="kil">${tbl()}</div><p class="mut">${L('Giá nhập nằm ở Mua hàng › Giá nguyên liệu, tự cập nhật theo phiếu nhập.')}</p>`;
+    const wire = () => each('ii', (i) => editIng2(kIng(i)));
+    each('kk', (f) => { KK = f; vIngs(); }); wire(); grpWire(vIngs);
+    $('#kq').oninput = (e) => { KQ = e.target.value; $('#kil').innerHTML = tbl(); wire(); };
   });
   if ($('#gm')) $('#gm').onclick = () => K && editGroups();
   if ($('#ni')) $('#ni').onclick = () => K && editIng2(null); if ($('#ii')) $('#ii').onclick = importIngs;

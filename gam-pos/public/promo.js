@@ -47,7 +47,11 @@ function bestPromo(promos, o) {
   // Giảm theo app: thu ngân gõ số giảm app báo (Grab gộp nhiều chương trình, không tạo sẵn được). Không quá phần còn lại của đơn
   const appoff = o.app && Number.isInteger(o.appoff) && o.appoff > 0 ? Math.min(o.appoff, all - flat - (best?.off || 0)) : 0;
   if (appoff > 0) cuts.push({ name: 'Giảm trên ' + (o.appName || 'app'), off: appoff });
+  // Mã giảm giá (voucher) khách đưa: {code, kind: 'amt' | 'pct', v, cap, min}. Tính trên phần còn lại sau các giảm trên, một mã một đơn
+  const vc = o.voucher, rest = all - flat - (best?.off || 0) - appoff;
+  let vcOff = 0;
+  if (vc && rest > 0 && all >= (vc.min || 0)) { vcOff = vc.kind === 'pct' ? Math.round((rest * vc.v) / 100) : vc.v; if (vc.kind === 'pct' && vc.cap) vcOff = Math.min(vcOff, vc.cap); vcOff = Math.min(vcOff, rest); if (vcOff > 0) cuts.push({ name: 'Mã ' + vc.code, off: vcOff }); else vcOff = 0; }
   if (!cuts.length) return null;
-  return { id: best?.id || [...used.keys()][0], order: best?.id || '', name: cuts.map((c) => c.name).join(' + '), off: flat + (best?.off || 0) + appoff, cuts: cuts.map(({ name, off }) => ({ name, off })) };
+  return { id: best?.id || [...used.keys()][0], order: best?.id || '', name: cuts.map((c) => c.name).join(' + '), off: flat + (best?.off || 0) + appoff + vcOff, cuts: cuts.map(({ name, off }) => ({ name, off })) };
 }
 if (typeof module === 'object') module.exports = { bestPromo, soldIn, cutOff, webPromo, withWeb };

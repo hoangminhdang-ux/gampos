@@ -300,8 +300,8 @@ export async function bizRoute(key, b, c, u, url, h) {
     // Hệ thống còn thiếu gì để chạy đủ: món chưa công thức, nguyên liệu chưa giá, nhân viên chưa PIN / chưa đủ họ tên, quán chưa kiểm kê / chưa máy in, công ty chưa HĐĐT / lịch trả tiền… Mỗi mục: số lượng, vài tên ví dụ, trang để làm
     case 'GET /gaps': {
       need(u, 'settings', 'menu', 'staff', 'stock', 'money'); const q = (sql) => DB.prepare(sql).all().then((r) => r.results), names = (l, k = 'name') => l.slice(0, 4).map((x) => x[k]);
-      const [noRecipe, noPrice, noPin, shortName, noCount, noPrinter, noEinv, noTerms, noCash, noMepos, noLow] = await Promise.all([
-        q("SELECT i.id, i.name FROM items i JOIN cats c ON c.id = i.cat WHERE i.gone = 0 AND i.sale = 1 AND COALESCE(c.service, 0) = 0 AND COALESCE(c.ptype, '') <> 'partner' AND NOT EXISTS (SELECT 1 FROM rsets r WHERE r.owner = i.id AND r.part = 'ing' AND r.st = 'active') ORDER BY i.name"),
+      const [noRecipe, noPrice, noPin, shortName, noCount, noPrinter, noEinv, noTerms, noCash, noMepos, noLow, trialOver] = await Promise.all([
+        q("SELECT i.id, i.name FROM items i JOIN cats c ON c.id = i.cat WHERE i.gone = 0 AND i.sale = 1 AND COALESCE(c.service, 0) = 0 AND COALESCE(c.ptype, '') <> 'partner' AND i.cost IS NULL AND NOT EXISTS (SELECT 1 FROM rsets r WHERE r.owner = i.id AND r.part = 'ing' AND r.st = 'active') ORDER BY i.name"),
         q("SELECT id, name FROM ings WHERE gone = 0 AND kind <> 'prep' AND (priced = 0 OR cost <= 0) AND EXISTS (SELECT 1 FROM rlines l JOIN rsets r ON r.id = l.rset WHERE l.ing = ings.id AND r.st = 'active') ORDER BY name"),
         q("SELECT id, name FROM users WHERE active = 1 AND pin = '' ORDER BY name"),
         q("SELECT id, name FROM users WHERE active = 1 AND name NOT LIKE '% %' ORDER BY name"),
@@ -311,7 +311,8 @@ export async function bizRoute(key, b, c, u, url, h) {
         q("SELECT id, name FROM companies WHERE COALESCE(pay_terms, '') = '' ORDER BY pos"),
         q("SELECT id, name FROM companies WHERE NOT EXISTS (SELECT 1 FROM cash_marks m WHERE m.company = companies.id AND m.kind = 'bank') ORDER BY pos"),
         q("SELECT name, COUNT(*) n FROM (SELECT (SELECT l.value ->> 'name' FROM json_each(o.lines) l WHERE l.key = sc.line) name FROM sale_costs sc JOIN orders o ON o.id = sc.oid WHERE sc.st = 'missing_recipe' AND o.day >= date('now', '-30 days')) GROUP BY name ORDER BY n DESC LIMIT 6"),
-        q("SELECT id, name FROM ings WHERE gone = 0 AND kind <> 'prep' AND COALESCE(stocked, 1) = 1 AND low <= 0 AND EXISTS (SELECT 1 FROM rlines l JOIN rsets r ON r.id = l.rset WHERE l.ing = ings.id AND r.st = 'active') ORDER BY name LIMIT 200")]);
+        q("SELECT id, name FROM ings WHERE gone = 0 AND kind <> 'prep' AND COALESCE(stocked, 1) = 1 AND low <= 0 AND EXISTS (SELECT 1 FROM rlines l JOIN rsets r ON r.id = l.rset WHERE l.ing = ings.id AND r.st = 'active') ORDER BY name LIMIT 200"),
+        q("SELECT id, name FROM users WHERE active = 1 AND role NOT IN ('owner', 'cashier') AND COALESCE(since, '') = '' AND COALESCE(trial_till, '') <> '' AND trial_till <= date('now', '+7 hours') ORDER BY trial_till")]); // hết hạn thử việc mà chưa xác nhận chính thức
       // Sâu hơn: cầu in không phản hồi (đã cấu hình nhưng >10 phút không thấy, hoặc lỗi in), hoá đơn điện tử đang lỗi, công ty thiếu tài khoản ngân hàng / MST, quán chưa có ca, món chưa có giá, GAMPOS chưa có email hỗ trợ
       const tenMin = Date.now() - 6e5, [prnOff, prnErr, einvErr, noBank, noBankUrl, noTax, noShift, noPrice2] = await Promise.all([
         q(`SELECT id, name FROM stores WHERE active = 1 AND COALESCE(pkey, '') <> '' AND COALESCE(printer, '') <> '' AND COALESCE(seen, 0) < ${tenMin} ORDER BY pos`),
@@ -329,6 +330,7 @@ export async function bizRoute(key, b, c, u, url, h) {
         { k: 'mepos', n: noMepos.length, eg: names(noMepos), extra: noMepos.reduce((t, x) => t + x.n, 0), go: 'recipes', perm: 'recipe' },
         { k: 'pin', n: noPin.length, eg: names(noPin), go: 'pin', perm: 'staff' },
         { k: 'fullname', n: shortName.length, eg: names(shortName), go: 'staff', perm: 'staff' },
+        { k: 'trial', n: trialOver.length, eg: names(trialOver), go: 'staff', perm: 'staff' },
         { k: 'count', n: noCount.length, eg: names(noCount), go: 'counts', perm: 'count' },
         { k: 'printer', n: noPrinter.length, eg: names(noPrinter), go: 'stores', perm: 'settings' },
         { k: 'einv', n: noEinv.length, eg: names(noEinv), go: 'companies', perm: 'settings' },

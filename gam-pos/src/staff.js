@@ -101,7 +101,7 @@ export async function punch(env, d, h) {
 }
 
 export async function staffRoute(key, b, c, u, url, h) {
-  const { env, body, json, bad, Stop, id, str, opt, vnd, list, can, boss, need, pub, USERS, DAY } = h, DB = env.DB;
+  const { env, body, json, bad, Stop, id, str, opt, vnd, list, can, boss, isSuper, need, pub, USERS, DAY } = h, DB = env.DB;
   const range = () => { const f = url.searchParams.get('from'), t = url.searchParams.get('to'); if (!DAY.test(f) || !DAY.test(t) || f > t) throw bad('Khoảng ngày không hợp lệ'); return [f, t]; };
   const time = (v) => { if (!TIME.test(v)) throw bad('Giờ không hợp lệ'); return v; };
   // Ghi nhận tiền thuê một tháng: POST /leases/collect/<id> {month, mode} → một bill kênh 'lease' (đủ VAT, hoá đơn điện tử, P&L)
@@ -238,7 +238,7 @@ export async function staffRoute(key, b, c, u, url, h) {
     case 'GET /staff': {
       need(u, 'staff', 'pay');
       const today = h.dayOf(Date.now()), [users, roles, shifts] = await DB.batch([USERS + ' ORDER BY u.active DESC, u.name', 'SELECT * FROM roles ORDER BY rowid', 'SELECT id, name, t1, t2, store, need, icon FROM shifts WHERE gone = 0 ORDER BY t1'].map((q) => DB.prepare(q)));
-      return json({ staff: users.results.filter((x) => inMine(x) || x.id === u.id).map((x) => ({ ...pub(x), official: official(x, today), since: x.since, own_pin: x.pin !== h.NO_PIN, ...(can(u, 'pay') ? { pay_type: x.pay_type, pay: ratesOf(x)[official(x, today) ? 'official' : 'trial'] } : {}) })), roles: roles.results.map((r) => ({ id: r.id, name: r.name, icon: r.icon || '', perms: JSON.parse(r.perms), menus: r.menus ? JSON.parse(r.menus) : null, ...(can(u, 'pay') ? { pay_type: r.pay_type, pay_trial: r.pay_trial, pay_official: r.pay_official } : {}) })), shifts: shifts.results });
+      return json({ staff: users.results.filter((x) => inMine(x) || x.id === u.id).map((x) => ({ ...pub(x), official: official(x, today), since: x.since, trial_till: x.trial_till || '', own_pin: x.pin !== h.NO_PIN, ...(can(u, 'pay') ? { pay_type: x.pay_type, pay: ratesOf(x)[official(x, today) ? 'official' : 'trial'] } : {}) })), roles: roles.results.map((r) => ({ id: r.id, name: r.name, icon: r.icon || '', perms: JSON.parse(r.perms), menus: r.menus ? JSON.parse(r.menus) : null, ...(can(u, 'pay') ? { pay_type: r.pay_type, pay_trial: r.pay_trial, pay_official: r.pay_official } : {}) })), shifts: shifts.results });
     }
     case 'PUT /staff': {
       need(u, 'staff');
@@ -246,6 +246,8 @@ export async function staffRoute(key, b, c, u, url, h) {
       const name = str(d.name, 60, 'Tên'), role = old?.role === 'owner' ? 'owner' : d.role, active = old?.role === 'owner' || d.active !== false ? 1 : 0;
       const to = role === 'owner' ? null : await DB.prepare('SELECT * FROM roles WHERE id = ?').bind(String(role)).first();
       if (role === 'owner' ? old?.role !== 'owner' && u.role !== 'owner' : !to) throw bad('Vai trò không hợp lệ'); // chỉ Quản lý tạo được Quản lý khác; Quản lý không bị hạ quyền
+      if ((role === 'owner' || old?.role === 'owner') && !isSuper(u) && uid !== u.id) throw new Stop(403, 'Chỉ Chủ mới thêm, sửa hay cho nghỉ Quản lý khác'); // Quản lý không đụng tài khoản Quản lý khác
+      if (old?.role === 'owner' && !active && old.id === old.super_id) throw bad('Không cho nghỉ tài khoản Chủ. Chuyển quyền Chủ trước ở Thiết lập › Phân quyền');
       // Người không phải chủ chỉ sửa được tài khoản có quyền thấp hơn mình
       const below = (r) => r && JSON.parse(r.perms).every((p) => p === 'sell' || (can(u, p) && p !== 'staff' && p !== 'pay'));
       if (!boss(u) && (!below(to) || (old && !below(old.role === 'owner' ? null : old)))) throw new Stop(403, 'Chỉ quản lý sửa được tài khoản này');
@@ -265,7 +267,9 @@ export async function staffRoute(key, b, c, u, url, h) {
       const pin = old?.pin || h.NO_PIN, out = old && (role !== old.role || place !== old.store || company !== old.company || active !== old.active) ? 1 : 0; // đổi quyền thì đăng xuất mọi nơi
       const type = to?.pay_type || 'month', since = can(u, 'pay') && d.since !== undefined ? d.since || '' : old?.since || '';
       if (since && !DAY.test(since)) throw bad('Ngày chính thức không hợp lệ');
-      await DB.prepare('INSERT INTO users (id, name, role, pin, active, pay_type, store, since, company) VALUES (?1, ?2, ?3, ?4, ?5, ?7, ?8, ?9, ?10) ON CONFLICT(id) DO UPDATE SET name = ?2, role = ?3, pin = ?4, active = ?5, ver = ver + ?6, pay_type = ?7, store = ?8, since = ?9, company = ?10').bind(uid, name, role, pin, active, out, type, place, since, company).run();
+      const trial = since ? '' : can(u, 'pay') && d.trial_till !== undefined ? d.trial_till || '' : old?.trial_till || ''; // ngày hết thử việc; đã chính thức thì bỏ
+      if (trial && !DAY.test(trial)) throw bad('Ngày hết thử việc không hợp lệ');
+      await DB.prepare('INSERT INTO users (id, name, role, pin, active, pay_type, store, since, company, trial_till) VALUES (?1, ?2, ?3, ?4, ?5, ?7, ?8, ?9, ?10, ?11) ON CONFLICT(id) DO UPDATE SET name = ?2, role = ?3, pin = ?4, active = ?5, ver = ver + ?6, pay_type = ?7, store = ?8, since = ?9, company = ?10, trial_till = ?11').bind(uid, name, role, pin, active, out, type, place, since, company, trial).run();
       return json({ ok: true, out: !!out });
     }
     // Chỉ Quản lý tạo hoặc đổi PIN. Bỏ trống: nhân viên về 123456, vai trò đăng nhập được thì thành chưa có PIN.
@@ -273,13 +277,14 @@ export async function staffRoute(key, b, c, u, url, h) {
       if (!boss(u)) throw new Stop(403, 'Chỉ quản lý làm được việc này');
       const d = await body(), uid = id(b), who = await DB.prepare(USERS + ' WHERE u.id = ?').bind(uid).first();
       if (!who) throw bad('Tài khoản không tồn tại');
+      if (boss(who) && who.id !== u.id && !isSuper(u)) throw new Stop(403, 'Chỉ Chủ mới đặt PIN cho Quản lý khác');
       if (d.pin || boss(who) ? !h.okPin(d.pin) : false) throw bad('PIN phải có 4-6 số');
       if (d.pin && (boss(who) || JSON.parse(who.perms || '[]').length) && d.pin.length !== 6) throw bad('PIN đăng nhập phải đủ 6 số');
       await DB.batch([DB.prepare('UPDATE users SET pin = ?2, ver = ver + 1 WHERE id = ?1').bind(uid, d.pin ? await h.hashPin(env, uid, d.pin) : h.NO_PIN), DB.prepare('DELETE FROM tries WHERE k = ?').bind('pin:' + uid)]);
       return json({ ok: true });
     }
     case 'PUT /roles': {
-      if (!boss(u)) throw new Stop(403, 'Chỉ quản lý làm được việc này');
+      if (!isSuper(u)) throw new Stop(403, 'Chỉ Chủ sửa được phân quyền');
       const d = await body(), rid = roleId(b), name = str(d.name, 40, 'Tên vai trò'), perms = PERMS.filter((p) => list(d.perms, 60, String).includes(p));
       if (rid === 'owner') throw bad('Vai trò không hợp lệ');
       const type = d.pay_type === 'month' ? 'month' : 'hour', low = vnd(d.pay_trial, 'Mức lương'), high = vnd(d.pay_official, 'Mức lương');
@@ -289,7 +294,7 @@ export async function staffRoute(key, b, c, u, url, h) {
       return json({ ok: true });
     }
     case 'DELETE /roles': {
-      if (!boss(u)) throw new Stop(403, 'Chỉ quản lý làm được việc này');
+      if (!isSuper(u)) throw new Stop(403, 'Chỉ Chủ sửa được phân quyền');
       const r = await DB.prepare('DELETE FROM roles WHERE id = ?1 AND NOT EXISTS (SELECT 1 FROM users WHERE role = ?1)').bind(roleId(b)).run();
       if (!r.meta.changes) throw new Stop(409, 'Còn nhân viên giữ vai trò này, đổi vai trò cho họ trước');
       return json({ ok: true });

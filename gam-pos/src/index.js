@@ -12,6 +12,7 @@ import { PERMS, TILL, addTills, planToday, punch, staffRoute } from './staff.js'
 import { meposRoute, tick as meposTick } from './mepos.js';
 import { appsSave, appsPublic } from './apps.js';
 import { grabRoute, appHook } from './grab.js';
+import { voucherRoute, voucherLoad } from './voucher.js';
 import { einvRoute, einvQueue, einvCancel, einvOf, einvTick, einvSave, einvPublic, parseBuyer, EvErr, EINV_DUE, upsertBuyer } from './einv.js';
 
 const CFG = { brand_sold: '{}', vat_plan: '[{"from":"2025-07-01","rate":8},{"from":"2027-01-01","rate":10}]', shop: 'GAMPOS', hello: 'Chúc bạn một ca làm thật vui! Chấm công, xem lịch ca và phục vụ khách, tất cả ở đây.', ot_pay: '30000', xfer_markup: '3', cut_max: '50', partner_cats: '', cit_rate: '20', whys: 'Sắp hết hạn, Món bị lỗi, Chăm sóc khách, Khách quen', ot_whys: 'Đông khách, Thay người nghỉ, Đóng cửa trễ, Chuẩn bị hàng', off_whys: 'Bị ốm, Việc gia đình, Lịch học, Việc cá nhân', exp_whys: 'Tiền thuê, Tiền điện, Tiền nước, Internet, Sửa chữa, Quảng cáo, Vật dụng, Phí quản lý, Khác', till_peek: '1', app_off: '1', web_pct: '0', web_cap: '0' }; // web_pct: chương trình có sẵn cho khách tự đặt trên app khách, % giảm cả đơn (0 là tắt), web_cap: giảm tối đa // app_off 1: thu ngân được nhập số giảm app (Grab, ShopeeFood, Be) báo trên từng đơn // till_peek 1: thu ngân xem được số két phải có trước khi đếm, 0: đếm mù
@@ -56,6 +57,7 @@ export const hashPin = (env, uid, pin) => mac(env, `pin:${uid}:${pin}`);
 const okPin = (p) => typeof p === 'string' && /^\d{4,6}$/.test(p);
 // Nhân viên chưa đặt PIN riêng thì check in bằng 123456. PIN này không đăng nhập được.
 const NO_PIN = 'chua-dat-pin', FIRST_PIN = '123456';
+const FEE = 'fee-line'; // dòng phụ thu trên bill (item giả): tên 'Phụ thu: …', tiền tự nhập
 async function checkPin(env, u, pin, first) {
   const k = 'pin:' + u.id;
   await guard(env, k, 5);
@@ -74,11 +76,13 @@ async function whoami(req, env) {
   return u;
 }
 const boss = (u) => u.role === 'owner';
-const USERS = "SELECT u.*, r.name role_name, r.perms, r.menus, r.pay_trial, r.pay_official, (SELECT json_group_array(s.id) FROM stores s WHERE instr(',' || u.company || ',', ',' || s.company || ',') > 0) co_stores FROM users u LEFT JOIN roles r ON r.id = u.role";
+const USERS = "SELECT u.*, r.name role_name, r.perms, r.menus, r.pay_trial, r.pay_official, (SELECT json_group_array(s.id) FROM stores s WHERE instr(',' || u.company || ',', ',' || s.company || ',') > 0) co_stores, (SELECT v FROM settings WHERE k = 'super') super_id FROM users u LEFT JOIN roles r ON r.id = u.role";
+// Chủ (super): một Quản lý duy nhất được sửa, cho nghỉ, đặt PIN các Quản lý khác và sửa Phân quyền. Chưa đặt (quán cũ) thì mọi Quản lý đều là Chủ
+const isSuper = (u) => boss(u) && (!u.super_id || u.super_id === u.id);
 const perms = (u) => (boss(u) ? PERMS : JSON.parse(u.perms || '[]'));
 const can = (u, p) => perms(u).includes(p);
 const need = (u, ...ps) => { if (!ps.some((p) => can(u, p))) throw new Stop(403, 'Vai trò của bạn không có quyền này'); };
-const pub = (u) => ({ id: u.id, name: u.name, role: u.role, role_name: boss(u) ? 'Quản lý' : u.role_name, perms: perms(u), menus: boss(u) || !u.menus ? null : JSON.parse(u.menus), active: !!u.active, store: u.store || '', company: u.company || '' });
+const pub = (u) => ({ id: u.id, name: u.name, role: u.role, role_name: boss(u) ? 'Quản lý' : u.role_name, super: isSuper(u), perms: perms(u), menus: boss(u) || !u.menus ? null : JSON.parse(u.menus), active: !!u.active, store: u.store || '', company: u.company || '' });
 
 async function settings(env) {
   const { results } = await env.DB.prepare('SELECT k, v FROM settings').all();
@@ -190,6 +194,7 @@ const KHO_ACTS = {
     const rep = await repOf(env.DB, oid, d.no), note = opt(d.note, 200);
     const r = await env.DB.prepare("UPDATE orders SET refund_at = ?2, refund_how = 'void', refund_why = ?3, refund_by = ?4, void_kind = ?5, void_for = COALESCE(?6, wait_for), wait_at = NULL WHERE id = ?1 AND refund_at IS NULL").bind(oid, Date.now(), VOIDS[d.why] + (note ? ': ' + note : ''), u.name, d.why, rep).run();
     if (!r.meta.changes) throw new Stop(409, 'Đơn không tồn tại hoặc đã hủy');
+    await env.DB.prepare('UPDATE vouchers SET used_at = NULL, used_oid = NULL, used_store = \'\' WHERE used_oid = ?').bind(oid).run(); // mã giảm giá của bill huỷ dùng lại được
     await reverseOrder(env.DB, oid, d.why === 'made', u.name); return { ok: true };
   },
   // Khách ngồi tại chỗ rồi xin mang đi: trừ thêm bao bì mang đi cho đúng số ly, mỗi ly một lần. Không đổi tiền bill
@@ -270,6 +275,7 @@ async function createOrder(env, u, b) {
   const parts = items.results.flatMap((it) => JSON.parse(it.combo || '[]')), sub = parts.length ? (await env.DB.prepare('SELECT id, name, sizes FROM items WHERE id IN (SELECT value FROM json_each(?))').bind(JSON.stringify(parts.map((p) => p.item))).all()).results : [];
   const comboOf = (it) => JSON.parse(it.combo || '[]').map((p) => { const x = sub.find((y) => y.id === p.item); return { name: x?.name || '?', size: x ? JSON.parse(x.sizes).find((z) => z.id === p.size)?.name || '' : '', qty: p.qty }; });
   for (const l of want) {
+    if (l.item === FEE) { if (!(l.unit > 0) || l.qty !== 1 || l.size || l.tops.length || l.cut) throw bad('Phụ thu không hợp lệ'); l.cat = FEE; l.hour = false; continue; } // phụ thu: vỡ ly, hư đồ… số tiền tự nhập, không có món, không trừ kho, không VAT
     const it = items.results.find((x) => x.id === l.item);
     if (!it) throw bad('Món không tồn tại');
     l.hour = it.unit === 'hour';
@@ -291,7 +297,9 @@ async function createOrder(env, u, b) {
   if (env.PLAN?.until && at > env.PLAN.until) throw new Stop(402, 'Gói GAMPOS đã hết hạn nên chưa bán tiếp được. Liên hệ GAMPOS để gia hạn'); // đơn bán lúc còn hạn mà gửi trễ vẫn nhận
   // Giờ tính khuyến mãi: lúc bấm bán trên tablet, nếu đồng hồ tablet không lệch quá 2 phút hoặc là đơn bán lúc mất mạng
   const appoff = app && cfg.app_off !== '0' && Number.isInteger(b.appoff) && b.appoff > 0 ? b.appoff : 0; // Giảm theo app: thu ngân gõ số giảm app báo, tắt ở Marketing › Khuyến mãi
-  const promo = bestPromo(withWeb(promos.results.map((p) => JSON.parse(p.data)), cfg), { store: shop?.id, ch, web: isWeb, ptcats, app: !!app, appoff, appName: chName, at: label || Math.abs(b.at - now) < 120000 ? (label ? at : b.at) : now, pick: typeof b.pick === 'string' ? b.pick : '', lines: want.map((l) => ({ item: l.item, cat: items.results.find((x) => x.id === l.item)?.cat, qty: l.qty, base: l.unit - l.tops.reduce((s, t) => s + t.price, 0), sum: Math.round(l.unit * l.qty), cut: l.cut })) });
+  // Mã giảm giá: thu ngân nhập mã, máy chủ kiểm tra còn hạn, chưa dùng, đúng quán; tính như một dòng giảm trên đơn
+  const vcode = typeof b.voucher === 'string' ? b.voucher.trim().toUpperCase() : '', voucher = vcode ? await voucherLoad(env, vcode, shop?.id, dayOf(now)) : null;
+  const promo = bestPromo(withWeb(promos.results.map((p) => JSON.parse(p.data)), cfg), { store: shop?.id, ch, web: isWeb, ptcats, app: !!app, appoff, appName: chName, voucher, at: label || Math.abs(b.at - now) < 120000 ? (label ? at : b.at) : now, pick: typeof b.pick === 'string' ? b.pick : '', lines: want.filter((l) => l.item !== FEE).map((l) => ({ item: l.item, cat: items.results.find((x) => x.id === l.item)?.cat, qty: l.qty, base: l.unit - l.tops.reduce((s, t) => s + t.price, 0), sum: Math.round(l.unit * l.qty), cut: l.cut })) });
   let promoName = promo?.name || null;
   if ((promo?.off || 0) !== discount) {
     if (!fix) throw new Stop(409, `Khuyến mãi đã đổi: lúc bán giảm ${discount.toLocaleString('vi-VN')}đ, hiện tại giảm ${(promo?.off || 0).toLocaleString('vi-VN')}đ`, { price: true });
@@ -303,11 +311,12 @@ async function createOrder(env, u, b) {
     const dup = await env.DB.prepare('SELECT no FROM orders WHERE day = ? AND ch = ? AND app_id = ? AND refund_at IS NULL').bind(dayOf(at), ch, appId).first();
     if (dup) throw new Stop(409, `Mã ${appId} đã nhập ở đơn #${String(dup.no).padStart(3, '0')}`);
   }
-  let buyer = null; if (b.buyer && typeof b.buyer === 'object' && b.buyer.tax) { try { buyer = parseBuyer(b.buyer); } catch (e) { if (e instanceof EvErr) throw bad(e.message); throw e; } } // khách lấy hoá đơn công ty
-  const cname = opt(b.client?.name, 60), catRows = (await env.DB.prepare('SELECT id, vat, brand FROM cats').all()).results, cv = new Map(catRows.map((c) => [c.id, c.vat]));
+  let buyer = null; if (b.buyer && typeof b.buyer === 'object' && (b.buyer.tax || b.buyer.idno)) { try { buyer = parseBuyer(b.buyer); } catch (e) { if (e instanceof EvErr) throw bad(e.message); throw e; } } // khách lấy hoá đơn công ty
+  const cname = opt(b.client?.name, 60), catRows = (await env.DB.prepare('SELECT id, vat, brand FROM cats').all()).results, cv = new Map([...catRows.map((c) => [c.id, c.vat]), [FEE, 'none']]); // phụ thu không có VAT
   // Thương hiệu của đơn: theo kênh (gian hàng sàn của thương hiệu), không thì theo nhóm món của dòng đầu có thương hiệu
   const cb = new Map(catRows.map((c) => [c.id, c.brand || ''])), brand = chan?.brand || items.results.map((it) => cb.get(it.cat)).find(Boolean) || '';
   const tax = vatSplit(want.map((l) => ({ cat: l.cat, sum: Math.round(l.unit * l.qty) })), total, cv, planOf(cfg), dayOf(at)), fc = await feeCalc(env.DB), appfee = app && Number.isInteger(b.appfee) && b.appfee >= 0 && b.appfee <= total ? b.appfee : null, fee = appfee !== null ? fc.given(ch, shop?.id || '', dayOf(at), total, appfee) : { ...fc.of(ch, shop?.id || '', dayOf(at), total), fx: 0 }; // appfee: số app trừ thu ngân gõ (kênh bật askfee)
+  if (voucher) { const r = await env.DB.prepare('UPDATE vouchers SET used_at = ?2, used_oid = ?3, used_store = ?4 WHERE code = ?1 AND used_at IS NULL AND gone = 0').bind(voucher.code, now, oid, shop?.id || '').run(); if (!r.meta.changes) throw new Stop(409, `Mã ${voucher.code} vừa được dùng ở bill khác`); }
   await env.DB.batch([...(phone ? [env.DB.prepare("INSERT INTO clients (id, phone, name, find, created) VALUES (?1, ?2, ?3, ?4, ?5) ON CONFLICT(phone) DO UPDATE SET name = ?3, find = ?4 WHERE clients.name = ''").bind(crypto.randomUUID(), phone, cname, plain(cname) + ' ' + phone, now)] : []), env.DB.prepare(`INSERT INTO orders (id, day, no, at, received, uid, seller, type, mode, given, total, memo, label, lines, fixed, app, app_id, discount, promo, store, ch, ch_name, client, tag, tbl, brand, buyer, fee, fee_vat, fee_x)
     SELECT ?1, ?2, (SELECT COALESCE(MAX(no), 0) + 1 FROM (SELECT no FROM orders WHERE day = ?2 AND store = ?19 UNION ALL SELECT no FROM trash WHERE day = ?2 AND store = ?19)), ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12, ?13, ?14, ?15, ?16, ?17, ?18, ?19, ?20, ?21, (SELECT id FROM clients WHERE phone = ?22), ?23, ?24, ?25, ?26, ?27, ?28, ?29 WHERE true ON CONFLICT(id) DO NOTHING`)
     .bind(oid, dayOf(at), at, now, u.id, u.name, type, b.mode, given, total, opt(b.memo, 30), label, lines, fixed, app, appId, discount, promoName, shop?.id || '', ch, chText, phone, opt(b.tag, 160), tbl, brand, buyer, fee.fee, fee.fvat, fee.fx || 0), env.DB.prepare("UPDATE web_orders SET st = 'ok', by = ?2 WHERE id = ?1 AND EXISTS (SELECT 1 FROM orders WHERE id = ?1)").bind(oid, u.name), env.DB.prepare('UPDATE orders SET vat = ?2, vat_json = ?3 WHERE id = ?1 AND vat IS NULL').bind(oid, tax.vat, JSON.stringify(tax.json)), env.DB.prepare('DELETE FROM tabs WHERE id = ?').bind(oid)]); // đơn web dùng luôn mã của nó nên nhận hai lần vẫn chỉ là một đơn; bill treo ở bàn thanh toán xong thì đóng
@@ -371,8 +380,8 @@ async function route(req, env, url, log = {}) {
     if (!/^\d{6}$/.test(d.pin)) throw bad('PIN đăng nhập phải đủ 6 số');
     const r = await DB.prepare("INSERT INTO users (id, name, role, pin) SELECT ?, ?, 'owner', ? WHERE NOT EXISTS (SELECT 1 FROM users)").bind(uid, name, await hashPin(env, uid, d.pin)).run();
     if (!r.meta.changes) throw new Stop(409, 'Quán đã được cài đặt rồi');
-    await DB.batch([put(env, 'shop', shop), addTills(DB)]);
-    const u = { id: uid, name, role: 'owner', ver: 1, active: 1 };
+    await DB.batch([put(env, 'shop', shop), put(env, 'super', uid), addTills(DB)]); // người cài đặt là Chủ
+    const u = { id: uid, name, role: 'owner', ver: 1, active: 1, super_id: uid };
     return json({ token: await token(env, u), user: pub(u) });
   }
   if (key === 'POST /login') {
@@ -419,7 +428,7 @@ async function route(req, env, url, log = {}) {
   const chatAs = async (u, as) => { if (!as) return u; const lim = only(u); if (lim && !lim.includes(as)) throw new Stop(403, 'Không bán ở quán này'); const t = await DB.prepare('SELECT id, name, store FROM users WHERE role = ?1 AND store = ?2 AND active = 1 ORDER BY id LIMIT 1').bind(TILL, id(as)).first(); if (!t) return u; return { id: t.id, name: t.name, store: t.store, role: TILL, company: '', co_stores: '[]' }; };
   switch (key) {
     case 'GET /menu': {
-      const [cats, items, tops, promos, stores, companies, channels, brands] = await DB.batch(['SELECT id, name, tem, vat, service, brand, ptype, share, partner FROM cats WHERE gone = 0 ORDER BY pos, name', 'SELECT id, cat, name, price, sizes, tops, sale, sold, unit, pic, combo, descr, people, stock, area, rd, rd_note FROM items WHERE gone = 0 ORDER BY pos, name', 'SELECT id, name, one, list FROM tops WHERE gone = 0 ORDER BY rowid', 'SELECT data FROM promos WHERE gone = 0 ORDER BY name', 'SELECT s.*, c.name company_name, c.bank_bin, c.bank_acc, c.bank_name, c.bank_url FROM stores s LEFT JOIN companies c ON c.id = s.company ORDER BY s.pos, s.name', 'SELECT id, name, bank_bin, bank_acc, bank_name, legal, tax, address, rep, rep_title, email, phone, einv, apps, mfee, hq, pay_terms FROM companies ORDER BY hq DESC, pos, name', 'SELECT id, name, kind, fee, fvat, askfee, noid, pic, brand FROM channels WHERE gone = 0 ORDER BY pos, name', 'SELECT id, name, color, pic, sold FROM brands WHERE gone = 0 ORDER BY pos, name'].map((q) => DB.prepare(q)));
+      const [cats, items, tops, promos, stores, companies, channels, brands] = await DB.batch(['SELECT id, name, tem, vat, service, brand, ptype, share, partner FROM cats WHERE gone = 0 ORDER BY pos, name', 'SELECT id, cat, name, price, sizes, tops, sale, sold, unit, pic, combo, descr, people, stock, area, rd, rd_note, cost FROM items WHERE gone = 0 ORDER BY pos, name', 'SELECT id, name, one, list FROM tops WHERE gone = 0 ORDER BY rowid', 'SELECT data FROM promos WHERE gone = 0 ORDER BY name', 'SELECT s.*, c.name company_name, c.bank_bin, c.bank_acc, c.bank_name, c.bank_url FROM stores s LEFT JOIN companies c ON c.id = s.company ORDER BY s.pos, s.name', 'SELECT id, name, bank_bin, bank_acc, bank_name, legal, tax, address, rep, rep_title, email, phone, einv, apps, mfee, hq, pay_terms FROM companies ORDER BY hq DESC, pos, name', 'SELECT id, name, kind, fee, fvat, askfee, noid, pic, brand FROM channels WHERE gone = 0 ORDER BY pos, name', 'SELECT id, name, color, pic, sold FROM brands WHERE gone = 0 ORDER BY pos, name'].map((q) => DB.prepare(q)));
       const s = await settings(env), hour = Math.floor(Date.now() / 36e5);
       // Bán chạy 30 ngày, tính lại mỗi giờ một lần để khỏi đọc hết đơn mỗi lần tải menu
       let best = JSON.parse(s.best || '{}');
@@ -459,6 +468,7 @@ async function route(req, env, url, log = {}) {
         await checkPin(env, u, d.pin);
         const r = await DB.prepare('UPDATE orders SET refund_at = ?, refund_how = ?, refund_why = ?, refund_by = ? WHERE id = ? AND refund_at IS NULL').bind(Date.now(), d.how, why, u.name, id(b)).run();
         if (!r.meta.changes) throw new Stop(409, 'Đơn không tồn tại hoặc đã hoàn tiền');
+        await DB.prepare('UPDATE vouchers SET used_at = NULL, used_oid = NULL, used_store = \'\' WHERE used_oid = ?').bind(id(b)).run();
         await freeBooking(DB, id(b), u.name, 'Hoàn tiền'); await einvCancel(env, id(b));
         return json({ ok: true });
       }
@@ -690,7 +700,7 @@ async function route(req, env, url, log = {}) {
   }
 
   // ---- Quản trị ----
-  const staff = await staffRoute(key, b, c, u, url, { env, body, json, bad, Stop, id, str, opt, vnd, list, can, boss, need, pub, USERS, DAY, okPin, hashPin, dayOf, NO_PIN, createOrder, parseBuyer, EvErr, OT_PAY: CFG.ot_pay, OT_WHYS: CFG.ot_whys, OFF_WHYS: CFG.off_whys });
+  const staff = await staffRoute(key, b, c, u, url, { env, body, json, bad, Stop, id, str, opt, vnd, list, can, boss, isSuper, need, pub, USERS, DAY, okPin, hashPin, dayOf, NO_PIN, createOrder, parseBuyer, EvErr, OT_PAY: CFG.ot_pay, OT_WHYS: CFG.ot_whys, OFF_WHYS: CFG.off_whys });
   if (staff) return staff;
   const biz = await bizRoute(key, b, c, u, url, { env, body, json, bad, Stop, id, str, opt, vnd, list, can, boss, need, pub, USERS, DAY, okPin, hashPin, dayOf, NO_PIN, only, OT_PAY: CFG.ot_pay, OT_WHYS: CFG.ot_whys, OFF_WHYS: CFG.off_whys });
   if (biz) return biz;
@@ -699,8 +709,16 @@ async function route(req, env, url, log = {}) {
   if (mp) return mp;
   const gr = await grabRoute(key, b, u, { env, body, json, bad, Stop, boss });
   if (gr) return gr;
+  const vc = await voucherRoute(key, b, c, u, url, { env, body, json, bad, Stop, need, can, boss, list, opt, str, vnd, id, DAY, dayOf }); if (vc) return vc;
   need(u, { config: 'settings', stores: 'settings', storepics: 'settings', companies: 'settings', depot: 'settings', channels: 'settings', brands: 'settings', promos: 'promo', clients: 'clients' }[a] || 'menu');
   switch (key) {
+    case 'PUT /super': { // Chủ chuyển quyền Chủ cho một Quản lý khác
+      if (!isSuper(u)) throw new Stop(403, 'Chỉ Chủ làm được việc này');
+      const to = await DB.prepare(USERS + ' WHERE u.id = ?').bind(id(b)).first();
+      if (!to || !to.active || !boss(to)) throw bad('Chọn một Quản lý đang làm');
+      await DB.batch([put(env, 'super', to.id), DB.prepare('UPDATE users SET ver = ver + 1 WHERE id IN (?1, ?2)').bind(u.id, to.id)]);
+      return json({ ok: true, out: to.id !== u.id });
+    }
     case 'PUT /config': {
       const d = await body(), v = {};
       for (const k of Object.keys(CFG)) if (d[k] !== undefined) v[k] = opt(String(d[k]), k.endsWith('whys') ? 400 : k === 'brand_sold' ? 2000 : k === 'hello' ? 200 : 120); // brand_sold: thương hiệu chính bán ở quán nào, kênh nào ({} = mọi nơi)
@@ -734,7 +752,7 @@ async function route(req, env, url, log = {}) {
       if (!on && !results.some((x) => x.active)) throw new Stop(409, 'Phải còn ít nhất một quán đang mở');
       if (on && env.PLAN?.stores && (await DB.prepare('SELECT COUNT(*) n FROM stores WHERE active = 1 AND id <> ?').bind(sid).first()).n >= env.PLAN.stores) throw new Stop(402, `Gói đang dùng có tối đa ${env.PLAN.stores} quán. Liên hệ GAMPOS để nâng gói`);
       const was = (await DB.prepare('SELECT name FROM stores WHERE id = ?').bind(sid).first())?.name;
-      await DB.prepare('INSERT INTO stores (id, name, address, phone, active, channels, company, printer, paper, ticket, drawer, pkey, open, close, tprinter, tpaper, tkey, web, tlate, tables, pos, net, full, bill, booking, city, depot, partner, grab_id, grab_mid, shopee_id, lease) VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12, ?13, ?14, ?15, ?16, ?17, ?18, ?19, ?20, (SELECT COUNT(*) FROM stores), ?21, ?22, ?23, ?24, ?25, ?26, ?27, ?28, ?29, ?30, ?31) ON CONFLICT(id) DO UPDATE SET lease = ?31, grab_id = ?28, grab_mid = ?29, shopee_id = ?30, bill = ?23, booking = ?24, city = ?25, depot = ?26, partner = ?27, name = ?2, address = ?3, phone = ?4, active = ?5, channels = ?6, company = ?7, printer = ?8, paper = ?9, ticket = ?10, drawer = ?11, open = ?13, close = ?14, tprinter = ?15, tpaper = ?16, web = ?18, tlate = ?19, tables = ?20, full = ?22, perr = CASE WHEN net <> ?21 THEN substr(perr, 1, 0) ELSE perr END, net = ?21').bind(sid, name, opt(d.address, 120), opt(d.phone, 20), on, JSON.stringify(chs), company, bit(d.printer), paper, bit(d.ticket), bit(d.drawer), printKey(), open, close, bit(d.tprinter), d.tpaper === '40' ? '40' : '58', printKey(), bit(d.web), d.tlate === '0' || d.tlate === false ? 0 : d.tlate === '2' ? 2 : 1, (() => { const t = Number(d.tables || 0); if (!(Number.isInteger(t) && t >= 0 && t <= 200)) throw bad('Số bàn từ 0 đến 200'); return t; })(), (() => { const v = String(d.net || '').trim(); if (v && !netTarget(v)) throw bad('Địa chỉ máy in Wi‑Fi chưa đúng, ví dụ 113.161.20.5:39100'); return v.toLowerCase(); })(), opt(d.full, 60).trim(), ['qr', 'both'].includes(d.bill) ? d.bill : 'print', bit(d.booking), opt(d.city, 40).trim(), bit(d.depot), bit(d.partner), (() => { const v = opt(d.grab_id, 40).trim(); if (v && !/^[A-Za-z0-9\-]{4,40}$/.test(v)) throw bad('Mã quán Grab dạng 5-C8ATRFJWJCDDAN (lấy từ địa chỉ trang Grab Merchant)'); return v; })(), opt(d.grab_mid, 40).trim(), opt(d.shopee_id, 40).trim(), bit(d.lease)).run();
+      await DB.prepare('INSERT INTO stores (id, name, address, phone, active, channels, company, printer, paper, ticket, drawer, pkey, open, close, tprinter, tpaper, tkey, web, tlate, tables, pos, net, full, bill, booking, city, depot, partner, grab_id, grab_mid, shopee_id, lease, wifi, wifi_pass) VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12, ?13, ?14, ?15, ?16, ?17, ?18, ?19, ?20, (SELECT COUNT(*) FROM stores), ?21, ?22, ?23, ?24, ?25, ?26, ?27, ?28, ?29, ?30, ?31, ?32, ?33) ON CONFLICT(id) DO UPDATE SET lease = ?31, wifi = ?32, wifi_pass = ?33, grab_id = ?28, grab_mid = ?29, shopee_id = ?30, bill = ?23, booking = ?24, city = ?25, depot = ?26, partner = ?27, name = ?2, address = ?3, phone = ?4, active = ?5, channels = ?6, company = ?7, printer = ?8, paper = ?9, ticket = ?10, drawer = ?11, open = ?13, close = ?14, tprinter = ?15, tpaper = ?16, web = ?18, tlate = ?19, tables = ?20, full = ?22, perr = CASE WHEN net <> ?21 THEN substr(perr, 1, 0) ELSE perr END, net = ?21').bind(sid, name, opt(d.address, 120), opt(d.phone, 20), on, JSON.stringify(chs), company, bit(d.printer), paper, bit(d.ticket), bit(d.drawer), printKey(), open, close, bit(d.tprinter), d.tpaper === '40' ? '40' : '58', printKey(), bit(d.web), d.tlate === '0' || d.tlate === false ? 0 : d.tlate === '2' ? 2 : 1, (() => { const t = Number(d.tables || 0); if (!(Number.isInteger(t) && t >= 0 && t <= 200)) throw bad('Số bàn từ 0 đến 200'); return t; })(), (() => { const v = String(d.net || '').trim(); if (v && !netTarget(v)) throw bad('Địa chỉ máy in Wi‑Fi chưa đúng, ví dụ 113.161.20.5:39100'); return v.toLowerCase(); })(), opt(d.full, 60).trim(), ['qr', 'both'].includes(d.bill) ? d.bill : 'print', bit(d.booking), opt(d.city, 40).trim(), bit(d.depot), bit(d.partner), (() => { const v = opt(d.grab_id, 40).trim(); if (v && !/^[A-Za-z0-9\-]{4,40}$/.test(v)) throw bad('Mã quán Grab dạng 5-C8ATRFJWJCDDAN (lấy từ địa chỉ trang Grab Merchant)'); return v; })(), opt(d.grab_mid, 40).trim(), opt(d.shopee_id, 40).trim(), bit(d.lease), opt(d.wifi, 40).trim(), opt(d.wifi_pass, 40).trim()).run();
       if (was === undefined) await DB.prepare("INSERT INTO shifts (id, name, t1, t2, store, need, icon) SELECT lower(hex(randomblob(16))), name, t1, t2, ?1, need, icon FROM shifts WHERE gone = 0 AND store = (SELECT id FROM stores WHERE id <> ?1 ORDER BY pos, name LIMIT 1)").bind(sid).run(); // cửa hàng mới có sẵn các ca của cửa hàng đầu tiên
       // Quán mới có sẵn một tài khoản thu ngân; đổi tên quán thì tên tài khoản đổi theo
       await DB.batch([addTills(DB), DB.prepare('UPDATE users SET name = ?2 WHERE role = ?3 AND store = ?1 AND name = ?4').bind(sid, 'Cashier ' + name, TILL, 'Cashier ' + was), DB.prepare("UPDATE users SET company = CASE WHEN role = ?3 OR company = '' THEN ?2 WHEN instr(',' || company || ',', ',' || ?2 || ',') > 0 THEN company ELSE company || ',' || ?2 END WHERE store = ?1").bind(sid, company, TILL)]);
@@ -902,8 +920,8 @@ async function route(req, env, url, log = {}) {
       if (combo.some((x) => x.item === b)) throw bad('Combo không chứa chính nó');
       if (combo.length) { const { results } = await DB.prepare("SELECT id, combo FROM items WHERE id IN (SELECT value FROM json_each(?)) AND gone = 0").bind(JSON.stringify(combo.map((x) => x.item))).all(); if (results.length !== new Set(combo.map((x) => x.item)).size) throw bad('Có món trong combo không còn'); if (results.some((r) => r.combo !== '[]')) throw bad('Combo không chứa combo khác'); }
       const rd = ['try', 'ok', 'no', ''].includes(d.rd) ? d.rd : null, rdNote = d.rd_note === undefined ? null : opt(d.rd_note, 600) || ''; // R&D: bỏ trống là giữ nguyên
-      const item = DB.prepare('INSERT INTO items (id, cat, name, price, sizes, tops, sale, sold, unit, combo, descr, pos, people, stock, area, rd, rd_note) VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, COALESCE(?11, \'\'), (SELECT COUNT(*) FROM items), ?12, ?13, ?14, COALESCE(?15, \'\'), COALESCE(?16, \'\')) ON CONFLICT(id) DO UPDATE SET cat = ?2, name = ?3, price = ?4, sizes = ?5, tops = ?6, sale = ?7, sold = ?8, unit = ?9, combo = ?10, descr = COALESCE(?11, descr), people = ?12, stock = ?13, area = ?14, rd = COALESCE(?15, rd), rd_note = COALESCE(?16, rd_note)') // descr, rd, rd_note: bỏ trống là giữ cũ
-        .bind(id(b), id(d.cat), str(d.name, 80, 'Tên món'), sizes[0]?.price ?? vnd(d.price), JSON.stringify(sizes), JSON.stringify(list(d.tops || [], 100, id)), d.sale === false ? 0 : 1, JSON.stringify(sold), d.unit === 'hour' ? 'hour' : d.unit === 'month' ? 'month' : '', JSON.stringify(combo), d.descr === undefined ? null : opt(d.descr, 600) || '', (() => { const n = Number(d.people || 0); return Number.isInteger(n) && n >= 0 && n <= 1000 ? n : 0; })(), (() => { const n = Number(d.stock || 0); return Number.isInteger(n) && n >= 0 && n <= 1000 ? n : 0; })(), (() => { const n = Number(String(d.area || 0).replace(',', '.')); return n >= 0 && n <= 100000 ? Math.round(n * 10) / 10 : 0; })(), rd, rdNote);
+      const item = DB.prepare('INSERT INTO items (id, cat, name, price, sizes, tops, sale, sold, unit, combo, descr, pos, people, stock, area, rd, rd_note, cost) VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, COALESCE(?11, \'\'), (SELECT COUNT(*) FROM items), ?12, ?13, ?14, COALESCE(?15, \'\'), COALESCE(?16, \'\'), ?17) ON CONFLICT(id) DO UPDATE SET cat = ?2, name = ?3, price = ?4, sizes = ?5, tops = ?6, sale = ?7, sold = ?8, unit = ?9, combo = ?10, descr = COALESCE(?11, descr), people = ?12, stock = ?13, area = ?14, rd = COALESCE(?15, rd), rd_note = COALESCE(?16, rd_note), cost = ?17') // descr, rd, rd_note: bỏ trống là giữ cũ. cost: giá vốn nhập tay cho món mua sẵn (null: tính theo công thức)
+        .bind(id(b), id(d.cat), str(d.name, 80, 'Tên món'), sizes[0]?.price ?? vnd(d.price), JSON.stringify(sizes), JSON.stringify(list(d.tops || [], 100, id)), d.sale === false ? 0 : 1, JSON.stringify(sold), d.unit === 'hour' ? 'hour' : d.unit === 'month' ? 'month' : '', JSON.stringify(combo), d.descr === undefined ? null : opt(d.descr, 600) || '', (() => { const n = Number(d.people || 0); return Number.isInteger(n) && n >= 0 && n <= 1000 ? n : 0; })(), (() => { const n = Number(d.stock || 0); return Number.isInteger(n) && n >= 0 && n <= 1000 ? n : 0; })(), (() => { const n = Number(String(d.area || 0).replace(',', '.')); return n >= 0 && n <= 100000 ? Math.round(n * 10) / 10 : 0; })(), rd, rdNote, d.cost === null || d.cost === undefined || d.cost === '' ? null : vnd(d.cost, 'Giá vốn'));
       await DB.batch([item, ...(photo === null ? [] : [photo ? DB.prepare('INSERT INTO photos (item, data) VALUES (?1, ?2) ON CONFLICT(item) DO UPDATE SET data = ?2').bind(b, photo) : DB.prepare('DELETE FROM photos WHERE item = ?').bind(b), DB.prepare('UPDATE items SET pic = ? WHERE id = ?').bind(photo ? Date.now() : 0, b)])]);
       return json({ ok: true });
     }
