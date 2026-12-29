@@ -256,3 +256,4 @@
 -- 2026-12-29 19b05ed9: tin nhắn hiện dòng tin cuối. Không đổi DB.
 -- 2026-12-29 88738647: danh bạ gom theo quán. Không đổi DB.
 -- 2026-12-29 bản 7e469717: nút tin nhắn nhấp nháy khi có tin chưa đọc; popup tin nhắn chỉ cuộn nội dung (ô nhập + tab cố định). Không đổi DB.
+-- 2026-12-29 bản 5efd3e47: migration 0100_lease.sql (stores.lease; NGT = 1; DBP booking tắt). Đặt phòng một trang: thuê giờ / thuê tháng / lịch sử; thuê giờ, thuê tháng bật riêng từng quán ở Thiết lập › Cửa hàng.

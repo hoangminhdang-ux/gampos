@@ -138,7 +138,6 @@ const svcJoin = (rows) => { const m = new Map(); for (const r of rows) { const k
 let SVW = 0; // lịch: tuần đang xem, 0 là tuần này
 // Khung giờ đặt phòng = giờ mở cửa của quán (quán đang chọn, hoặc sớm nhất–trễ nhất của các quán có đặt phòng); chưa đặt giờ mở cửa thì 06:30–21:00 như trang khách
 const svcHours = (ids) => { const l = D.stores.filter((s) => s.active && (ids ? ids.includes(s.id) : s.booking)), mins = (t) => { const [h, m] = String(t || '').split(':').map(Number); return h * 60 + (m || 0); }; const o = l.filter((s) => s.open && s.close); if (!o.length) return [6.5, 21]; return [Math.min(...o.map((s) => mins(s.open))) / 60, Math.max(...o.map((s) => (mins(s.close) > mins(s.open) ? mins(s.close) : 24 * 60))) / 60]; };
-let SVK = 'hour'; // Đặt phòng đang xem: hour | month
 function vSvc() {
   const mng = []; // phòng, thiết bị khai ở Sản phẩm › Cho thuê, không lặp nút ở đây
   if (!can(user, 'orders', 'report')) { acts(); $('#sv').innerHTML = `<p class="mut">${L('Phòng, thiết bị cho thuê khai ở Sản phẩm › Cho thuê.')}</p>`; return; }
@@ -161,15 +160,16 @@ function vSvc() {
     const seen = new Set(), wkO = rows.filter((r) => days.includes(r.day) && (!pickedStore() || r.store === SH) && !seen.has(r.oid) && seen.add(r.oid)), ok = wkO.filter((r) => r.st !== 'no'), paid = ok.filter((r) => r.done), hrs = rows.filter((r) => days.includes(r.day) && r.st !== 'no' && (!pickedStore() || r.store === SH)).reduce((n, r) => n + (r.t2 - r.t1) / 36e5, 0);
     const kpi = (t, v, sub = '') => `<div class="kpi"><span>${t}</span><b>${v}</b>${sub ? `<small>${sub}</small>` : ''}</div>`;
     const kpis = `<div class="kpis svk">${kpi(L('Đặt chỗ trong tuần'), ok.length, L('{0} giờ phòng', Math.round(hrs * 10) / 10))}${kpi('GMV', money(ok.reduce((n, r) => n + r.total, 0)), L('giá trị đơn đã đặt'))}${kpi(L('Đã thu'), money(paid.reduce((n, r) => n + r.total, 0)), L('{0} đơn thu ngân đã nhận', paid.length))}${kpi(L('Huỷ'), wkO.length - ok.length, L('đơn trong tuần'))}</div>`;
-    // Hai loại đặt phòng: theo giờ (lịch tuần, đơn khách) và theo tháng (hợp đồng, thu tiền hàng tháng)
-    const seg = `<nav class="seg">${[['hour', L('Thuê theo giờ')], ['month', L('Thuê theo tháng')]].map(([k, t]) => `<button data-svk="${k}" class="${k === SVK ? 'on' : ''}">${t}</button>`).join('')}</nav>`;
-    const hist = can(user, 'report') ? [['nsh', L('Lịch sử đặt phòng')]] : []; // nút riêng: popup các bill đặt phòng, thuê tháng theo tháng
-    $('#sv').innerHTML = `${topBar(seg)}${SVK === 'month' ? '<div id="leases"></div>' : `${kpis}${cal}<h3>${L('Sắp tới')}</h3>${grid(cols, next.map(row), L('Chưa có đặt phòng nào sắp tới'))}<h3>${L('Đã qua, chưa chốt')}</h3>${grid(cols, past.map(row), L('Không có đặt phòng nào chờ chốt'))}<p class="mut">${L('Khách đặt phòng, thuê TV trên trang đặt món hoặc Meet at Cafe. Thu ngân nhận đơn như đơn web bình thường.')}</p>`}`;
-    document.querySelectorAll('[data-svk]').forEach((b) => (b.onclick = () => { SVK = b.dataset.svk; vSvc(); }));
-    acts(...hist, ...(can(user, 'orders') ? [SVK === 'month' ? ['nls', L('Thêm hợp đồng')] : ['nsv', L('Thêm đặt phòng')]] : []));
-    if ($('#nsh')) $('#nsh').onclick = svcHistPop;
-    if (SVK === 'month') { leaseBox(); return; }
-    boxClick?.(vSvc); $('#wkp').onclick = () => { SVW--; vSvc(); }; $('#wkn').onclick = () => { SVW++; vSvc(); }; if ($('#wk0')) $('#wk0').onclick = () => { SVW = 0; vSvc(); };
+    // Một trang: trên là thuê theo giờ (lịch tuần, đơn khách), giữa là thuê theo tháng (hợp đồng), dưới cùng là lịch sử kèm báo cáo theo tháng. Mỗi phần chỉ hiện khi có quán bật loại đó (Thiết lập › Cửa hàng)
+    const inS = (s) => s.active && (!pickedStore() || s.id === SH), hourOn = D.stores.some((s) => inS(s) && s.booking), monthOn = D.stores.some((s) => inS(s) && s.lease);
+    const hourPart = hourOn ? `<h2 class="sec">${L('Thuê theo giờ')}</h2>${kpis}${cal}<h3>${L('Sắp tới')}</h3>${grid(cols, next.map(row), L('Chưa có đặt phòng nào sắp tới'))}<h3>${L('Đã qua, chưa chốt')}</h3>${grid(cols, past.map(row), L('Không có đặt phòng nào chờ chốt'))}<p class="mut">${L('Khách đặt phòng, thuê TV trên trang đặt món hoặc Meet at Cafe. Thu ngân nhận đơn như đơn web bình thường.')}</p>` : '';
+    const monthPart = monthOn ? `<h2 class="sec">${L('Thuê theo tháng')}</h2><div id="leases"></div>` : '';
+    const histPart = can(user, 'report') ? `<h2 class="sec">${L('Lịch sử đặt phòng')}</h2><div id="svpay"></div>` : '';
+    $('#sv').innerHTML = `${topBar('')}${hourPart}${monthPart}${histPart}${!hourOn && !monthOn ? `<p class="mut">${L('Chưa quán nào bật cho thuê. Bật ở Thiết lập › Cửa hàng › Bán thêm ngoài đồ ăn, uống.')}</p>` : ''}`;
+    acts(...(can(user, 'orders') ? [...(hourOn ? [['nsv', L('Thêm đặt phòng')]] : []), ...(monthOn ? [['nls', L('Thêm hợp đồng')]] : [])] : []));
+    if (monthOn) leaseBox();
+    if ($('#svpay')) svcPayBox();
+    boxClick?.(vSvc); if (!hourOn) return; $('#wkp').onclick = () => { SVW--; vSvc(); }; $('#wkn').onclick = () => { SVW++; vSvc(); }; if ($('#wk0')) $('#wk0').onclick = () => { SVW = 0; vSvc(); };
     if ($('#nsv')) $('#nsv').onclick = () => svcPop();
     document.querySelectorAll('[data-bx]').forEach((b) => (b.onclick = async (e) => { e.stopPropagation(); const all = rows.filter((x) => x.oid === b.dataset.bx); if (!confirm(L('Huỷ đặt chỗ: {0}? Các giờ đó sẽ trống lại.', all.map((x) => x.name).join(', ')))) return; try { await api('DELETE', '/svcorders/' + b.dataset.bx); toast(L('Đã huỷ')); vSvc(); } catch (x) { toast(x.message, true); } }));
     document.querySelectorAll('[data-bf]').forEach((b) => (b.onclick = (e) => { e.stopPropagation(); const all = rows.filter((x) => x.oid === b.dataset.bf), r = all[0]; const pop = popup({ title: L('Hoàn tất đặt phòng'), body: `<p>${esc(all.map((x) => x.name).join(', '))} · ${dayName(r.day)} ${hm(r.t1)}–${hm(r.t2)}${r.client ? ' · ' + esc(r.client) : ''}</p><p><b>${money(r.total)}</b></p><p class="mut">${L('Khách đã dùng phòng và trả tiền? Chọn hình thức đã nhận, bill ghi hôm nay.')}</p>${select(L('Nhận tiền'), 'mode', [['transfer', L('Chuyển khoản')], ['cash', L('Tiền mặt')]], 'transfer')}`, buttons: [{ label: L('Hoàn tất'), cls: 'main', act: async () => { await api('POST', '/svcdone/' + b.dataset.bf, { mode: val(pop.main, 'mode') }); pop.close(); toast(L('Đã ghi bill')); vSvc(); } }] }); }));
@@ -185,8 +185,6 @@ function vSvc() {
 const monthRooms = () => D.items.filter((i) => i.unit === 'month' && svcCats().some((c) => c.id === i.cat));
 // Giao dịch đặt phòng: các bill chỉ có phòng, thiết bị, tiền thuê tháng (không nằm ở trang Đơn hàng), theo tháng; bấm một dòng mở chi tiết bill
 let SVM = '';
-let SVHP = null; // popup Lịch sử đặt phòng đang mở
-function svcHistPop() { SVHP = popup({ big: true, title: L('Lịch sử đặt phòng'), body: '<div id="svpay"></div>', onClose: () => { SVHP = null; }, buttons: [{ label: L('Đóng'), act: () => SVHP.close() }] }); svcPayBox(); }
 async function svcPayBox() {
   const box = $('#svpay'); if (!box) return; SVM ||= day().slice(0, 7);
   const f = SVM + '-01', t = SVM === day().slice(0, 7) ? day() : new Date(Date.UTC(+SVM.slice(0, 4), +SVM.slice(5), 0)).toISOString().slice(0, 10), key = f + t; svcPayBox.key = key;
@@ -226,10 +224,10 @@ async function tenantPop(r) {
 }
 function leaseCollect(r, m) {
   const mname = `${+m.slice(5)}/${m.slice(0, 4)}`, months = [...Array(4)].map((_, i) => { const d = new Date(Date.parse(m + '-01T00:00:00Z')); d.setUTCMonth(d.getUTCMonth() - i); return d.toISOString().slice(0, 7); });
-  const pop = popup({ title: L('Thu tiền thuê · {0}', r.room || ''), body: `<p><b>${esc(r.tenant)}</b> · ${money(r.price)}/${L('tháng')}</p>${select(L('Tháng'), 'month', months.filter((x) => !r.paid[x]).map((x) => [x, `${+x.slice(5)}/${x.slice(0, 4)}`]), m)}${select(L('Nhận tiền bằng'), 'mode', [['transfer', L('Chuyển khoản')], ['cash', L('Tiền mặt')]], 'transfer')}<p class="mut">${r.buyer?.tax ? L('Hoá đơn điện tử sẽ gửi cho {0}.', r.buyer.legal) : L('Hợp đồng chưa có mã số thuế nên không xuất hoá đơn công ty.')}</p>`, buttons: [{ label: L('Huỷ'), act: () => pop.close() }, { label: L('Ghi nhận'), cls: 'main', act: async () => { const month = val(pop.main, 'month'); await api('POST', '/leases/collect/' + r.id, { month, mode: val(pop.main, 'mode') }); toast(L('Đã ghi nhận tiền thuê tháng {0}', `${+month.slice(5)}/${month.slice(0, 4)}`)); pop.close(); leaseBox(); } }] });
+  const pop = popup({ title: L('Thu tiền thuê · {0}', r.room || ''), body: `<p><b>${esc(r.tenant)}</b> · ${money(r.price)}/${L('tháng')}</p>${select(L('Tháng'), 'month', months.filter((x) => !r.paid[x]).map((x) => [x, `${+x.slice(5)}/${x.slice(0, 4)}`]), m)}${select(L('Nhận tiền bằng'), 'mode', [['transfer', L('Chuyển khoản')], ['cash', L('Tiền mặt')]], 'transfer')}<p class="mut">${r.buyer?.tax ? L('Hoá đơn điện tử sẽ gửi cho {0}.', r.buyer.legal) : L('Hợp đồng chưa có mã số thuế nên không xuất hoá đơn công ty.')}</p>`, buttons: [{ label: L('Huỷ'), act: () => pop.close() }, { label: L('Ghi nhận'), cls: 'main', act: async () => { const month = val(pop.main, 'month'); await api('POST', '/leases/collect/' + r.id, { month, mode: val(pop.main, 'mode') }); toast(L('Đã ghi nhận tiền thuê tháng {0}', `${+month.slice(5)}/${month.slice(0, 4)}`)); pop.close(); leaseBox(); if ($('#svpay')) svcPayBox(); } }] });
 }
 function leasePop(r) {
-  const rooms = monthRooms(), shops = D.stores.filter((s) => s.active && s.booking);
+  const rooms = monthRooms(), shops = D.stores.filter((s) => s.active && s.lease);
   if (!rooms.length) return toast(L('Chưa có phòng Tính theo Mỗi tháng. Tạo ở Sản phẩm › Cho thuê trước.'), true);
   const pop = popup({ title: r ? L('Hợp đồng thuê') : L('Thêm hợp đồng thuê'), body: `<div class="two">${select(L('Phòng'), 'item', rooms.map((i) => [i.id, i.name]), r?.item || rooms[0].id)}${select(L('Cửa hàng / toà nhà'), 'store', shops.map((s) => [s.id, s.name]), r?.store || SH || shops[0]?.id)}</div><div class="two">${field(L('Bên thuê'), 'tenant', r?.tenant, 'maxlength="80"')}${field(L('Số điện thoại'), 'phone', r?.phone, 'inputmode="tel" maxlength="16"')}</div><div class="two">${field(L('Tiền thuê mỗi tháng'), 'price', r?.price || '', VND)}${field(L('Thu tiền ngày (1–28)'), 'bill_day', r?.bill_day || 1, 'inputmode="numeric" maxlength="2"')}</div><div class="two">${field(L('Từ ngày'), 'since', r?.since || day(), 'type="date"')}${field(L('Đến ngày (bỏ trống nếu không hạn)'), 'till', r?.till || '', 'type="date"')}</div><h4>${L('Hoá đơn công ty (nếu bên thuê lấy hoá đơn)')}</h4>${buyerFields(r?.buyer)}${field(L('Ghi chú'), 'note', r?.note, 'maxlength="200"')}`,
     buttons: [...(r ? [{ label: L('Kết thúc hợp đồng'), cls: 'bad', act: async () => { if (!confirm(L('Kết thúc hợp đồng với {0}? Bill đã ghi vẫn còn.', r.tenant))) return; await api('DELETE', '/leases/' + r.id); pop.close(); toast(L('Đã kết thúc')); leaseBox(); } }] : []), { label: L('Huỷ'), act: () => pop.close() }, { label: L('Lưu'), cls: 'main', act: async () => {

@@ -607,5 +607,12 @@ export const LATER = [
 "CREATE INDEX msgs_th ON msgs (th, at)",
 "CREATE TABLE msg_seen (uid TEXT NOT NULL, th TEXT NOT NULL, at INTEGER NOT NULL, PRIMARY KEY (uid, th))"
 ]
+],
+[
+100,
+[
+"ALTER TABLE stores ADD COLUMN lease INTEGER NOT NULL DEFAULT 0",
+"UPDATE stores SET lease = 1 WHERE id = 'store-ngt'"
+]
 ]
 ];
