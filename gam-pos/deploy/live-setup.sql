@@ -248,3 +248,4 @@
 -- 2026-12-28 ac978307: Đơn hàng chỉ bill ăn uống (food=1). Không đổi DB.
 -- 2026-12-29 87c0b0ff: migration 0099_chat.sql (msgs, msg_seen) đã chạy live; đặt phòng Hoàn tất (POST /svcdone), cột Tạo, tin nhắn nội bộ.
 -- 2026-12-29 2273601b: tin nhắn giao diện mới + chống trùng, phân trang bảng (15/trang), bỏ nút Grab Cashier, kênh bán bỏ chấm, máy in tem chữ riêng. Không đổi DB.
+-- 2026-12-29 e8e5decb: tin nhắn tab Tin nhắn / Danh bạ, tên / quán · vai trò. Không đổi DB.

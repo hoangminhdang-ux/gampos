@@ -311,7 +311,7 @@ function inboxWire() {
 }
 const AVC = ['#5b7fb8', '#5a9b7a', '#c08a3e', '#b36a7f', '#7f6fb3', '#4e9aa8'];
 const avatar = (name) => { const n = String(name || '?').trim(), h = [...n].reduce((a, c) => a + c.charCodeAt(0), 0), ini = n.split(/\s+/).filter(Boolean).slice(-2).map((w) => w[0]).join('').toUpperCase() || '?'; return `<span class="av" style="background:${AVC[h % AVC.length]}">${esc(ini)}</span>`; };
-const roleText = (r) => ({ owner: 'Chủ', manager: 'Quản lý', staff: 'Nhân viên', accountant: 'Kế toán', kitchen: 'Bếp', waiter: 'Phục vụ' })[r] || r || '';
+const roleText = (r) => ({ owner: 'Quản lý', manager: 'Quản lý', staff: 'Nhân viên', cashier: 'Thu ngân', accountant: 'Kế toán', kitchen: 'Bếp', waiter: 'Phục vụ', office: 'Văn phòng' })[r] || r || '';
 const chatWhen = (t) => { const d = new Date(t + 7 * 36e5), today = new Date(Date.now() + 7 * 36e5).toISOString().slice(0, 10), s = d.toISOString(); return s.slice(0, 10) === today ? s.slice(11, 16) : `${s.slice(8, 10)}/${s.slice(5, 7)} ${s.slice(11, 16)}`; };
 function inboxOpen(th = '', to = null, ref = '') {
   INB.th = th || (to?.id ? [user.id, to.id].sort().join('|') : ''); INB.to = to; INB.ref = ref;
@@ -319,16 +319,22 @@ function inboxOpen(th = '', to = null, ref = '') {
   inboxDraw(); inboxLoad();
 }
 function inboxDraw() {
-  const p = INB.pop; if (!p) return; const d = INB.data || { threads: [], peers: [] }, cl = $('.cl', p.main);
-  const cur = INB.th, peers = d.peers.filter((x) => !d.threads.some((t) => t.with.id === x.id));
-  cl.innerHTML = `${peers.length ? `<label class="f"><select class="newc" aria-label="${L('Nhắn mới')}"><option value="">${L('Nhắn mới…')}</option>${peers.map((x) => `<option value="${esc(x.id)}">${esc(x.name)}</option>`).join('')}</select></label>` : ''}${d.threads.length || INB.to ? '' : `<p class="mut">${L('Chưa có tin nhắn nào')}</p>`}${INB.to && !d.threads.some((t) => t.th === cur) ? `<button class="th on">${avatar(INB.to.name)}<span><b>${esc(INB.to.name)}</b><small>${L('Cuộc mới')}</small></span></button>` : ''}${d.threads.map((t) => `<button class="th ${t.th === cur ? 'on' : ''} ${t.unread ? 'un' : ''}" data-th="${esc(t.th)}" data-id="${esc(t.with.id)}" data-name="${esc(t.with.name)}" data-role="${esc(t.with.role)}">${avatar(t.with.name)}<span><b>${esc(t.with.name)}</b><small>${t.last.uid === user.id ? L('Bạn') + ': ' : ''}${esc(t.last.text.slice(0, 60))}</small></span><span><span class="tm">${chatWhen(t.last.at)}</span>${t.unread ? '<i class="dot"></i>' : ''}</span></button>`).join('')}`;
-  cl.querySelectorAll('[data-th]').forEach((b) => (b.onclick = () => { INB.th = b.dataset.th; INB.to = { id: b.dataset.id, name: b.dataset.name, role: b.dataset.role }; INB.ref = ''; inboxDraw(); inboxLoad(); }));
-  const sel = $('select.newc', cl); if (sel) sel.onchange = () => { const x = d.peers.find((y) => y.id === sel.value); if (x) { INB.to = { id: x.id, name: x.name, role: x.role }; INB.th = [user.id, x.id].sort().join('|'); INB.ref = ''; inboxDraw(); inboxLoad(); } };
+  const p = INB.pop; if (!p) return; const d = INB.data || { threads: [], peers: [] }, cl = $('.cl', p.main), cur = INB.th;
+  // Hai tab bên trái: Tin nhắn (các cuộc đã có) và Danh bạ (mọi người, bấm để mở cuộc). Nhân viên quán không có danh bạ vì chỉ trả lời
+  INB.tab ||= 'msg'; if (!d.peers.length) INB.tab = 'msg';
+  const tabs = d.peers.length ? `<nav class="ctabs">${[['msg', L('Tin nhắn')], ['ppl', L('Danh bạ')]].map(([k, t]) => `<button type="button" data-ct="${k}" class="${k === INB.tab ? 'on' : ''}">${t}</button>`).join('')}</nav>` : '';
+  const item = (x, extra = '') => `<button class="th ${x.th === cur ? 'on' : ''} ${x.unread ? 'un' : ''}" data-th="${esc(x.th || [user.id, x.with.id].sort().join('|'))}" data-id="${esc(x.with.id)}" data-name="${esc(x.with.name)}" data-role="${esc(x.with.role || '')}" data-store="${esc(x.with.store || '')}">${avatar(x.with.name)}<span><b><span class="nm">${esc(x.with.name)}</span></b><small>${esc(x.with.store || L('Văn phòng'))}${x.with.role ? ` · ${esc(L(roleText(x.with.role)))}` : ''}</small></span>${x.last ? `<span><span class="tm">${chatWhen(x.last.at)}</span>${x.unread ? '<i class="dot"></i>' : ''}</span>` : '<span></span>'}</button>`;
+  const list = INB.tab === 'ppl'
+    ? d.peers.map((x) => item({ with: x })).join('') || `<p class="mut">${L('Chưa có ai')}</p>`
+    : `${INB.to && !d.threads.some((t) => t.th === cur) ? item({ th: cur, with: INB.to }) : ''}${d.threads.map((t) => item(t)).join('')}${d.threads.length || INB.to ? '' : `<p class="mut">${L('Chưa có tin nhắn nào')}</p>`}`;
+  cl.innerHTML = tabs + list;
+  cl.querySelectorAll('[data-ct]').forEach((b) => (b.onclick = () => { INB.tab = b.dataset.ct; inboxDraw(); }));
+  cl.querySelectorAll('[data-th]').forEach((b) => (b.onclick = () => { INB.th = b.dataset.th; INB.to = { id: b.dataset.id, name: b.dataset.name, role: b.dataset.role, store: b.dataset.store }; INB.ref = ''; INB.tab = 'msg'; inboxDraw(); inboxLoad(); }));
   if (!INB.th && !INB.to) { $('.cr', p.main).innerHTML = `<p class="mut ctr">${L('Chọn một cuộc trò chuyện')}</p>`; return; }
   if (!$('.cm', p.main) || $('.cm', p.main).dataset.th !== INB.th) { $('.cr', p.main).innerHTML = `<header class="ch"></header><div class="cm"></div><form class="cf"><textarea rows="1" placeholder="${L('Nhắn tin…')}" aria-label="${L('Tin nhắn')}"></textarea><button class="snd" type="submit" aria-label="${L('Gửi')}" title="${L('Gửi')}"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 12l16-8-5 16-3-6z"/><path d="M12 14l8-10"/></svg></button></form>`; $('.cm', p.main).dataset.th = INB.th; if (!INB.th) $('.cm', p.main).innerHTML = `<p class="mut ctr">${L('Bắt đầu cuộc trò chuyện')}</p>`; }
-  $('.ch', p.main).innerHTML = `${avatar(INB.to?.name)}<span><b>${esc(INB.to?.name || '')}</b><small>${esc(L(roleText(INB.to?.role)))}</small></span>`;
+  $('.ch', p.main).innerHTML = `${avatar(INB.to?.name)}<span><b>${esc(INB.to?.name || '')}</b><small>${esc(INB.to?.store || L('Văn phòng'))}${INB.to?.role ? ' · ' + esc(L(roleText(INB.to.role))) : ''}</small></span>`;
   const f = $('.cf', p.main), ta = $('textarea', f); if (INB.ref && !ta.value) ta.value = INB.ref + ' ';
-  f.onsubmit = async (e) => { e.preventDefault(); const text = ta.value.trim(); if (!text || INB.busy) return; INB.busy = true; try { const r = await api('POST', '/chat', { to: INB.to?.id || '', name: INB.to?.name || '', text }); INB.th = r.th; INB.to = { id: r.with.id, name: r.with.name, role: INB.to?.role || '' }; ta.value = ''; INB.ref = ''; await inboxLoad(); inboxPoll(); } catch (x) { toast(x.message, true); } finally { INB.busy = false; } };
+  f.onsubmit = async (e) => { e.preventDefault(); const text = ta.value.trim(); if (!text || INB.busy) return; INB.busy = true; try { const r = await api('POST', '/chat', { to: INB.to?.id || '', name: INB.to?.name || '', text }); INB.th = r.th; INB.to = { ...(INB.to || {}), id: r.with.id, name: r.with.name }; ta.value = ''; INB.ref = ''; await inboxLoad(); inboxPoll(); } catch (x) { toast(x.message, true); } finally { INB.busy = false; } };
   ta.onkeydown = (e) => { if (e.isComposing || e.keyCode === 229) return; if (e.key === 'Enter' && !e.shiftKey) { e.preventDefault(); f.requestSubmit(); } }; // bộ gõ tiếng Việt: Enter lúc đang ghép chữ bắn hai lần, bỏ lần đang ghép
   p.main.querySelectorAll('.th').forEach((b) => b.classList.toggle('on', b.dataset.th === INB.th || (!b.dataset.th && !!INB.to)));
 }

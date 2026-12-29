@@ -483,9 +483,9 @@ async function route(req, env, url, log = {}) {
         return json({ msgs: results.reverse() });
       }
       const { results } = await DB.prepare("SELECT m.th, m.uid, m.name, m.text, m.at, (SELECT COUNT(*) FROM msgs x WHERE x.th = m.th AND x.uid <> ?1 AND x.at > COALESCE((SELECT s.at FROM msg_seen s WHERE s.uid = ?1 AND s.th = m.th), 0)) unread FROM msgs m WHERE (m.th LIKE ?2 OR m.th LIKE ?3) AND m.at = (SELECT MAX(y.at) FROM msgs y WHERE y.th = m.th) ORDER BY m.at DESC LIMIT 100").bind(me, me + '|%', '%|' + me).all();
-      const names = new Map((await DB.prepare('SELECT id, name, role, store FROM users').all()).results.map((x) => [x.id, x]));
+      const names = new Map((await DB.prepare("SELECT u.id, u.name, COALESCE(NULLIF(r.name, ''), u.role) role, COALESCE(s.name, '') store FROM users u LEFT JOIN roles r ON r.id = u.role LEFT JOIN stores s ON s.id = u.store").all()).results.map((x) => [x.id, x])); // vai trò: tên trong bảng roles (Thu ngân, Pha chế…), chủ thì 'owner'
       const threads = results.map((r) => { const o = r.th.split('|').find((x) => x !== me), w = names.get(o); return { th: r.th, with: { id: o, name: w?.name || '?', role: w?.role || '', store: w?.store || '' }, last: { uid: r.uid, name: r.name, text: r.text, at: r.at }, unread: r.unread }; });
-      return json({ threads, peers: only(u) ? [] : (await DB.prepare('SELECT id, name, role, store FROM users WHERE active = 1 AND id <> ?1 ORDER BY name').bind(me).all()).results, me });
+      return json({ threads, peers: only(u) ? [] : (await DB.prepare("SELECT u.id, u.name, COALESCE(NULLIF(r.name, ''), u.role) role, COALESCE(s.name, '') store FROM users u LEFT JOIN roles r ON r.id = u.role LEFT JOIN stores s ON s.id = u.store WHERE u.active = 1 AND u.id <> ?1 ORDER BY u.name").bind(me).all()).results, me });
     }
     case 'POST /chat': {
       const d = await body(), text = str(d.text, 2000, 'Tin nhắn'), ref = opt(d.ref, 120) || '';
