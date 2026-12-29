@@ -39,3 +39,12 @@ export async function tellStaff(env, store) {
     if (gone.length) await env.DB.batch(gone.map((e) => env.DB.prepare('DELETE FROM staff_push WHERE endpoint = ?').bind(e)));
   } catch (e) { console.error('push', e); }
 }
+
+// Báo cho một người có tin nhắn mới (tin rỗng, máy tự hỏi lại /chat). Dùng cho tin nhắn nội bộ
+export async function tellUser(env, uid) {
+  try {
+    const { results } = await env.DB.prepare('SELECT endpoint FROM staff_push WHERE uid = ?1 LIMIT 20').bind(uid).all(), gone = [];
+    await Promise.allSettled(results.filter((r) => okPush(r.endpoint)).map(async (r) => { const x = await fetch(r.endpoint, { method: 'POST', headers: { Authorization: await signPush(env, r.endpoint), TTL: '86400', Urgency: 'normal' }, signal: AbortSignal.timeout(4000) }); if (x.status === 404 || x.status === 410) gone.push(r.endpoint); }));
+    if (gone.length) await env.DB.batch(gone.map((e) => env.DB.prepare('DELETE FROM staff_push WHERE endpoint = ?').bind(e)));
+  } catch (e) { console.error('push', e); }
+}

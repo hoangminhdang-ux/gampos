@@ -22,6 +22,7 @@ self.addEventListener('push', (e) => e.waitUntil((async () => {
     const { token, en } = await (await (await caches.open('gam-me')).match('/me-token')).json(), d = await (await fetch('/api/notices', { headers: { Authorization: 'Bearer ' + token }, cache: 'no-store' })).json(), n = d.rows.find((x) => !x.read);
     if (en) body = 'New notice from your manager';
     if (n) { title = n.title; body = n.body ? n.body.slice(0, 140) : en ? 'Open Staff App to read' : 'Mở Staff App để xem'; }
+    else { const c = await (await fetch('/api/chat', { headers: { Authorization: 'Bearer ' + token }, cache: 'no-store' })).json(), t = (c.threads || []).find((x) => x.unread); if (t) { title = t.with.name; body = t.last.text.slice(0, 140); } } // tin nhắn nội bộ
   } catch {}
   await self.registration.showNotification(title, { body, icon: '/icon.png', badge: '/icon.png', tag: 'notice', renotify: true, vibrate: [200, 100, 200] });
 })()));

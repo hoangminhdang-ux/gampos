@@ -3,7 +3,7 @@ const enc = new TextEncoder();
 const LOCK = 15 * 60000, EXPIRE = 30 * 60000, LEASE = 90000;
 import { bestPromo, soldIn, cutOff, withWeb } from '../public/promo.js';
 import { payTermsOf } from '../public/terms.js';
-import { tellGuest } from './push.js';
+import { tellGuest, tellUser } from './push.js';
 import { bizRoute, BK_SQL } from './biz.js';
 import { vatSplit } from './vat.js';
 import { netTarget, flushNet } from './netprint.js';
@@ -464,6 +464,40 @@ async function route(req, env, url, log = {}) {
       if (c === 'buyer' || c === 'einv' || c === 'mail') break; // hoá đơn điện tử của bill: xử lý ở einvRoute
       need(u, 'sell');
       { const order = await createOrder(env, u, await body()); await stockSoft(DB, [order.id]); try { await einvQueue(env, order.id); } catch (e) { console.error('einv', e?.message); } return json({ order }); } // hoá đơn điện tử xếp hàng đợi, gửi ngay sau khi trả lời // ghi kho ngay; lỗi thì lần quét sau bù, không chặn bán
+    // Admin › Đặt phòng: giờ đặt đã qua, quản lý bấm Hoàn tất và chọn hình thức nhận tiền → ghi bill y như thu ngân nhận đơn web (cùng id, giá đã đặt). Khuyến mãi đổi từ lúc đặt thì vẫn giữ giá đã đặt nếu được sửa giá
+    case 'POST /svcdone': {
+      need(u, 'orders'); const d = await body(), w = await DB.prepare("SELECT * FROM web_orders WHERE id = ?1 AND st <> 'no' AND EXISTS (SELECT 1 FROM bookings k WHERE k.oid = ?1)").bind(id(b)).first(); if (!w) throw new Stop(409, 'Đặt phòng không tồn tại hoặc đã huỷ');
+      if (await DB.prepare('SELECT 1 FROM orders WHERE id = ? AND refund_at IS NULL').bind(w.id).first()) throw new Stop(409, 'Đặt phòng này đã thu tiền rồi');
+      const mode = ['cash', 'transfer'].includes(d.mode) ? d.mode : null; if (!mode) throw bad('Chọn hình thức nhận tiền');
+      const mk = (fix) => createOrder(env, u, { id: w.id, store: w.store, ch: w.ch, tag: w.name, ...(w.phone ? { client: { phone: w.phone, name: w.name } } : {}), discount: w.discount || 0, mode, given: w.total, total: w.total, memo: w.memo, fix, lines: JSON.parse(w.lines || '[]').map((l) => ({ item: l.item, name: l.name, size: l.size || null, tops: l.tops || [], note: l.note || '', qty: l.qty, unit: l.unit, ...(l.cut ? { cut: l.cut } : {}) })) });
+      let order; try { order = await mk(false); } catch (e) { if (!(e instanceof Stop && e.status === 409 && e.extra?.price && can(u, 'refund'))) throw e; order = await mk(true); }
+      await stockSoft(DB, [order.id]); try { await einvQueue(env, order.id); } catch (e) { console.error('einv', e?.message); } return json({ order });
+    }
+    // ---- Tin nhắn nội bộ: 1-1 giữa người dùng. Quản lý, văn phòng (tài khoản không bị giới hạn quán) nhắn ai cũng được; nhân viên quán chỉ trả lời trong cuộc đã có ----
+    case 'GET /chat': {
+      const me = u.id, th = url.searchParams.get('th') || '';
+      if (th) { // một cuộc: 200 tin gần nhất, và đánh dấu đã đọc tới giờ
+        if (!th.split('|').includes(me)) throw new Stop(403, 'Không phải cuộc trò chuyện của bạn');
+        const { results } = await DB.prepare('SELECT id, uid, name, text, ref, at FROM msgs WHERE th = ?1 ORDER BY at DESC LIMIT 200').bind(th).all();
+        await DB.prepare('INSERT INTO msg_seen (uid, th, at) VALUES (?1, ?2, ?3) ON CONFLICT(uid, th) DO UPDATE SET at = ?3').bind(me, th, Date.now()).run();
+        return json({ msgs: results.reverse() });
+      }
+      const { results } = await DB.prepare("SELECT m.th, m.uid, m.name, m.text, m.at, (SELECT COUNT(*) FROM msgs x WHERE x.th = m.th AND x.uid <> ?1 AND x.at > COALESCE((SELECT s.at FROM msg_seen s WHERE s.uid = ?1 AND s.th = m.th), 0)) unread FROM msgs m WHERE (m.th LIKE ?2 OR m.th LIKE ?3) AND m.at = (SELECT MAX(y.at) FROM msgs y WHERE y.th = m.th) ORDER BY m.at DESC LIMIT 100").bind(me, me + '|%', '%|' + me).all();
+      const names = new Map((await DB.prepare('SELECT id, name, role, store FROM users').all()).results.map((x) => [x.id, x]));
+      const threads = results.map((r) => { const o = r.th.split('|').find((x) => x !== me), w = names.get(o); return { th: r.th, with: { id: o, name: w?.name || '?', role: w?.role || '', store: w?.store || '' }, last: { uid: r.uid, name: r.name, text: r.text, at: r.at }, unread: r.unread }; });
+      return json({ threads, peers: only(u) ? [] : (await DB.prepare('SELECT id, name, role, store FROM users WHERE active = 1 AND id <> ?1 ORDER BY name').bind(me).all()).results, me });
+    }
+    case 'POST /chat': {
+      const d = await body(), text = str(d.text, 2000, 'Tin nhắn'), ref = opt(d.ref, 120) || '';
+      let to = typeof d.to === 'string' && ID.test(d.to) ? await DB.prepare('SELECT id, name FROM users WHERE id = ?1 AND active = 1').bind(d.to).first() : null;
+      if (!to && d.name) to = await DB.prepare('SELECT id, name FROM users WHERE name = ?1 AND active = 1 ORDER BY id LIMIT 1').bind(String(d.name).slice(0, 80)).first(); // nút chat cạnh tên người tạo: chỉ có tên
+      if (!to) throw bad('Không tìm thấy người nhận'); if (to.id === u.id) throw bad('Không tự nhắn cho mình được');
+      const th = [u.id, to.id].sort().join('|');
+      if (only(u) && !(await DB.prepare('SELECT 1 FROM msgs WHERE th = ?1 LIMIT 1').bind(th).first())) throw new Stop(403, 'Nhân viên quán chỉ trả lời tin đã nhận; quản lý nhắn trước');
+      const m = { id: crypto.randomUUID(), th, uid: u.id, name: u.name, text, ref, at: Date.now() };
+      await DB.batch([DB.prepare('INSERT INTO msgs (id, th, uid, name, text, ref, at) VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7)').bind(m.id, th, m.uid, m.name, text, ref, m.at), DB.prepare('INSERT INTO msg_seen (uid, th, at) VALUES (?1, ?2, ?3) ON CONFLICT(uid, th) DO UPDATE SET at = ?3').bind(u.id, th, m.at)]);
+      await tellUser(env, to.id); return json({ msg: m, th, with: to });
+    }
     case 'GET /orders': {
       need(u, 'sell', 'orders', 'report');
       const [from, to] = range(url, u), limit = Math.min(500, Math.max(1, Number(url.searchParams.get('limit')) || 100)), skip = Math.max(0, Number(url.searchParams.get('skip')) || 0);

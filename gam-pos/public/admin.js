@@ -357,6 +357,8 @@ function editTop(g) {
 // Khuyến mãi theo từng nguồn đơn
 let PS = '';
 const srcs = () => [...D.channels.filter((c) => c.id !== 'lease').map((c) => [c.id, L(c.name)]), ['web', L('Khách tự đặt (app khách)')]]; // 'lease' là bill thu tiền thuê tháng, không khuyến mãi // kênh bán, quản lý ở tab Cửa hàng; 'web' là đơn khách tự gọi trên app khách, áp thêm vào kênh tại quán / mang đi của đơn đó
+// Người tạo và lúc tạo, cho mọi bảng có tạo dữ liệu: tên đậm, dưới là dd/mm HH:mm
+const byAt = (by, at, uid = '', ref = '') => (by || at ? `<span class="nw">${esc(by || '')}${chatBtn(by, uid, ref)}${at ? `<br><small class="mut">${new Date(at + 7 * 36e5).toISOString().replace(/^\d+-(\d+)-(\d+)T(\d+:\d+).*/, '$2/$1 $3')}</small>` : ''}</span>` : '');
 const dmy = (d) => d.split('-').reverse().slice(0, d.slice(0, 4) === day().slice(0, 4) ? 2 : 3).join('/');
 function promoState(p) {
   const [day] = promoTime(Date.now());

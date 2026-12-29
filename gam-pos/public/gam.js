@@ -67,9 +67,9 @@ const brand = () => store.get('brand')?.shop || 'GAMPOS'; // tên thương hiệ
 function frame(name, tabs, cur, go, me, extra = '', shop = brand(), head = null) {
   const was = $('.side nav')?.scrollTop || 0, on = (k) => `data-tab="${k}" class="${k === cur ? 'on' : ''}" ${k === cur ? 'aria-current="page"' : ''}`; // màn hình thấp: menu dài hơn thì giữ chỗ đang cuộn
   const nav = head ? tabs.map(([g, t, l]) => { const open = g === head.open, one = l.length === 1; return one ? `<button ${on(l[0])} data-grp="${g}">${t}</button>` : `<button class="grp ${open ? 'opn' : ''}" data-grp="${g}" data-first="${head.first(l, g)}" aria-expanded="${open}">${t}</button>${open ? `<div class="subs">${l.map((k) => { const [x, n] = head.page(k); return `<button ${on(k)}>${x}${n ? `<i class="cnt num" id="${n}" hidden></i>` : ''}</button>`; }).join('')}</div>` : ''}`; }).join('') : tabs.map(([k, t]) => `<button ${on(k)}>${t}</button>`).join('');
-  $('#app').innerHTML = `<div class="adm"><header class="top"><button class="btn" id="mn" aria-label="${L('Mở menu')}" aria-expanded="false">☰</button><h1><span class="big1">${esc(shop)} <span class="mut">${name}</span></span><span class="tab1">${head ? head.name : tabs.find(([k]) => k === cur)[1]}</span></h1>${extra}${meBtn(user)}</header><aside class="side"><nav aria-label="Menu">${nav}</nav></aside>${head ? `<div class="wrap full"><div class="phd"><h2>${head.name}</h2><div class="acts" id="acts"></div>${head.help ? `<button class="btn hlpq" id="hlp" aria-label="${L('Hướng dẫn')}" title="${L('Hướng dẫn')}">?</button>` : ''}</div><div id="v"></div></div>` : '<div class="wrap" id="v"></div>'}</div>`;
+  $('#app').innerHTML = `<div class="adm"><header class="top"><button class="btn" id="mn" aria-label="${L('Mở menu')}" aria-expanded="false">☰</button><h1><span class="big1">${esc(shop)} <span class="mut">${name}</span></span><span class="tab1">${head ? head.name : tabs.find(([k]) => k === cur)[1]}</span></h1>${extra}${inboxBtn()}${meBtn(user)}</header><aside class="side"><nav aria-label="Menu">${nav}</nav></aside>${head ? `<div class="wrap full"><div class="phd"><h2>${head.name}</h2><div class="acts" id="acts"></div>${head.help ? `<button class="btn hlpq" id="hlp" aria-label="${L('Hướng dẫn')}" title="${L('Hướng dẫn')}">?</button>` : ''}</div><div id="v"></div></div>` : '<div class="wrap" id="v"></div>'}</div>`;
   { const n = $('.side nav'), b = $('.on', n); n.scrollTop = was; if (b) n.scrollTop = Math.max(b.offsetTop + b.offsetHeight + 60 - n.clientHeight, Math.min(n.scrollTop, b.offsetTop - 80)); }
-  $('#me').onclick = me; if ($('#hlp')) $('#hlp').onclick = head.help;
+  $('#me').onclick = me; if ($('#hlp')) $('#hlp').onclick = head.help; inboxWire();
   homeTitle($('.top .big1'));
   $('#mn').onclick = () => { side(true); ($('.side .on') || $('.side button')).focus(); };
   $('.adm').onclick = (e) => { if (e.target === e.currentTarget) side(false); }; // bấm ra ngoài menu
@@ -294,6 +294,46 @@ document.addEventListener('keydown', (e) => { if (e.key === 'Enter' && !e.isComp
 if (window.visualViewport) { let h = visualViewport.height, w = innerWidth; visualViewport.addEventListener('resize', () => { const n = visualViewport.height; if (n - h > 120 && w === innerWidth) hideKeys(); h = n; w = innerWidth; }); }
 // Nút tên người dùng ở góc phải trên và menu xổ xuống của nó, dùng chung cho Cashier và Admin
 const ARROW = '<svg class="arr" viewBox="0 0 12 8" aria-hidden="true"><path d="M1.500 1.500L6 6l4.500-4.500"/></svg>';
+// ---- Tin nhắn nội bộ (Inbox): icon trên thanh trên cùng, chấm đếm chưa đọc; bấm mở popup hội thoại. Dùng chung Admin, Cashier, Staff App ----
+// Quản lý / văn phòng nhắn ai cũng được (chọn người ở "Nhắn mới"); nhân viên quán chỉ trả lời. Nút chat cạnh tên người tạo mở thẳng cuộc với người đó, kèm ngữ cảnh (số đơn, phiếu)
+const INB = { th: '', to: null, timer: 0, pop: null, data: null };
+const CHAT_SVG = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 5h16v11H8l-4 4z"/></svg>';
+const inboxBtn = () => `<button class="btn inb" id="inb" aria-label="${L('Tin nhắn')}" title="${L('Tin nhắn')}">${CHAT_SVG}<i class="cnt num" id="inbn" hidden></i></button>`;
+const chatBtn = (name, uid = '', ref = '') => (name && name !== user?.name ? `<button type="button" class="cb" data-chat="${esc(uid || '')}" data-cname="${esc(name)}" data-ref="${esc(ref)}" aria-label="${L('Nhắn cho {0}', name)}" title="${L('Nhắn cho {0}', name)}">${CHAT_SVG}</button>` : '');
+async function inboxPoll() {
+  if (!$('#inb')) return;
+  try { INB.data = await api('GET', '/chat'); const n = INB.data.threads.reduce((a, t) => a + t.unread, 0), e = $('#inbn'); if (e) { e.hidden = !n; e.textContent = n > 99 ? '99+' : n; } if (INB.pop) inboxDraw(); } catch {}
+}
+function inboxWire() {
+  const b = $('#inb'); if (!b) return; b.onclick = () => inboxOpen();
+  clearInterval(INB.timer); INB.timer = setInterval(inboxPoll, 40000); inboxPoll();
+  if (!document.body.dataset.chatwire) { document.body.dataset.chatwire = '1'; document.addEventListener('click', (e) => { const c = e.target.closest('[data-chat]'); if (!c) return; e.preventDefault(); e.stopPropagation(); inboxOpen('', { id: c.dataset.chat, name: c.dataset.cname }, c.dataset.ref); }, true); }
+}
+const chatWhen = (t) => { const d = new Date(t + 7 * 36e5), today = new Date(Date.now() + 7 * 36e5).toISOString().slice(0, 10), s = d.toISOString(); return s.slice(0, 10) === today ? s.slice(11, 16) : `${s.slice(8, 10)}/${s.slice(5, 7)} ${s.slice(11, 16)}`; };
+function inboxOpen(th = '', to = null, ref = '') {
+  INB.th = th || (to?.id ? [user.id, to.id].sort().join('|') : ''); INB.to = to; INB.ref = ref;
+  if (!INB.pop) { INB.pop = popup({ title: L('Tin nhắn'), big: true, cls: 'chatp', body: '<div class="chat"><aside class="cl"></aside><section class="cr"></section></div>', onClose: () => { INB.pop = null; clearInterval(INB.mt); } }); }
+  inboxDraw(); inboxLoad();
+}
+function inboxDraw() {
+  const p = INB.pop; if (!p) return; const d = INB.data || { threads: [], peers: [] }, cl = $('.cl', p.main);
+  const cur = INB.th, peers = d.peers.filter((x) => !d.threads.some((t) => t.with.id === x.id));
+  cl.innerHTML = `${peers.length ? `<label class="f"><select class="newc" aria-label="${L('Nhắn mới')}"><option value="">${L('Nhắn mới…')}</option>${peers.map((x) => `<option value="${esc(x.id)}">${esc(x.name)}</option>`).join('')}</select></label>` : ''}${d.threads.length || INB.to ? '' : `<p class="mut">${L('Chưa có tin nhắn nào')}</p>`}${INB.to && !d.threads.some((t) => t.th === cur) ? `<button class="th on"><b>${esc(INB.to.name)}</b><small class="mut">${L('Cuộc mới')}</small></button>` : ''}${d.threads.map((t) => `<button class="th ${t.th === cur ? 'on' : ''}" data-th="${esc(t.th)}" data-id="${esc(t.with.id)}" data-name="${esc(t.with.name)}"><b>${esc(t.with.name)}${t.unread ? `<i class="cnt num">${t.unread}</i>` : ''}</b><small class="mut">${t.last.uid === user.id ? L('Bạn') + ': ' : ''}${esc(t.last.text.slice(0, 60))} · ${chatWhen(t.last.at)}</small></button>`).join('')}`;
+  cl.querySelectorAll('[data-th]').forEach((b) => (b.onclick = () => { INB.th = b.dataset.th; INB.to = { id: b.dataset.id, name: b.dataset.name }; INB.ref = ''; inboxDraw(); inboxLoad(); }));
+  const sel = $('select.newc', cl); if (sel) sel.onchange = () => { const x = d.peers.find((y) => y.id === sel.value); if (x) { INB.to = { id: x.id, name: x.name }; INB.th = [user.id, x.id].sort().join('|'); INB.ref = ''; inboxDraw(); inboxLoad(); } };
+  if (!INB.th && !INB.to) { $('.cr', p.main).innerHTML = `<p class="mut ctr">${L('Chọn một cuộc trò chuyện')}</p>`; return; }
+  if (!$('.cm', p.main) || $('.cm', p.main).dataset.th !== INB.th) { $('.cr', p.main).innerHTML = `<header class="ch"><b></b></header><div class="cm"></div><form class="cf"><textarea rows="1" placeholder="${L('Nhắn tin…')}" aria-label="${L('Tin nhắn')}"></textarea><button class="btn main" type="submit">${L('Gửi')}</button></form>`; $('.cm', p.main).dataset.th = INB.th; if (!INB.th) $('.cm', p.main).innerHTML = `<p class="mut ctr">${L('Bắt đầu cuộc trò chuyện')}</p>`; }
+  $('.ch b', p.main).textContent = INB.to?.name || '';
+  const f = $('.cf', p.main), ta = $('textarea', f); if (INB.ref && !ta.value) ta.value = INB.ref + ' ';
+  f.onsubmit = async (e) => { e.preventDefault(); const text = ta.value.trim(); if (!text) return; try { const r = await api('POST', '/chat', { to: INB.to?.id || '', name: INB.to?.name || '', text }); INB.th = r.th; INB.to = { id: r.with.id, name: r.with.name }; ta.value = ''; INB.ref = ''; await inboxLoad(); inboxPoll(); } catch (x) { toast(x.message, true); } };
+  ta.onkeydown = (e) => { if (e.key === 'Enter' && !e.shiftKey) { e.preventDefault(); f.requestSubmit(); } };
+  p.main.querySelectorAll('.th').forEach((b) => b.classList.toggle('on', b.dataset.th === INB.th || (!b.dataset.th && !!INB.to)));
+}
+async function inboxLoad() {
+  const p = INB.pop; if (!p || !INB.th) return; clearInterval(INB.mt);
+  const draw = async () => { if (!INB.pop || !$('.cm', INB.pop.main)) return; try { const { msgs } = await api('GET', '/chat?th=' + encodeURIComponent(INB.th)); const box = $('.cm', INB.pop.main), was = box.dataset.th === INB.th ? box.dataset.n : ''; box.dataset.n = msgs.length; box.dataset.th = INB.th; if (was === String(msgs.length) && box.children.length) return; box.innerHTML = msgs.length ? msgs.map((m) => `<div class="mg ${m.uid === user.id ? 'me' : ''}"><p>${esc(m.text)}</p><small class="mut">${m.uid === user.id ? '' : esc(m.name) + ' · '}${chatWhen(m.at)}</small></div>`).join('') : `<p class="mut ctr">${L('Bắt đầu cuộc trò chuyện')}</p>`; box.scrollTop = box.scrollHeight; const t = (INB.data?.threads || []).find((x) => x.th === INB.th); if (t && t.unread) { t.unread = 0; inboxPoll(); } } catch {} };
+  await draw(); $('.cf textarea', p.main)?.focus(); INB.mt = setInterval(draw, 8000);
+}
 const meBtn = (u, cls = '') => `<button class="btn me ${cls}" id="me" aria-haspopup="menu" aria-expanded="false"><span>${esc(u.name)}</span>${ARROW}</button>`;
 // items: [[chữ, việc cần làm]]. Mục cuối (đăng xuất) có gạch ngăn phía trên.
 function dropMenu(btn, u, items) {

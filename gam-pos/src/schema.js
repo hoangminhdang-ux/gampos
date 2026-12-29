@@ -599,5 +599,13 @@ export const LATER = [
 "CREATE TABLE cash_marks (id TEXT PRIMARY KEY, company TEXT NOT NULL, kind TEXT NOT NULL, day TEXT NOT NULL, amount INTEGER NOT NULL, sys INTEGER NOT NULL DEFAULT 0, note TEXT NOT NULL DEFAULT '', by TEXT NOT NULL, at INTEGER NOT NULL)",
 "CREATE INDEX cash_marks_co ON cash_marks (company, kind, day)"
 ]
+],
+[
+99,
+[
+"CREATE TABLE msgs (id TEXT PRIMARY KEY, th TEXT NOT NULL, uid TEXT NOT NULL, name TEXT NOT NULL, text TEXT NOT NULL, ref TEXT NOT NULL DEFAULT '', at INTEGER NOT NULL)",
+"CREATE INDEX msgs_th ON msgs (th, at)",
+"CREATE TABLE msg_seen (uid TEXT NOT NULL, th TEXT NOT NULL, at INTEGER NOT NULL, PRIMARY KEY (uid, th))"
+]
 ]
 ];

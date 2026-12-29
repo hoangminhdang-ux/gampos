@@ -246,3 +246,4 @@
 -- 2026-12-28 f95f38b9: migration 0098_cash.sql (cash_marks) đã chạy live; Tài chính › Dòng tiền.
 -- 2026-12-28 41520d57: P&L tách Giảm giá, VAT theo ăn uống / đặt phòng. Không đổi DB.
 -- 2026-12-28 ac978307: Đơn hàng chỉ bill ăn uống (food=1). Không đổi DB.
+-- 2026-12-29 87c0b0ff: migration 0099_chat.sql (msgs, msg_seen) đã chạy live; đặt phòng Hoàn tất (POST /svcdone), cột Tạo, tin nhắn nội bộ.
