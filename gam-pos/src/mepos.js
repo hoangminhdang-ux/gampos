@@ -168,9 +168,12 @@ export async function pull(env, h, { from, to, dry = false, max = 600, only = nu
     if (!dry) await put(DB, 'mepos_stage', JSON.stringify({ at: Date.now(), day: from, shop: rid, got: seen.length }));
     if (!dry && seen.length && !out.sampled) { out.sampled = true; await put(DB, 'mepos_sample', JSON.stringify(seen[0]).slice(0, 4000)); } // một bill mẫu để dò tên ô
     const ids = seen.map((o) => String(o.Id)), have = new Map((await DB.prepare('SELECT mepos, id, refund_at, ch, total, discount, lines, day FROM orders WHERE mepos IN (SELECT value FROM json_each(?))').bind(JSON.stringify(ids)).all()).results.map((r) => [r.mepos, r]));
+    // Bill quản lý đã xoá hẳn trên GAMPOS (bảng trash, ví dụ trùng với đặt phòng) thì không nhập lại
+    const gone = new Set((await DB.prepare("SELECT json_extract(data, '$.mepos') m FROM trash WHERE json_extract(data, '$.mepos') IN (SELECT value FROM json_each(?))").bind(JSON.stringify(ids)).all()).results.map((r) => String(r.m)));
     const todo = [], fixes = [], redo = [];
     for (const o of seen) {
       const mid = String(o.Id), old = have.get(mid), st = Number(o.OrderStatus);
+      if (!old && gone.has(mid)) continue;
       if (Number(o.OrderType) === 2 && DONE.has(st)) { const k = String(o.DeliveryPartner ?? 'null'); out.codes[store] ||= {}; out.codes[store][k] = (out.codes[store][k] || 0) + 1; }
       if (old) {
         if (st === CANCEL && !old.refund_at && !dry) { await DB.prepare("UPDATE orders SET refund_at = ?, refund_how = 'void', refund_why = 'Huỷ trên MePOS', refund_by = 'MePOS' WHERE id = ? AND refund_at IS NULL").bind(now, old.id).run(); await reverseOrder(DB, old.id, false, 'MePOS'); out.voided++; }
