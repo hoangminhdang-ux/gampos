@@ -258,3 +258,4 @@
 -- 2026-12-29 bản 7e469717: nút tin nhắn nhấp nháy khi có tin chưa đọc; popup tin nhắn chỉ cuộn nội dung (ô nhập + tab cố định). Không đổi DB.
 -- 2026-12-29 bản 5efd3e47: migration 0100_lease.sql (stores.lease; NGT = 1; DBP booking tắt). Đặt phòng một trang: thuê giờ / thuê tháng / lịch sử; thuê giờ, thuê tháng bật riêng từng quán ở Thiết lập › Cửa hàng.
 -- 2026-12-29 bản dd8a24d3: migration 0101_dep.sql (gear.life khấu hao). Đặt phòng: hộp gập có số liệu, lọc tháng bên phải tiêu đề, thanh lọc quán chỉ khi 2+ quán cho thuê. Báo cáo bán hàng, Dashboard, phí quản lý chỉ tính đồ ăn uống (bỏ bill đặt phòng/thuê). P&L: gập theo Gross/Net/CM1/CM2/EBITDA, thêm EBIT (khấu hao), LN trước thuế (lãi vay), LN sau thuế (TNDN 20%).
+-- 2026-12-29 bản ea15a9ff: P&L mặc định Tháng này với hai cột MoM / YoY (YoY lấy tháng cùng kỳ năm trước), mũi tên gập bên phải cột Khoản; hộp gập Đặt phòng: mũi tên bên phải, kẻ dưới tiêu đề. Không đổi DB.
