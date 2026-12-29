@@ -273,3 +273,4 @@
 -- 29/12/2026 bản 53052efd (không đổi DB): form đặt phòng hai cột (big bk2, chung Admin + Cashier; order.css .big → p.big); DELETE /tills/:id (Quản lý xoá kết ca ghi nhầm, xoá luôn till_opens liên quan).
 -- 29/12/2026 bản bded397c (không đổi DB): Đặt phòng › nút Thu đủ cho đặt phòng tương lai (bill ghi ngày thu, trạng thái Đã thu đủ / Đã cọc); bảng Sắp tới gộp cột ngày+giờ, khách+SĐT.
 -- 29/12/2026 bản 5d97f499 (không đổi DB): Đặt phòng › bảng "Đặt phòng sắp tới" luôn hiện (tên bảng ở cột đầu), nằm trên hộp Lịch tuần; cọc = 100% tổng (lúc đặt hay nhập cọc sau) thì tự ghi bill ngày đó (fullBill trong staff.js).
+-- 7fc0459c: Sắp tới: vòng tròn đếm ngược (ngày/giờ) cạnh ngày, số đơn + ngày tạo cột đầu

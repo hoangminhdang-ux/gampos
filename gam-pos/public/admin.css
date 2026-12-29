@@ -343,3 +343,5 @@ h2.sec.hf{display:flex;align-items:center;justify-content:space-between;gap:12px
 .fsec .fsb h3{margin:16px 0 8px}.fsec .fsb .svcal{margin:0}
 .fsec .fsb .svcal,.fsec .fsb .tb{border:0;border-radius:0;box-shadow:none;background:transparent;margin:0}.fsec .fsb .tb thead th{box-shadow:none;background:transparent;border-bottom:1px solid var(--line)}.fsec .fsb h3{margin:0;padding:14px 0 8px;border-top:1px solid var(--line)}.fsec .fsb .svcal+h3{margin-top:10px}.fsec .fsb p.mut{margin:0 0 8px}
 .svup{margin:0 0 14px}.svup h3{margin:0 0 8px;font-size:15px}.svup .tb{margin-bottom:10px}
+.dwrap{display:inline-flex;align-items:center;gap:10px}.dl{display:inline-flex;flex-direction:column;align-items:center;justify-content:center;width:44px;height:44px;border-radius:50%;line-height:1;background:#e3f4e8;color:#1d7a3e;flex:none}.dl.warn{background:#fff0c9;color:#8a5a00}.dl b{font-size:15px;font-weight:700}.dl small{font-size:9.5px;margin-top:1px}
+.svup .ots,.svup td.a{white-space:nowrap}

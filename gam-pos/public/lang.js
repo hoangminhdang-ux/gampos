@@ -158,3 +158,7 @@ Object.assign(EN, { 'Thời gian và phòng': 'Time and room', 'Khách và tiề
 Object.assign(EN, { 'Xoá kết ca này': 'Delete this closing', 'Xoá lần kết ca {0} của {1}? Bill trong ca vẫn còn, chỉ bỏ số kết ca. Không hoàn tác được.': 'Delete the closing at {0} by {1}? Bills stay; only the closing record is removed. Cannot be undone.' });
 Object.assign(EN, { 'Thu đủ': 'Collect in full', 'Đã thu đủ': 'Paid in full', 'Đã cọc': 'Deposit paid', 'Thu đủ tiền đặt phòng': 'Collect booking in full', 'Khách trả hết trước ngày dùng: bill ghi hôm nay, doanh thu vào hôm nay; đặt phòng vẫn giữ chỗ trên lịch, tới ngày không phải thu gì nữa.': 'Paid in full before the date: the bill is dated today and revenue counts today; the booking stays on the calendar, nothing more to collect on the day.' });
 Object.assign(EN, { 'Đặt phòng sắp tới': 'Upcoming bookings' });
+Object.assign(EN, { 'Phòng, thiết bị': 'Room, equipment' });
+Object.assign(EN, { 'Hôm nay': 'Today', 'Ngày mai': 'Tomorrow', 'Còn {0} ngày': '{0} days to go' });
+Object.assign(EN, { 'Đang dùng': 'In use', 'Còn {0} giờ': '{0} hours to go' });
+Object.assign(EN, { 'đang': 'now', 'giờ': 'h', 'ngày': 'days' });
