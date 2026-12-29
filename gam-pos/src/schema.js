@@ -655,5 +655,17 @@ export const LATER = [
 "CREATE INDEX IF NOT EXISTS vouchers_batch ON vouchers (batch, at)",
 "CREATE INDEX IF NOT EXISTS vouchers_who ON vouchers (who, used_at)"
 ]
+],
+[
+106,
+[
+"ALTER TABLE web_orders ADD COLUMN deposit INTEGER NOT NULL DEFAULT 0",
+"ALTER TABLE web_orders ADD COLUMN dep_mode TEXT NOT NULL DEFAULT ''; -- cash | transfer",
+"ALTER TABLE web_orders ADD COLUMN dep_at INTEGER",
+"ALTER TABLE web_orders ADD COLUMN dep_by TEXT NOT NULL DEFAULT ''",
+"ALTER TABLE orders ADD COLUMN deposit INTEGER NOT NULL DEFAULT 0; -- phần đã cọc trước trong total (tiền mặt kết ca = total - deposit nếu bill tiền mặt)",
+"ALTER TABLE orders ADD COLUMN dep_mode TEXT NOT NULL DEFAULT ''",
+"ALTER TABLE orders ADD COLUMN dep_at INTEGER"
+]
 ]
 ];

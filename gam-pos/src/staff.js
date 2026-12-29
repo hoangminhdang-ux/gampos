@@ -568,7 +568,7 @@ export async function staffRoute(key, b, c, u, url, h) {
     // ---- Đơn dịch vụ (phòng họp, TV...) khách đặt trên trang đặt món: 30 ngày qua và sắp tới ----
     case 'GET /svcorders': {
       if (!can(u, 'orders') && !can(u, 'report') && !can(u, 'sell')) throw new Stop(403, 'Không có quyền xem đơn'); // thu ngân: xem giờ nào đã có người đặt
-      const { results } = await DB.prepare(`SELECT k.id, k.oid, k.store, k.item, k.name, k.day, k.t1, k.t2, k.at, w.no, w.name client, w.phone, w.st, w.pay, w.total, w.lines, w.memo, w.by, (SELECT 1 FROM orders o WHERE o.id = k.oid) done FROM bookings k JOIN web_orders w ON w.id = k.oid WHERE k.t2 > ?1 AND (?2 = '' OR k.store = ?2) ORDER BY k.t1`).bind(Date.now() - 30 * 864e5, mine && u.store ? u.store : '').all();
+      const { results } = await DB.prepare(`SELECT k.id, k.oid, k.store, k.item, k.name, k.day, k.t1, k.t2, k.at, w.no, w.name client, w.phone, w.st, w.pay, w.total, w.deposit, w.dep_mode, w.lines, w.memo, w.by, (SELECT 1 FROM orders o WHERE o.id = k.oid) done FROM bookings k JOIN web_orders w ON w.id = k.oid WHERE k.t2 > ?1 AND (?2 = '' OR k.store = ?2) ORDER BY k.t1`).bind(Date.now() - 30 * 864e5, mine && u.store ? u.store : '').all();
       return json({ rows: results.map(({ lines, ...r }) => ({ ...r, note: JSON.parse(lines || '[]').find((l) => l.item === r.item)?.note || '' })) });
     }
     case 'POST /svcorders': { // Quản lý đặt giúp khách (gọi điện, nhắn tin): giữ chỗ, khách tới quán trả ở quầy
@@ -593,11 +593,25 @@ export async function staffRoute(key, b, c, u, url, h) {
       if (px > 0 && px < listTotal) { const why = str(d.why, 90, 'Lý do giảm'); off = listTotal - px; let left = off; lines.forEach((l, i) => { const part = i === lines.length - 1 ? left : Math.round(off * (l.unit * l.qty) / listTotal); left -= part; if (part > 0) l.cut = { kind: 'amt', v: Math.round(part / l.qty), why }; }); }
       else if (px > listTotal) throw bad('Giá thực thu cao hơn niêm yết: sửa giá phòng trước');
       const cuts = off ? [{ name: 'Giảm tay', off }] : [];
+      // Đặt cọc trước: một phần tiền thu ngay lúc đặt (tiền mặt hay chuyển khoản), lúc hoàn tất chỉ thu phần còn lại
+      const dep = Number(d.deposit) || 0, depMode = ['cash', 'transfer'].includes(d.dep_mode) ? d.dep_mode : 'cash';
+      if (!Number.isInteger(dep) || dep < 0 || dep > listTotal - off) throw bad('Tiền cọc không được quá tổng tiền');
       await DB.batch([
-        DB.prepare("INSERT INTO web_orders (id, store, day, no, at, ch, name, phone, lines, discount, cuts, total, memo, pay, st, by) VALUES (?1, ?2, ?3, (SELECT COALESCE(MAX(no), 0) + 1 FROM web_orders WHERE store = ?2 AND day = ?3), ?4, 'booking', ?5, ?6, ?7, ?11, ?12, ?8, ?9, 'cash', 'ok', ?10)").bind(oid, sto, today, now, name, phone, JSON.stringify(lines), listTotal - off, 'Quản lý đặt', u.name, off, JSON.stringify(cuts)),
+        DB.prepare("INSERT INTO web_orders (id, store, day, no, at, ch, name, phone, lines, discount, cuts, total, memo, pay, st, by, deposit, dep_mode, dep_at, dep_by) VALUES (?1, ?2, ?3, (SELECT COALESCE(MAX(no), 0) + 1 FROM web_orders WHERE store = ?2 AND day = ?3), ?4, 'booking', ?5, ?6, ?7, ?11, ?12, ?8, ?9, 'cash', 'ok', ?10, ?13, ?14, ?15, ?16)").bind(oid, sto, today, now, name, phone, JSON.stringify(lines), listTotal - off, 'Quản lý đặt', u.name, off, JSON.stringify(cuts), dep, dep ? depMode : '', dep ? now : null, dep ? u.name : ''),
         ...lines.map((l) => DB.prepare('INSERT INTO bookings (id, oid, store, item, name, day, t1, t2, at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)').bind(crypto.randomUUID(), oid, sto, l.item, l.name, d.day, t1, t2, now)),
       ]);
       return json({ ok: true, id: oid });
+    }
+    // Nhận (hoặc sửa) tiền cọc của một đặt phòng chưa thu tiền: khách cọc sau khi đặt, hay đặt trên web rồi tới cọc
+    case 'POST /svcdeposit': {
+      if (!can(u, 'orders') && !can(u, 'sell')) throw new Stop(403, 'Không có quyền');
+      const d = await body(), w = await DB.prepare("SELECT id, store, total, deposit FROM web_orders WHERE id = ?1 AND st <> 'no' AND EXISTS (SELECT 1 FROM bookings k WHERE k.oid = ?1)").bind(id(d.id)).first();
+      if (!w) throw new Stop(409, 'Đặt phòng không tồn tại hoặc đã huỷ'); if (mine && u.store && w.store !== u.store) throw new Stop(403, 'Chỉ đặt phòng của cửa hàng bạn');
+      if (await DB.prepare('SELECT 1 FROM orders WHERE id = ? AND refund_at IS NULL').bind(w.id).first()) throw new Stop(409, 'Đặt phòng này đã thu tiền rồi');
+      const dep = Number(d.deposit) || 0, depMode = ['cash', 'transfer'].includes(d.dep_mode) ? d.dep_mode : 'cash';
+      if (!Number.isInteger(dep) || dep < 0 || dep > w.total) throw bad('Tiền cọc không được quá tổng tiền');
+      await DB.prepare('UPDATE web_orders SET deposit = ?2, dep_mode = ?3, dep_at = ?4, dep_by = ?5 WHERE id = ?1').bind(w.id, dep, dep ? depMode : '', dep ? Date.now() : null, dep ? u.name : '').run();
+      return json({ ok: true });
     }
     // ---- Cho thuê tháng: phòng/tầng của toà nhà cho thuê dài hạn. Hợp đồng = bên thuê + phòng + giá/tháng; mỗi tháng bấm Thu tiền → một bill kênh 'lease', có thông tin công ty để xuất hoá đơn ----
     case 'GET /leases': {

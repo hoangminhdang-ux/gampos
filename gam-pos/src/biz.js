@@ -4,6 +4,10 @@ import { buyRoute } from './buy.js';
 import { khoRoute, stockSoft, buyIn, buyOut, nextCodes } from './kho.js';
 import { vatSplit } from './vat.js';
 // Bill đặt phòng / cho thuê (bảng orders o): tiền thuê tháng, hoặc mọi dòng đều là đặt phòng hay món nhóm dịch vụ. Dùng ở P&L và để Đơn hàng chỉ hiện bill ăn uống
+// Bill đồ ăn uống (không phải đặt phòng, thuê tháng): kết ca chỉ tính các bill này
+const FNB = "o.ch NOT IN ('booking', 'lease') AND NOT (json_array_length(o.lines) > 0 AND NOT EXISTS (SELECT 1 FROM json_each(o.lines) l WHERE l.value ->> 'book' IS NULL AND (l.value ->> 'item' IS NULL OR l.value ->> 'item' NOT IN (SELECT i.id FROM items i JOIN cats c ON c.id = i.cat WHERE c.service = 1))))";
+// Bill đặt phòng, thuê tháng bán thật trong ca (o.at trong ca): đặt phòng cũ nhập bù (ghi lùi ngày) không tính vào két
+const RENT = "NOT (" + FNB + ") AND o.at > ?2";
 export const BK_SQL = "o.ch = 'lease' OR (json_array_length(o.lines) > 0 AND NOT EXISTS (SELECT 1 FROM json_each(o.lines) l WHERE l.value ->> 'book' IS NULL AND (l.value ->> 'item' IS NULL OR l.value ->> 'item' NOT IN (SELECT i.id FROM items i JOIN cats c ON c.id = i.cat WHERE c.service = 1))))";
 const MONTH = /^\d{4}-(0[1-9]|1[0-2])$/, HOW = ['till', 'bank', 'cash'], R = Math.round;
 
@@ -30,22 +34,25 @@ async function drawer(DB, store, now, dayStart) {
   if (shift && last && shift.at <= last.at) shift = null; // ca cũ hơn lần kết ca gần nhất thì bỏ qua
   const from = shift ? shift.at : last ? last.at : dayStart; // có ca đang mở thì tính từ lúc mở ca, vì lúc đó đã đếm két
   const n = (s) => DB.prepare(s).bind(store, from, now);
-  const [a, b, c, d] = await DB.batch([n("SELECT COALESCE(SUM(total), 0) n FROM orders WHERE store = ?1 AND mode = 'cash' AND received > ?2 AND received <= ?3 AND COALESCE(refund_how, '') <> 'void'"), n("SELECT COALESCE(SUM(total), 0) n FROM orders WHERE store = ?1 AND refund_how = 'cash' AND refund_at > ?2 AND refund_at <= ?3"), n("SELECT COALESCE(SUM(amount), 0) n FROM expenses WHERE store = ?1 AND how = 'till' AND at > ?2 AND at <= ?3"), n("SELECT COALESCE(SUM(total), 0) n FROM buys WHERE store = ?1 AND how = 'till' AND paid_at > ?2 AND paid_at <= ?3")].map((x) => x));
+  const [a, b, c, d] = await DB.batch([n(`SELECT COALESCE(SUM(o.total - o.deposit), 0) n FROM orders o WHERE o.store = ?1 AND o.mode = 'cash' AND o.received > ?2 AND o.received <= ?3 AND COALESCE(o.refund_how, '') <> 'void' AND ((${FNB}) OR (${RENT}))`), /* tiền mặt vào két: bill đồ ăn uống + bill đặt phòng bán thật trong ca (trừ phần đã cọc); đặt phòng cũ nhập bù hôm nay không vào két */ n(`SELECT COALESCE(SUM(o.total), 0) n FROM orders o WHERE o.store = ?1 AND o.refund_how = 'cash' AND o.refund_at > ?2 AND o.refund_at <= ?3 AND ${FNB}`), n("SELECT COALESCE(SUM(amount), 0) n FROM expenses WHERE store = ?1 AND how = 'till' AND at > ?2 AND at <= ?3"), n("SELECT COALESCE(SUM(total), 0) n FROM buys WHERE store = ?1 AND how = 'till' AND paid_at > ?2 AND paid_at <= ?3")].map((x) => x));
   return { last, shift, from, sales: a.results[0].n, backs: b.results[0].n, outs: c.results[0].n + d.results[0].n };
 }
 // Bảng tổng của một ca: số đơn, doanh thu theo cách trả và theo kênh, giảm giá, hoàn tiền
 async function shiftSum(DB, store, from, now) {
   const n = (s) => DB.prepare(s).bind(store, from, now);
-  const [m, c, r, it, ou, rf, dl, st] = await DB.batch([n('SELECT mode, COUNT(*) n, COALESCE(SUM(total), 0) t, COALESCE(SUM(discount), 0) d FROM orders WHERE store = ?1 AND received > ?2 AND received <= ?3 AND refund_at IS NULL GROUP BY mode'),
-    n('SELECT COALESCE(c.name, MAX(o.ch_name)) name, COUNT(*) n, COALESCE(SUM(o.total), 0) t FROM orders o LEFT JOIN channels c ON c.id = o.ch WHERE o.store = ?1 AND o.received > ?2 AND o.received <= ?3 AND o.refund_at IS NULL GROUP BY o.ch ORDER BY t DESC'),
-    n('SELECT COUNT(*) n, COALESCE(SUM(total), 0) t FROM orders WHERE store = ?1 AND refund_at > ?2 AND refund_at <= ?3'),
-    n("SELECT TRIM(json_extract(l.value, '$.name') || CASE WHEN COALESCE(json_extract(l.value, '$.size'), '') <> '' THEN ' (' || json_extract(l.value, '$.size') || ')' ELSE '' END) name, SUM(json_extract(l.value, '$.qty')) n, SUM(json_extract(l.value, '$.sum')) t FROM orders o, json_each(o.lines) l WHERE o.store = ?1 AND o.received > ?2 AND o.received <= ?3 AND o.refund_at IS NULL GROUP BY 1 ORDER BY n DESC, name"),
+  const [m, c, r, it, ou, rf, dl, st] = await DB.batch([n(`SELECT o.mode, COUNT(*) n, COALESCE(SUM(o.total), 0) t, COALESCE(SUM(o.discount), 0) d FROM orders o WHERE o.store = ?1 AND o.received > ?2 AND o.received <= ?3 AND o.refund_at IS NULL AND ${FNB} GROUP BY o.mode`),
+    n(`SELECT COALESCE(c.name, MAX(o.ch_name)) name, COUNT(*) n, COALESCE(SUM(o.total), 0) t FROM orders o LEFT JOIN channels c ON c.id = o.ch WHERE o.store = ?1 AND o.received > ?2 AND o.received <= ?3 AND o.refund_at IS NULL AND ${FNB} GROUP BY o.ch ORDER BY t DESC`),
+    n(`SELECT COUNT(*) n, COALESCE(SUM(o.total), 0) t FROM orders o WHERE o.store = ?1 AND o.refund_at > ?2 AND o.refund_at <= ?3 AND ${FNB}`),
+    n(`SELECT TRIM(json_extract(l.value, '$.name') || CASE WHEN COALESCE(json_extract(l.value, '$.size'), '') <> '' THEN ' (' || json_extract(l.value, '$.size') || ')' ELSE '' END) name, SUM(json_extract(l.value, '$.qty')) n, SUM(json_extract(l.value, '$.sum')) t FROM orders o, json_each(o.lines) l WHERE o.store = ?1 AND o.received > ?2 AND o.received <= ?3 AND o.refund_at IS NULL AND ${FNB} GROUP BY 1 ORDER BY n DESC, name`),
     n("SELECT at, cat what, amount t, note, by FROM expenses WHERE store = ?1 AND how = 'till' AND at > ?2 AND at <= ?3 UNION ALL SELECT b.paid_at, 'Trả ' || COALESCE(NULLIF(p.short, ''), p.name, 'nhà cung cấp'), b.total, b.note, COALESCE(b.paid_by, b.by) FROM buys b LEFT JOIN sups p ON p.id = b.sup WHERE b.store = ?1 AND b.how = 'till' AND b.paid_at > ?2 AND b.paid_at <= ?3 ORDER BY 1"),
     n('SELECT no, refund_at at, total t, refund_how how, refund_why why, refund_by by FROM orders WHERE store = ?1 AND refund_at > ?2 AND refund_at <= ?3 ORDER BY refund_at'),
     n('SELECT no, del_at at, total t, del_why why, del_by by FROM trash WHERE store = ?1 AND del_at > ?2 AND del_at <= ?3 ORDER BY del_at'),
     n("SELECT u.name, MIN(c.t_in) t_in, MAX(COALESCE(c.t_out, 0)) t_out, SUM(MIN(COALESCE(c.t_out, ?3), ?3) - MAX(c.t_in, ?2)) ms FROM clock c JOIN users u ON u.id = c.uid WHERE c.store = ?1 AND c.t_in < ?3 AND (c.t_out > ?2 OR (c.t_out IS NULL AND c.t_in > ?3 - 57600000)) GROUP BY u.id ORDER BY MIN(c.t_in)")]);
+  // Đặt phòng, thuê tháng thu trong ca: khối riêng, không trộn với đồ ăn uống
+  const rm = (await n(`SELECT o.mode, COUNT(*) n, COALESCE(SUM(o.total), 0) t, COALESCE(SUM(o.deposit), 0) dep FROM orders o WHERE o.store = ?1 AND o.received > ?2 AND o.received <= ?3 AND o.refund_at IS NULL AND ${RENT} GROUP BY o.mode`).all()).results;
+  const rent = { orders: rm.reduce((a, x) => a + x.n, 0), total: rm.reduce((a, x) => a + x.t, 0), deposit: rm.reduce((a, x) => a + x.dep, 0), modes: Object.fromEntries(rm.map((x) => [x.mode, { n: x.n, t: x.t }])) };
   const modes = Object.fromEntries(m.results.map((x) => [x.mode, { n: x.n, t: x.t }]));
-  return { orders: m.results.reduce((a, x) => a + x.n, 0), total: m.results.reduce((a, x) => a + x.t, 0), discount: m.results.reduce((a, x) => a + x.d, 0), modes, chans: c.results, refunds: r.results[0], items: it.results.map((x) => ({ name: x.name, n: R(x.n * 100) / 100, t: x.t })), outs: ou.results, backs: rf.results, dels: dl.results, staff: st.results.map((x) => ({ name: x.name, t_in: x.t_in, t_out: x.t_out || null, h: R(x.ms / 36e4) / 10 })) };
+  return { rent, orders: m.results.reduce((a, x) => a + x.n, 0), total: m.results.reduce((a, x) => a + x.t, 0), discount: m.results.reduce((a, x) => a + x.d, 0), modes, chans: c.results, refunds: r.results[0], items: it.results.map((x) => ({ name: x.name, n: R(x.n * 100) / 100, t: x.t })), outs: ou.results, backs: rf.results, dels: dl.results, staff: st.results.map((x) => ({ name: x.name, t_in: x.t_in, t_out: x.t_out || null, h: R(x.ms / 36e4) / 10 })) };
 }
 
 // Ghi chi phí cố định cho mọi tháng từ since tới tháng m (không quá tháng hiện tại): mỗi khoản một dòng expenses, id = <recur>-mYYYYMM, đã có hoặc đã xoá (skip) thì bỏ qua
