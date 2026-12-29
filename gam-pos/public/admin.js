@@ -17,7 +17,7 @@ const MENU = [
   ['spend', 'Chi tiêu', { spend: ['Tổng quan', ['money'], () => vSpend()], sowe: ['Mua hàng', ['stock', 'money'], () => vSupMoney()], spay: ['Lương', ['pay'], staffPage(() => vPay())], sexp: ['Administration', ['money'], () => vExpenses('ga')], sads: ['Quảng cáo', ['money'], () => vExpenses('ads')] }],
   ['fin', 'Tài chính', { pnl: ['P&L', ['money'], () => vPnl()], cash: ['Dòng tiền', ['money'], () => vCash()], tax: ['VAT', ['money'], () => vTax()], cit: ['Thuế TNDN', ['money'], () => vCit()], mfee: ['Phí quản lý', ['money'], () => vFees()] }],
   ['ptn', 'Đối tác', { partners: ['Đối tác', ['menu'], () => vPartners()] }], // đối tác ký gửi bán chung trong quán: công ty riêng, hàng riêng, chia doanh thu
-  ['set', 'Thiết lập ', { stores: ['Cửa hàng', ['settings'], () => vStoreList()], channels: ['Kênh bán', ['settings'], () => vChannels()], companies: ['Công ty  ', ['settings'], () => vCompanies()], brands: ['Thương hiệu', ['settings'], () => vBrands()], depots: ['Kho', ['settings'], () => vDepots()], roles: ['Phân quyền', ['owner'], staffPage(() => vRoles())], audit: ['Nhật ký', ['owner'], () => vAudit()], mepos: ['MePOS', ['owner'], () => vMepos()] }],
+  ['set', 'Thiết lập ', { stores: ['Cửa hàng', ['settings'], () => vStoreList()], channels: ['Kênh bán', ['settings'], () => vChannels()], companies: ['Công ty  ', ['settings'], () => vCompanies()], brands: ['Thương hiệu ', ['settings'], () => vBrands()], depots: ['Kho', ['settings'], () => vDepots()], roles: ['Phân quyền', ['owner'], staffPage(() => vRoles())], audit: ['Nhật ký', ['owner'], () => vAudit()], mepos: ['MePOS', ['owner'], () => vMepos()] }],
   ['help', 'Hướng dẫn', { help: ['Hướng dẫn sử dụng', [], () => vHelp()] }], // ai cũng xem được; nút ? góc phải mỗi trang mở đúng bài
 ];
 // Biểu tượng nét mảnh cho từng mục menu trái
@@ -694,16 +694,26 @@ function editDepot(st) {
   $('[name=depot_of]', pop.main).onchange = hint; hint();
 }
 function vBrands() {
-  acts(...(can(user, 'settings') ? [['bn', L('Thương hiệu chính')]] : []), ['nb', L('Thêm thương hiệu')]);
-  const list = D.brands || [];
-  if ($('#bn')) $('#bn').onclick = () => cfgPop(L('Thương hiệu chính'), [['shop', L('Tên thương hiệu'), 'maxlength="60"']], () => { reload(); }, L('In trên bill, đầu trang app khách và tiêu đề Admin. Địa chỉ, điện thoại và máy in nằm ở tab Cửa hàng.'));
-  $('#sv').innerHTML = `<p class="mut"><b>${esc(D.cfg.shop)}</b> · ${L('thương hiệu chính')}</p><p class="mut">${L('Dùng khi một bếp hay quán bán nhiều thương hiệu (cloud kitchen). Mỗi thương hiệu có nhóm món và gian hàng Grab, Shopee, Be riêng, dùng chung kho và nhân viên của cửa hàng. Chưa tạo thương hiệu nào thì mọi thứ như bình thường.')}</p>${grid([[L('Thương hiệu'), 'k'], [L('Nhóm món'), ''], [L('Kênh bán '), '']], list.map((b) => ({ attr: `data-br="${esc(b.id)}"`, c: [`<span class="chn">${b.pic ? `<img class="lp" alt="" src="${brandUrl(b)}">` : ''}${brandTag(b.id)}</span>`, esc(D.cats.filter((c) => c.brand === b.id).map((c) => c.name).join(', ')) || none, esc(D.channels.filter((c) => c.brand === b.id).map((c) => c.name).join(', ')) || none] })), L('Chưa có thương hiệu nào'))}`;
+  acts(['nb', L('Thêm thương hiệu')]);
+  // Ma trận: mỗi dòng một thương hiệu (dòng đầu là tên quán, thương hiệu gốc), mỗi cột một cửa hàng; trong ô là các kênh quán đó có, bấm bật / tắt ngay. Trống hết = bán mọi nơi
+  const list = D.brands || [], shops = D.stores.filter((s) => s.active && !s.depot), chs = (s) => srcs().filter(([k]) => s.channels.includes(k)), mainSold = (() => { try { return JSON.parse(D.cfg.brand_sold || '{}'); } catch { return {}; } })();
+  const rows = [{ id: '', name: D.cfg.shop, sold: mainSold, main: true }, ...list];
+  const cell = (b, s) => `<div class="bm">${chs(s).map(([k, t]) => `<button type="button" class="chip ${soldIn(b.sold, s.id, k) ? 'on' : ''}" data-bm="${esc(b.id)}" data-st="${esc(s.id)}" data-ch="${esc(k)}">${esc(t)}</button>`).join('')}</div>`;
+  $('#sv').innerHTML = `<p class="mut">${L('Mỗi thương hiệu bật theo từng cửa hàng và từng kênh: bấm vào kênh để bật / tắt. Thương hiệu tắt ở đâu thì Cashier và app khách ở đó không hiện món của nó. Nhóm món gán thương hiệu ở Sản phẩm › Nhóm; gian hàng sàn riêng ở Thiết lập › Kênh bán.')}</p>${grid([[L('Thương hiệu'), 'k'], ...shops.map((s) => [esc(s.name), ''])], rows.map((b) => ({ attr: `data-br="${esc(b.id)}"`, c: [`<span class="chn">${b.pic ? `<img class="lp" alt="" src="${brandUrl(b)}">` : ''}${b.main ? `<b>${esc(b.name)}</b>` : brandTag(b.id)}</span>`, ...shops.map((s) => cell(b, s))] })), '', 'sc bmx')}`;
   $('#nb').onclick = () => editBrand();
-  document.querySelectorAll('[data-br]').forEach((b) => (b.onclick = () => editBrand(byId(list, b.dataset.br))));
+  document.querySelectorAll('[data-br]').forEach((b) => (b.onclick = (e) => { if (e.target.closest('[data-bm]')) return; b.dataset.br ? editBrand(byId(list, b.dataset.br)) : can(user, 'settings') ? cfgPop(L('Thương hiệu'), [['shop', L('Tên thương hiệu'), 'maxlength="60"']], () => { reload(); }, L('In trên bill, đầu trang app khách và tiêu đề Admin.')) : null; }));
+  document.querySelectorAll('[data-bm]').forEach((c) => (c.onclick = async (e) => {
+    e.stopPropagation(); const b = rows.find((x) => x.id === c.dataset.bm); if (!b) return;
+    // Bản đồ trống nghĩa là mọi nơi: tắt một kênh thì ghi rõ hết các kênh đang có trước, rồi bỏ kênh đó; bật đủ lại thì về trống
+    let m = Object.keys(b.sold || {}).length ? Object.fromEntries(Object.entries(b.sold).map(([k, v]) => [k, v.includes('*') ? chs(D.stores.find((s) => s.id === k) || { channels: [] }).map(([x]) => x) : [...v]])) : Object.fromEntries(shops.map((s) => [s.id, chs(s).map(([k]) => k)]));
+    const l = m[c.dataset.st] || []; m[c.dataset.st] = l.includes(c.dataset.ch) ? l.filter((x) => x !== c.dataset.ch) : [...l, c.dataset.ch]; if (!m[c.dataset.st].length) delete m[c.dataset.st];
+    if (shops.every((s) => chs(s).every(([k]) => m[s.id]?.includes(k)))) m = {};
+    try { if (b.main) { await api('PUT', '/config', { brand_sold: JSON.stringify(m) }); } else { await api('PUT', '/brands/' + b.id, { name: b.name, color: b.color, sold: m }); } b.sold = m; c.classList.toggle('on'); } catch (x) { toast(x.message, true); }
+  }));
 }
 function editBrand(b) {
-  const pop = popup({ title: b ? L('Sửa thương hiệu') : L('Thêm thương hiệu'), body: `${picBox(L('Logo'), L('Hiện trên phiếu bếp và báo cáo. Tự cắt vuông ở giữa.'))}${field(L('Tên thương hiệu'), 'name', b?.name, 'maxlength="40"')}<label class="f"><span>${L('Màu nhãn')}</span><input type="color" name="color" value="${esc(b?.color || '#2f5fd0')}"></label><p class="mut">${L('Gán nhóm món cho thương hiệu ở Menu › Nhóm; gian hàng sàn ở Thiết lập › Kênh bán.')}</p>`, buttons: [...(b ? [{ label: L('Xoá'), cls: 'bad', act: async () => { if (!confirm(L('Xoá thương hiệu này? Nhóm món và kênh của nó chuyển về chung.'))) return; await api('DELETE', '/brands/' + b.id); pop.close(); reload(); } }] : []),
-    { label: L('Lưu'), cls: 'main', act: async () => { await api('PUT', '/brands/' + (b?.id || uid()), { name: val(pop.main, 'name'), color: val(pop.main, 'color'), ...(logo() === undefined ? {} : { photo: logo() }) }); pop.close(); reload(); } }] });
+  const pop = popup({ title: b ? L('Sửa thương hiệu') : L('Thêm thương hiệu'), body: `${picBox(L('Logo'), L('Hiện trên phiếu bếp và báo cáo. Tự cắt vuông ở giữa.'))}${field(L('Tên thương hiệu'), 'name', b?.name, 'maxlength="40"')}<label class="f"><span>${L('Màu nhãn')}</span><input type="color" name="color" value="${esc(b?.color || '#2f5fd0')}"></label><p class="mut">${L('Bán ở quán nào, kênh nào: bật trong bảng Thương hiệu. Gán nhóm món cho thương hiệu ở Sản phẩm › Nhóm; gian hàng sàn ở Thiết lập › Kênh bán.')}</p>`, buttons: [...(b ? [{ label: L('Xoá'), cls: 'bad', act: async () => { if (!confirm(L('Xoá thương hiệu này? Nhóm món và kênh của nó chuyển về chung.'))) return; await api('DELETE', '/brands/' + b.id); pop.close(); reload(); } }] : []),
+    { label: L('Lưu'), cls: 'main', act: async () => { await api('PUT', '/brands/' + (b?.id || uid()), { name: val(pop.main, 'name'), color: val(pop.main, 'color'), sold: b?.sold || {}, ...(logo() === undefined ? {} : { photo: logo() }) }); pop.close(); reload(); } }] });
   const logo = picWire(pop.main, brandUrl(b));
 }
 

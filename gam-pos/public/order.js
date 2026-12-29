@@ -18,7 +18,8 @@ let svcs = new Set(); const isSvc = (p) => svcs.has(p.cat), tabOf = (p) => (isSv
 // Thương hiệu: kênh sàn thuộc thương hiệu nào thì chỉ bán món của thương hiệu đó và món chung; quầy và kênh chung bán hết
 let CATB = new Map();
 const brandNow = () => (type === 'app' && app ? channels.find((c) => c.id === app)?.brand || '' : '');
-const brandOk = (p) => { const b = brandNow(); return !b || !(CATB.get(p.cat) || '') || CATB.get(p.cat) === b; };
+const chNow = () => (type === 'app' ? app || '' : type), brandSold = (bid) => { const m = bid ? BRANDS.find((b) => b.id === bid)?.sold : (() => { try { return JSON.parse(cfg.brand_sold || '{}'); } catch { return {}; } })(); return !m || !Object.keys(m).length || soldIn(m, here, chNow()); }; // thương hiệu bán ở quán này, kênh này? (Thiết lập › Thương hiệu)
+const brandOk = (p) => { const b = brandNow(), pb = CATB.get(p.cat) || ''; return (!b || !pb || pb === b) && brandSold(pb); };
 const sells = (p, cs = ids(chans())) => (p.sale || (isSvc(p) && p.price > 0)) && cs.some((c) => soldIn(p.sold, here, c));
 const lineOk = (l) => { const p = prods.find((x) => x.id === l.id); return !!p && sells(p, now()); };
 // pick: '' là mặc định, các mã chương trình thu ngân chọn (cách nhau dấu phẩy), hoặc 'none' là không giảm
