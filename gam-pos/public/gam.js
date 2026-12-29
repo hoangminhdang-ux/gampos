@@ -547,13 +547,13 @@ const orderMore = (o) => `${o.tag ? `<br>${L('Đơn web')}: ${esc(o.tag)}` : ''}
 // Trả về [[nhãn, hàm]] theo quyền và trạng thái bill. after(): vẽ lại sau khi làm xong
 function billActs(o, after) {
   if (!o || o.refund_at || o.del_at || o.a) return [];
-  const l = [];
-  if (o.ch === 'dine_in' && can(user, 'togo', 'sell')) l.push([L('Khách đổi sang mang đi'), () => toGo(o, after)]);
+  const l = [], bk = o.ch === 'lease' || o.ch === 'booking' || (o.lines || []).some((x) => x.book); // bill đặt phòng, tiền thuê: không có mang đi, đổi kênh, báo món xong
+  if (o.ch === 'dine_in' && !bk && can(user, 'togo', 'sell')) l.push([L('Khách đổi sang mang đi'), () => toGo(o, after)]);
   if (o.mode !== 'app' && can(user, 'pay_fix')) l.push([L('Sửa hình thức thanh toán'), () => payFix(o, after)]);
-  if (can(user, 'pay_fix')) l.push([L('Đổi kênh bán'), () => chFix(o, after)]);
+  if (!bk && can(user, 'pay_fix')) l.push([L('Đổi kênh bán'), () => chFix(o, after)]);
   if (can(user, 'void_mark', 'void')) l.push(o.wait_at ? [L('Bỏ đánh dấu chờ hủy'), async () => { await api('POST', `/orders/${o.id}/wait`, { off: true }); toast(L('Đã bỏ đánh dấu')); after(); }] : [L('Bill sai, chờ hủy'), () => markWait(o, after)]);
   if (can(user, 'void')) l.push([L('Hủy bill'), () => voidBill(o, after)]);
-  if (Date.now() - o.at < 864e5 && can(user, 'sell')) l.push([L('Báo lại khách món xong'), async () => { try { await api('POST', `/orders/${o.id}/ring`, {}); toast(L('Đã báo lại khách')); } catch (e) { toast(e.message, true); } }]); // khách bật thông báo thì điện thoại kêu lại
+  if (!bk && Date.now() - o.at < 864e5 && can(user, 'sell')) l.push([L('Báo lại khách món xong'), async () => { try { await api('POST', `/orders/${o.id}/ring`, {}); toast(L('Đã báo lại khách')); } catch (e) { toast(e.message, true); } }]); // khách bật thông báo thì điện thoại kêu lại
   return l;
 }
 // Chọn món nào, mấy ly (mặc định cả bill). Chỉ trừ thêm bao bì mang đi, không đổi tiền

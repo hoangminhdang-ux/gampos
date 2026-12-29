@@ -5,7 +5,7 @@ function detail(o, done, { cfg, owner = true, place = '' } = {}) {
     ...billActs(o, done).map(([label, f]) => ({ label, act: () => { pop.close(); f(); } })),
     ...(!o.refund_at && !o.del_at && can(user, 'sell', 'orders') ? [{ label: L('Hoá đơn công ty'), act: () => { pop.close(); buyerPop(o, done); } }] : []),
     ...(user.role === 'owner' && !o.del_at ? [{ label: L('Xoá đơn'), cls: 'bad', act: () => { pop.close(); remove(o, done); } }] : []),
-    ...(cfg?.tprinter === '1' && !o.del_at && o.lines.some((l) => !l.hour) ? [{ label: L('In lại tem'), act: async () => { await printOrder(cfg, o, { bill: false, ticket: false, cups: true }); toast(L('Đã gửi máy in')); pst(); } }] : []),
+    ...(cfg?.tprinter === '1' && !o.del_at && o.ch !== 'lease' && o.ch !== 'booking' && o.lines.some((l) => !l.hour && !l.book) ? [{ label: L('In lại tem'), act: async () => { await printOrder(cfg, o, { bill: false, ticket: false, cups: true }); toast(L('Đã gửi máy in')); pst(); } }] : []),
     ...(cfg?.printer === '1' && cfg.ticket === '1' && !o.del_at && o.lines.some((l) => !l.hour) ? [{ label: L('In lại phiếu bếp'), act: async () => { await printOrder(cfg, o, { bill: false, cups: false }); toast(L('Đã gửi máy in')); pst(); } }] : []),
     ...(cfg?.printer === '1' && !o.del_at ? [{ label: L('In lại bill'), cls: 'main', act: async () => { await printOrder(cfg, o, { ticket: false, cups: false }); toast(L('Đã gửi máy in')); pst(); } }] : [])] });
   // Trạng thái in của đơn: bill, phiếu bếp, tem — chờ / đã in / lỗi (sẽ tự in lại trong 30 phút, hoặc bấm In lại)

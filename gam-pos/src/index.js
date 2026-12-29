@@ -244,7 +244,7 @@ async function createOrder(env, u, b) {
   if (!label && !shop.active) throw new Stop(409, `Quán ${shop.name} đang đóng`);
   // Bàn khách ngồi, chỉ đơn tại quán. Ghi kèm vào tên kênh để bếp, tem, lịch sử đều thấy
   const n = Number(b.tbl), tbl = ch === 'dine_in' && shop?.tables && Number.isInteger(n) && n >= 1 && n <= shop.tables ? String(n) : '', chText = tbl ? `${chName} · Bàn ${tbl}` : chName;
-  if (!label && ch !== 'lease' && (chan.gone || !JSON.parse(shop.channels).includes(ch))) throw new Stop(409, `Quán ${shop.name} không bán kênh ${chName}`); // 'lease': tiền thuê tháng, ghi từ Admin, không qua Cashier
+  if (!label && ch !== 'lease' && ch !== 'booking' && (chan.gone || !JSON.parse(shop.channels).includes(ch))) throw new Stop(409, `Quán ${shop.name} không bán kênh ${chName}`); // 'lease': tiền thuê tháng, 'booking': đặt phòng — kênh riêng, không qua Cashier
   const total = vnd(b.total, 'Tổng tiền'), given = b.mode === 'cash' ? vnd(b.given, 'Tiền khách đưa') : total;
   if (given < total) throw bad('Tiền khách đưa chưa đủ');
   const want = list(b.lines, 100, (l) => ({
@@ -276,7 +276,7 @@ async function createOrder(env, u, b) {
     if (!l.hour && !Number.isInteger(l.qty)) throw bad('Số lượng không hợp lệ');
     // Dịch vụ tắt đặt online thì thu ngân vẫn bán được
     if (!label && !fix && (it.gone || (!it.sale && !svcs.results.some((c) => c.id === it.cat && c.service)))) throw new Stop(409, `${it.name} đã ngừng bán`);
-    const soldAt = JSON.parse(it.sold); if (!label && !fix && !(ch === 'lease' ? !Object.keys(soldAt).length || soldAt[shop.id]?.length : soldIn(soldAt, shop.id, ch))) throw new Stop(409, `${it.name} không bán ở ${shop.name}, kênh ${chName}`); // thuê tháng: phòng có ở quán là được
+    const soldAt = JSON.parse(it.sold); if (!label && !fix && !(ch === 'lease' || ch === 'booking' ? !Object.keys(soldAt).length || soldAt[shop.id]?.length : soldIn(soldAt, shop.id, ch))) throw new Stop(409, `${it.name} không bán ở ${shop.name}, kênh ${chName}`); // thuê tháng: phòng có ở quán là được
     const sizes = JSON.parse(it.sizes), sz = l.size && sizes.find((x) => x.id === l.size.id);
     const tp = l.tops.map((t) => allTops.find((x) => x.id === t.id));
     const real = (l.size && !sz) || (!l.size && sizes.length) || tp.includes(undefined) ? null : (sz ? sz.price : it.price) + tp.reduce((s, t) => s + t.price, 0);

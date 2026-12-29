@@ -589,7 +589,7 @@ export async function staffRoute(key, b, c, u, url, h) {
       else if (px > listTotal) throw bad('Giá thực thu cao hơn niêm yết: sửa giá phòng trước');
       const cuts = off ? [{ name: 'Giảm tay', off }] : [];
       await DB.batch([
-        DB.prepare("INSERT INTO web_orders (id, store, day, no, at, ch, name, phone, lines, discount, cuts, total, memo, pay, st, by) VALUES (?1, ?2, ?3, (SELECT COALESCE(MAX(no), 0) + 1 FROM web_orders WHERE store = ?2 AND day = ?3), ?4, 'dine_in', ?5, ?6, ?7, ?11, ?12, ?8, ?9, 'cash', 'ok', ?10)").bind(oid, sto, today, now, name, phone, JSON.stringify(lines), listTotal - off, 'Quản lý đặt', u.name, off, JSON.stringify(cuts)),
+        DB.prepare("INSERT INTO web_orders (id, store, day, no, at, ch, name, phone, lines, discount, cuts, total, memo, pay, st, by) VALUES (?1, ?2, ?3, (SELECT COALESCE(MAX(no), 0) + 1 FROM web_orders WHERE store = ?2 AND day = ?3), ?4, 'booking', ?5, ?6, ?7, ?11, ?12, ?8, ?9, 'cash', 'ok', ?10)").bind(oid, sto, today, now, name, phone, JSON.stringify(lines), listTotal - off, 'Quản lý đặt', u.name, off, JSON.stringify(cuts)),
         ...lines.map((l) => DB.prepare('INSERT INTO bookings (id, oid, store, item, name, day, t1, t2, at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)').bind(crypto.randomUUID(), oid, sto, l.item, l.name, d.day, t1, t2, now)),
       ]);
       return json({ ok: true, id: oid });
