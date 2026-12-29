@@ -321,7 +321,7 @@ function inboxOpen(th = '', to = null, ref = '') {
 }
 function inboxDraw() {
   const p = INB.pop; if (!p) return; const d = INB.data || { threads: [], peers: [] }, cl = $('.cl', p.main), cur = INB.th;
-  // Hai tab bên trái: Tin nhắn (các cuộc đã có) và Danh bạ (mọi người, bấm để mở cuộc). Nhân viên quán không có danh bạ vì chỉ trả lời
+  // Hai tab bên trái: Tin nhắn (các cuộc đã có) và Danh bạ (bấm để mở cuộc). Quản lý, văn phòng thấy mọi người; nhân viên quán chỉ thấy quản lý
   INB.tab ||= 'msg'; if (!d.peers.length) INB.tab = 'msg';
   const tabs = d.peers.length ? `<nav class="ctabs">${[['msg', L('Tin nhắn')], ['ppl', L('Danh bạ')]].map(([k, t]) => `<button type="button" data-ct="${k}" class="${k === INB.tab ? 'on' : ''}">${t}</button>`).join('')}</nav>` : '';
   const item = (x, grouped = false) => `<button class="th ${x.th === cur ? 'on' : ''} ${x.unread ? 'un' : ''}" data-th="${esc(x.th || [INB.data?.me || user.id, x.with.id].sort().join('|'))}" data-id="${esc(x.with.id)}" data-name="${esc(x.with.name)}" data-role="${esc(x.with.role || '')}" data-store="${esc(x.with.store || '')}">${avatar(x.with.name)}<span><b><span class="nm">${esc(x.with.name)}</span></b><small>${grouped ? esc(L(roleText(x.with.role)) || '') : `${esc(x.with.store || L('Văn phòng'))}${x.with.role ? ` · ${esc(L(roleText(x.with.role)))}` : ''}`}</small>${x.last ? `<small class="lst">${x.last.uid === (INB.data?.me || user.id) ? L('Bạn') + ': ' : ''}${esc(x.last.text)}</small>` : ''}</span>${x.last ? `<span><span class="tm">${chatWhen(x.last.at)}</span>${x.unread ? '<i class="dot"></i>' : ''}</span>` : '<span></span>'}</button>`;

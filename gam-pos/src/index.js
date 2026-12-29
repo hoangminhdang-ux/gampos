@@ -489,15 +489,17 @@ async function route(req, env, url, log = {}) {
       const { results } = await DB.prepare("SELECT m.th, m.uid, m.name, m.text, m.at, (SELECT COUNT(*) FROM msgs x WHERE x.th = m.th AND x.uid <> ?1 AND x.at > COALESCE((SELECT s.at FROM msg_seen s WHERE s.uid = ?1 AND s.th = m.th), 0)) unread FROM msgs m WHERE (m.th LIKE ?2 OR m.th LIKE ?3) AND m.at = (SELECT MAX(y.at) FROM msgs y WHERE y.th = m.th) ORDER BY m.at DESC LIMIT 100").bind(me, me + '|%', '%|' + me).all();
       const names = new Map((await DB.prepare("SELECT u.id, u.name, COALESCE(NULLIF(r.name, ''), u.role) role, COALESCE(s.name, '') store FROM users u LEFT JOIN roles r ON r.id = u.role LEFT JOIN stores s ON s.id = u.store").all()).results.map((x) => [x.id, x])); // vai trò: tên trong bảng roles (Thu ngân, Pha chế…), chủ thì 'owner'
       const threads = results.map((r) => { const o = r.th.split('|').find((x) => x !== me), w = names.get(o); return { th: r.th, with: { id: o, name: w?.name || '?', role: w?.role || '', store: w?.store || '' }, last: { uid: r.uid, name: r.name, text: r.text, at: r.at }, unread: r.unread }; });
-      return json({ threads, peers: only(mu) ? [] : (await DB.prepare("SELECT u.id, u.name, COALESCE(NULLIF(r.name, ''), u.role) role, COALESCE(s.name, '') store FROM users u LEFT JOIN roles r ON r.id = u.role LEFT JOIN stores s ON s.id = u.store WHERE u.active = 1 AND u.id <> ?1 ORDER BY u.name").bind(me).all()).results, me });
+      // Danh bạ: quản lý, văn phòng thấy mọi người; nhân viên quán (tài khoản gắn quán / công ty) chỉ thấy quản lý (vai trò owner) để nhắn, không thấy văn phòng
+      const peerW = only(mu) ? " AND u.role = 'owner'" : '';
+      return json({ threads, peers: (await DB.prepare("SELECT u.id, u.name, COALESCE(NULLIF(r.name, ''), u.role) role, COALESCE(s.name, '') store FROM users u LEFT JOIN roles r ON r.id = u.role LEFT JOIN stores s ON s.id = u.store WHERE u.active = 1 AND u.id <> ?1" + peerW + " ORDER BY u.name").bind(me).all()).results, me });
     }
     case 'POST /chat': {
       const d = await body(), mu = await chatAs(u, url.searchParams.get('as')), text = str(d.text, 2000, 'Tin nhắn'), ref = opt(d.ref, 120) || '';
-      let to = typeof d.to === 'string' && ID.test(d.to) ? await DB.prepare('SELECT id, name FROM users WHERE id = ?1 AND active = 1').bind(d.to).first() : null;
-      if (!to && d.name) to = await DB.prepare('SELECT id, name FROM users WHERE name = ?1 AND active = 1 ORDER BY id LIMIT 1').bind(String(d.name).slice(0, 80)).first(); // nút chat cạnh tên người tạo: chỉ có tên
+      let to = typeof d.to === 'string' && ID.test(d.to) ? await DB.prepare('SELECT id, name, store, company, role FROM users WHERE id = ?1 AND active = 1').bind(d.to).first() : null;
+      if (!to && d.name) to = await DB.prepare('SELECT id, name, store, company, role FROM users WHERE name = ?1 AND active = 1 ORDER BY id LIMIT 1').bind(String(d.name).slice(0, 80)).first(); // nút chat cạnh tên người tạo: chỉ có tên
       if (!to) throw bad('Không tìm thấy người nhận'); if (to.id === mu.id) throw bad('Không tự nhắn cho mình được');
-      const th = [mu.id, to.id].sort().join('|');
-      if (only(mu) && !(await DB.prepare('SELECT 1 FROM msgs WHERE th = ?1 LIMIT 1').bind(th).first())) throw new Stop(403, 'Nhân viên quán chỉ trả lời tin đã nhận; quản lý nhắn trước');
+      const th = [mu.id, to.id].sort().join('|'), toMng = to.role === 'owner'; // nhân viên quán nhắn trước được cho quản lý; người khác thì chỉ trả lời tin đã nhận
+      if (only(mu) && !toMng && !(await DB.prepare('SELECT 1 FROM msgs WHERE th = ?1 LIMIT 1').bind(th).first())) throw new Stop(403, 'Nhân viên quán chỉ nhắn trước được cho quản lý');
       const dup = await DB.prepare('SELECT id FROM msgs WHERE th = ?1 AND uid = ?2 AND text = ?3 AND at > ?4').bind(th, mu.id, text, Date.now() - 5000).first(); if (dup) return json({ msg: { id: dup.id }, th, with: to }); // gửi trùng trong 5 giây (bấm hai lần) thì bỏ
       const m = { id: crypto.randomUUID(), th, uid: mu.id, name: mu.name, text, ref, at: Date.now() };
       await DB.batch([DB.prepare('INSERT INTO msgs (id, th, uid, name, text, ref, at) VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7)').bind(m.id, th, m.uid, m.name, text, ref, m.at), DB.prepare('INSERT INTO msg_seen (uid, th, at) VALUES (?1, ?2, ?3) ON CONFLICT(uid, th) DO UPDATE SET at = ?3').bind(mu.id, th, m.at)]);

@@ -339,3 +339,4 @@ h2.sec.hf{display:flex;align-items:center;justify-content:space-between;gap:12px
 .pnl b.cv{font-weight:500}.pnl b.cv .ch{font-size:13px}
 .pnl td.fd,.pnl th.fd{width:36px;padding-left:0;padding-right:10px;text-align:right}.pnl td.fd .fold{margin:0}
 .bmx td{vertical-align:middle}.bm{display:flex;flex-wrap:wrap;gap:6px}.bm .chip{min-height:28px;padding:0 10px;border:1px solid var(--line);border-radius:999px;background:#fff;color:var(--mut);font-size:13px;display:inline-flex;align-items:center}.bm .chip.on{background:#e8f0fb;border-color:#b9cdf0;color:#1f4fa3;font-weight:600}.bm .chip:hover{border-color:#9bb3e0}
+.pnl td.k{font-weight:400;font-size:14px}.pnl td.k .lab{color:var(--ink);font-weight:400;font-size:14px;letter-spacing:0;text-transform:none}.pnl td.k .lab b{font-weight:600}
