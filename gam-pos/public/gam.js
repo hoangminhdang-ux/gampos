@@ -69,7 +69,7 @@ const brand = () => store.get('brand')?.shop || 'GAMPOS'; // tên thương hiệ
 function frame(name, tabs, cur, go, me, extra = '', shop = brand(), head = null) {
   const was = $('.side nav')?.scrollTop || 0, on = (k) => `data-tab="${k}" class="${k === cur ? 'on' : ''}" ${k === cur ? 'aria-current="page"' : ''}`; // màn hình thấp: menu dài hơn thì giữ chỗ đang cuộn
   const nav = head ? tabs.map(([g, t, l]) => { const open = g === head.open, one = l.length === 1; return one ? `<button ${on(l[0])} data-grp="${g}">${t}</button>` : `<button class="grp ${open ? 'opn' : ''}" data-grp="${g}" data-first="${head.first(l, g)}" aria-expanded="${open}">${t}</button>${open ? `<div class="subs">${l.map((k) => { const [x, n] = head.page(k); return `<button ${on(k)}>${x}${n ? `<i class="cnt num" id="${n}" hidden></i>` : ''}</button>`; }).join('')}</div>` : ''}`; }).join('') : tabs.map(([k, t]) => `<button ${on(k)}>${t}</button>`).join('');
-  $('#app').innerHTML = `<div class="adm"><header class="top"><button class="btn" id="mn" aria-label="${L('Mở menu')}" aria-expanded="false">☰</button><h1><span class="big1">${esc(shop)} <span class="mut">${name}</span></span><span class="tab1">${head ? head.name : tabs.find(([k]) => k === cur)[1]}</span></h1>${extra}${inboxBtn()}${meBtn(user)}</header><aside class="side"><nav aria-label="Menu">${nav}</nav></aside>${head ? `<div class="wrap full"><div class="phd"><h2>${head.name}</h2><div class="acts" id="acts"></div>${head.help ? `<button class="btn hlpq" id="hlp" aria-label="${L('Hướng dẫn')}" title="${L('Hướng dẫn')}">?</button>` : ''}</div><div id="v"></div></div>` : '<div class="wrap" id="v"></div>'}</div>`;
+  $('#app').innerHTML = `<div class="adm${head ? ' pg' : ''}"><header class="top"><button class="btn" id="mn" aria-label="${L('Mở menu')}" aria-expanded="false">☰</button><h1><span class="big1">${esc(shop)} <span class="mut">${name}</span></span><span class="tab1">${head ? head.name : tabs.find(([k]) => k === cur)[1]}</span></h1>${extra}${inboxBtn()}${meBtn(user)}</header><aside class="side"><nav aria-label="Menu">${nav}</nav></aside>${head ? `<div class="wrap full"><div class="phd"><h2>${head.name}${head.sub ? `<small>${esc(head.sub)}</small>` : ''}<small class="mut" id="fsum"></small></h2><div class="pst" id="pst"></div><div class="pst" id="fbw"></div><div class="acts" id="acts"></div>${head.help ? `<button class="btn hlpq" id="hlp" aria-label="${L('Hướng dẫn')}" title="${L('Hướng dẫn')}">?</button>` : ''}</div><div id="v"></div></div>` : '<div class="wrap" id="v"></div>'}</div>`;
   { const n = $('.side nav'), b = $('.on', n); n.scrollTop = was; if (b) n.scrollTop = Math.max(b.offsetTop + b.offsetHeight + 60 - n.clientHeight, Math.min(n.scrollTop, b.offsetTop - 80)); }
   $('#me').onclick = me; if ($('#hlp')) $('#hlp').onclick = head.help; inboxWire();
   homeTitle($('.top .big1'));
@@ -154,7 +154,7 @@ function toast(msg, bad) {
 
 // Menu ⋯ dùng chung (đầu trang, chân popup): các nút ít dùng và nút xoá nằm trong đó
 const DOTS = '<svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="5" cy="12" r="1.900"/><circle cx="12" cy="12" r="1.900"/><circle cx="19" cy="12" r="1.900"/></svg>';
-const moreBtnHtml = (inner = '') => `<span class="mw"><button type="button" class="btn sm ib dots" data-more aria-haspopup="menu" aria-label="${L('Thêm lựa chọn')}" title="${L('Thêm lựa chọn')}">${DOTS}</button><span class="mmenu" popover>${inner}</span></span>`;
+const moreBtnHtml = (inner = '') => `<span class="mw"><button type="button" class="btn sm ib dotb" data-more aria-haspopup="menu" aria-label="${L('Thêm lựa chọn')}" title="${L('Thêm lựa chọn')}">${DOTS}</button><span class="mmenu" popover>${inner}</span></span>`;
 document.addEventListener('click', (e) => {
   const b = e.target.closest?.('[data-more]'), m = b ? b.nextElementSibling : e.target.closest?.('.mmenu'); if (!m) return;
   if (!b) { if (e.target.closest('button, a')) m.hidePopover(); return; }
@@ -163,7 +163,7 @@ document.addEventListener('click', (e) => {
   m.style.left = Math.max(8, Math.min(r.left < innerWidth / 2 ? r.left : r.right - w, innerWidth - w - 8)) + 'px'; m.style.top = (r.bottom + 6 + h > innerHeight - 8 ? Math.max(8, r.top - h - 6) : r.bottom + 6) + 'px';
 });
 document.addEventListener('pointerdown', (e) => { const b = e.target.closest?.('[data-more]'); if (b) b.was = b.nextElementSibling.matches(':popover-open'); }, true);
-const BI = { print: '<path d="M7 8V3h10v5M7 17H4V8h16v9h-3"/><path d="M7 14h10v7H7z"/>', inv: '<path d="M6 3h9l4 4v14H6z"/><path d="M9 11h7M9 15h7M9 7h3"/>', tag: '<path d="M3 12V4h8l10 10-8 8z"/><circle cx="7.500" cy="8.500" r="1.200"/>', kit: '<path d="M5 3h14v18l-3-2-2 2-2-2-2 2-2-2-3 2z"/><path d="M9 8h6M9 12h6"/>' };
+const BI = { filter: '<path d="M4 6h16M7 12h10M10 18h4"/>', print: '<path d="M7 8V3h10v5M7 17H4V8h16v9h-3"/><path d="M7 14h10v7H7z"/>', inv: '<path d="M6 3h9l4 4v14H6z"/><path d="M9 11h7M9 15h7M9 7h3"/>', tag: '<path d="M3 12V4h8l10 10-8 8z"/><circle cx="7.500" cy="8.500" r="1.200"/>', kit: '<path d="M5 3h14v18l-3-2-2 2-2-2-2 2-2-2-3 2z"/><path d="M9 8h6M9 12h6"/>' };
 // Một kiểu popup duy nhất, big là bản rộng cho form dài. buttons: [{label, cls, act(pop)}]; act ném lỗi thì hiện trong popup.
 // cls: lớp thêm cho popup, ví dụ 'wide' rộng hơn
 function popup({ title, body, buttons = [], onClose, big, cls }) {
@@ -202,6 +202,10 @@ function popup({ title, body, buttons = [], onClose, big, cls }) {
   document.body.append(d); d.showModal();
   return pop;
 }
+// ---- Form chuẩn, dùng cho mọi popup tạo / sửa ----
+// Hai cỡ: popup nhỏ (tối đa 6 ô) một cột; popup lớn big: true (nhiều hơn 6 ô, hoặc có bảng dòng hàng) hai cột đều nhau. Không tự chia cột trong từng form.
+// fg(...): lưới form, ô nhập (field, select) tự xếp theo cỡ popup; chú thích, tiêu đề, nút chọn, bảng thì trải hết hàng. wide(x): ép một ô trải hết hàng. cell(id, x): ô bọc có id để ẩn / hiện. sec(tiêu đề, ...): gom một cột thành mục (popup lớn: hai mục đứng cạnh nhau)
+const fg = (...x) => `<div class="fg">${x.filter(Boolean).join('')}</div>`, wide = (x) => `<div class="fw">${x}</div>`, cell = (id, x, attr = '') => `<div class="fc" id="${id}" ${attr}>${x}</div>`, sec = (t, ...x) => `<section class="fs"><h4>${t}</h4>${x.filter(Boolean).join('')}</section>`;
 const field = (label, name, value = '', attr = '') => `<label class="f"><span>${label}</span><input name="${name}" value="${esc(attr.includes('data-vnd') ? vnd(value) : value)}" ${attr}></label>`;
 const check = (label, name, on) => `<label class="chk"><input type="checkbox" name="${name}" ${on ? 'checked' : ''}>${label}</label>`;
 // Ô chọn người: bấm mở danh sách có ảnh, tên và nhãn nhỏ (đang trong ca, quản lý). people: [{ n, tag, pic, on }]. Dùng chung cho mọi chỗ cần chọn nhân viên
@@ -226,7 +230,7 @@ const chipTaps = (root, after) => root.querySelectorAll('[data-chips]').forEach(
   else { set(b, !is(b)); const any = all.find((x) => !x.dataset.v); if (any) set(any, !all.some((x) => x !== any && is(x))); }
   after?.(g.dataset.chips);
 })); });
-const val = (root, n) => { const e = root.querySelector(`[name="${n}"]`); return e.type === 'checkbox' ? e.checked : e.value.trim(); };
+const val = (root, n) => { const e = root.querySelector(`[name="${n}"]`); return !e ? '' : e.type === 'checkbox' ? e.checked : e.value.trim(); }; // ô không có trong form này (chỉ hiện khi sửa, hay theo loại): coi như trống
 
 function failScreen(e) {
   $('#app').innerHTML = `<div class="login"><div><p>${esc(e.message)}</p><button class="btn" onclick="location.reload()">${L('Thử lại')}</button></div></div>`;
@@ -523,7 +527,7 @@ function billLines(cfg, o) {
     for (const c of comboOf(l)) L.push({ t: c, s: 21, in: 34 });
     for (const t of l.tops) L.push({ t: '+ ' + t.name, s: 21, in: 34 });
     if (l.note) L.push({ t: l.note, s: 21, in: 34 });
-    if (l.cut) L.push({ t: 'Giảm ' + (l.cut.kind === 'pct' ? l.cut.v + '%' : money(l.cut.v)), s: 21, in: 34 });
+    if (l.cut) L.push({ t: 'Giảm ' + (l.cut.kind === 'pct' ? l.cut.v + '%' : money(l.cut.v * (l.qty || 1))), s: 21, in: 34 });
   }
   L.push({ hr: 1 });
   if (o.discount) L.push({ t: 'Tạm tính', r: money(o.total + o.discount), s: 22 }, { t: o.promo, r: '-' + money(o.discount), s: 22 });
@@ -574,9 +578,15 @@ async function sendSlips(cfg, pages, tem, drawer = false, ref = {}) {
   const e = printErrs(cfg, r);
   if (e) throw new Error(e + L(pages.length ? '. Bill đang chờ, sẽ tự in khi máy in sẵn sàng trong 30 phút.' : '. Tem đang chờ, sẽ tự in khi máy in sẵn sàng trong 30 phút.'));
 }
+// Quán chưa bật máy in bill (hoặc xem trên điện thoại): in bill qua trình duyệt — AirPrint, máy in của máy tính, lưu PDF
+function webPrint(cfg, o) {
+  $('#bill-print')?.remove(); const e = document.createElement('div'); e.id = 'bill-print'; e.innerHTML = `<img alt="" src="${drawSlip(cfg.paper, billLines(cfg, o)).toDataURL()}" style="width:${cfg.paper === '58' ? 48 : cfg.paper === '40' ? 35 : 72}mm">`;
+  document.body.append(e); document.body.classList.add('prb'); const off = () => { e.remove(); document.body.classList.remove('prb'); };
+  addEventListener('afterprint', () => setTimeout(off, 500), { once: true }); setTimeout(() => print(), 250);
+}
 // Phần tổng của bill, nền xám: tạm tính, giảm giá (nếu có), tổng
 const billSum = (o) => { const n = o.lines.reduce((t, l) => t + (l.hour ? 1 : l.qty), 0), row = (a, b, c = '') => `<div class="row ${c}"><span class="g">${a}</span><span class="num">${b}</span></div>`; return `<div class="bsum">${row(`${L('Tạm tính')} <span class="mut">${n === 1 ? L('(1 món)') : L('({0} món)', n)}</span>`, money(o.total + (o.discount || 0)))}${o.discount ? row(`${L('Giảm giá')}${o.promo ? ` <span class="mut">${esc(o.promo)}</span>` : ''}`, '−' + money(o.discount), 'less') : ''}${row(L('Tổng'), money(o.total), 'sum')}${o.deposit ? row(`${L('Đã cọc')} <span class="mut">${L(METHOD[o.dep_mode] || '')}</span>`, '−' + money(o.deposit), 'less') + row(L('Còn thu'), money(o.total - o.deposit)) : ''}</div>`; };
-const itemsOf = (o) => `<div class="list">${o.lines.map((l) => `<div class="row"><span class="g">${amount(l, L('giờ'))} x ${esc(itemName(l))}${l.tops.length || l.note || l.combo ? `<br><span class="mut">${esc([...comboOf(l), ...l.tops.map((t) => t.name), l.note].filter(Boolean).join(', '))}</span>` : ''}${l.cut ? `<br><span class="mut">${esc(`−${l.cut.kind === 'pct' ? l.cut.v + '%' : money(l.cut.v)} · ${L(l.cut.why)}`)}</span>` : ''}</span><span class="num">${money(l.sum)}</span></div>`).join('')}${billSum(o)}</div>`;
+const itemsOf = (o) => `<div class="list">${o.lines.map((l) => `<div class="row"><span class="g">${amount(l, L('giờ'))} x ${esc(itemName(l))}${l.tops.length || l.note || l.combo ? `<br><span class="mut">${esc([...comboOf(l), ...l.tops.map((t) => t.name), l.note].filter(Boolean).join(', '))}</span>` : ''}${l.cut ? `<br><span class="mut">${esc(`−${l.cut.kind === 'pct' ? l.cut.v + '%' : money(l.cut.v * (l.qty || 1))} · ${L(l.cut.why)}`)}</span>` : ''}</span><span class="num">${money(l.sum)}</span></div>`).join('')}${billSum(o)}</div>`;
 // Dòng phụ dưới danh sách món, dùng chung cho popup đơn ở Admin và cột chi tiết ở Cashier
 // Ghi chú riêng của đơn: tiền khách đưa, giữ giá, hoàn tiền
 const orderMore = (o) => `${o.tag ? `<br>${L('Đơn web')}: ${esc(o.tag)}` : ''}${o.given > o.total ? `<br>${L('Khách đưa {0}, thối {1}', money(o.given), money(o.given - o.total))}` : ''}${o.fixed ? `<br>${L('Giữ giá lúc bán')}` : ''}${o.refund_at ? `<br>${o.refund_how === 'void' ? L('Đã hủy bill ({0}): {1}', esc(o.refund_by || ''), esc(o.refund_why)) : L('Đã hoàn bằng {0}: {1}', L(METHOD[o.refund_how]).toLowerCase(), esc(o.refund_why))}` : ''}${o.wait_at && !o.refund_at ? `<br><span class="warnt">${L('Bill sai, chờ hủy ({0})', esc(o.wait_by || ''))}</span>` : ''}`;
@@ -686,8 +696,8 @@ async function svcPop(pre = '', fix = null) { // pre: phòng chọn sẵn (bấm
   const today = new Date(Date.now() + 7 * 36e5).toISOString().slice(0, 10), has = (i, s) => !Object.keys(i.sold || {}).length || !!i.sold[s]?.length, allShops = fix ? (typeof D !== 'undefined' ? D.stores : stores).filter((s) => s.id === fix.store) : myStores(), shops = allShops.filter((s) => list.some((i) => has(i, s.id))), times = [], on = new Set(pre && list.some((i) => i.id === pre) ? [pre] : []);
   const [o1, o2] = svcHours(shops.map((s) => s.id)); for (let m = Math.round(o1 * 60 / 30) * 30; m <= o2 * 60 - 60; m += 30) times.push(`${String(m / 60 | 0).padStart(2, '0')}:${String(m % 60).padStart(2, '0')}`); // bắt đầu trong giờ mở cửa, ít nhất một giờ trước giờ đóng
   if (!shops.length) return toast(L('Cửa hàng này chưa có phòng nào'), true);
-  const pop = popup({ title: L('Thêm đặt phòng'), big: true, cls: 'bk2', body: `<div class="bk2g"><div class="bk2l"><h4>${L('Thời gian và phòng')}</h4>${shops.length > 1 ? select(L('Cửa hàng'), 'store', shops.map((s) => [s.id, s.name]), (pre && shops.find((s) => has(byId(list, pre), s.id))?.id) || (shops.some((s) => s.id === SH) ? SH : shops[0].id)) : ''}${field(L('Ngày'), 'day', today, `type="date" ${can(user, 'refund') ? '' : `min="${today}"`}`)}<div class="two">${select(L('Bắt đầu'), 't', times.map((t) => [t, t]), '09:00')}${select(L('Số giờ'), 'hours', [1, 2, 3, 4, 5, 6, 8, 10, 12].map((h) => [String(h), h + ' ' + L('giờ')]), '2')}</div><div class="f"><span>${L('Phòng, thiết bị (chọn được nhiều)')}</span><div id="spk"></div></div></div><div class="bk2r"><h4>${L('Khách và tiền')}</h4>${field(L('Tên khách'), 'name', '', 'maxlength="40"')}${field(L('Số điện thoại'), 'phone', '', 'type="tel" maxlength="16"')}${field(L('Ghi chú'), 'note', '', 'maxlength="60"')}<div class="two"><label class="f"><span>${L('Giá thực thu (đ)')}</span><input name="price" ${VND} placeholder="${L('Theo niêm yết')}"></label>${field(L('Lý do giảm (nếu thu thấp hơn niêm yết)'), 'why', '', 'maxlength="90" placeholder="Khách quen, thuê dài…"')}</div><p class="mut" id="pxh">${L('Để trống là thu đúng giá niêm yết. Gõ số thấp hơn thì phần chênh ghi thành giảm giá trên bill, Gross vẫn theo niêm yết. Chương trình bên Marketing › Cho thuê vẫn tự áp khi thu tiền.')}</p><div class="two"><label class="f"><span>${L('Đặt cọc trước (đ)')}</span><input name="deposit" ${VND} placeholder="0"></label>${select(L('Cọc bằng'), 'dep_mode', [['cash', L('Tiền mặt')], ['transfer', L('Chuyển khoản')]], 'cash')}</div><p class="mut">${L('Có cọc thì lúc hoàn tất chỉ thu phần còn lại; tiền cọc tính vào kết ca ngày nhận.')}</p></div></div>`,
-    buttons: [{ label: L('Huỷ'), act: () => pop.close() }, { label: L('Đặt chỗ'), cls: 'main', act: async () => {
+  const pop = popup({ title: L('Thêm đặt phòng'), big: true, body: fg(`<section class="fs"><h4>${L('Thời gian và phòng')}</h4>${shops.length > 1 ? select(L('Cửa hàng'), 'store', shops.map((s) => [s.id, s.name]), (pre && shops.find((s) => has(byId(list, pre), s.id))?.id) || (shops.some((s) => s.id === SH) ? SH : shops[0].id)) : ''}${field(L('Ngày'), 'day', today, `type="date" ${can(user, 'refund') ? '' : `min="${today}"`}`)}${select(L('Bắt đầu'), 't', times.map((t) => [t, t]), '09:00')}${select(L('Số giờ'), 'hours', [1, 2, 3, 4, 5, 6, 8, 10, 12].map((h) => [String(h), h + ' ' + L('giờ')]), '2')}<div class="f"><span>${L('Phòng, thiết bị (chọn được nhiều)')}</span><div id="spk"></div></div></section><section class="fs"><h4>${L('Khách và tiền')}</h4>${field(L('Tên khách'), 'name', '', 'maxlength="40"')}${field(L('Số điện thoại'), 'phone', '', 'type="tel" maxlength="16"')}${field(L('Ghi chú'), 'note', '', 'maxlength="60"')}<label class="f"><span>${L('Giá thực thu (đ)')}</span><input name="price" ${VND} placeholder="${L('Theo niêm yết')}"></label>${field(L('Lý do giảm (nếu thu thấp hơn niêm yết)'), 'why', '', 'maxlength="90" placeholder="Khách quen, thuê dài…"')}<p class="mut" id="pxh">${L('Để trống là thu đúng giá niêm yết. Gõ thấp hơn thì phần chênh ghi thành giảm giá trên bill.')}</p><label class="f"><span>${L('Đặt cọc trước (đ)')}</span><input name="deposit" ${VND} placeholder="0"></label>${select(L('Cọc bằng'), 'dep_mode', [['cash', L('Tiền mặt')], ['transfer', L('Chuyển khoản')]], 'cash')}<p class="mut">${L('Lúc hoàn tất chỉ thu phần còn lại.')}</p></section>`),
+    buttons: [{ label: L('Đặt chỗ'), cls: 'main', act: async () => {
       if (!on.size) throw new Error(L('Chọn ít nhất một phòng hoặc TV'));
       const px = parseMoney(val(m, 'price')); if (px && px < listSum() && !val(m, 'why').trim()) throw new Error(L('Nhập lý do giảm'));
       const dep = parseMoney(val(m, 'deposit')); if (dep > (px || listSum())) throw new Error(L('Tiền cọc không được quá tổng tiền'));
@@ -710,7 +720,7 @@ async function svcPop(pre = '', fix = null) { // pre: phòng chọn sẵn (bấm
 }
 // Nhận hay sửa tiền cọc của một đặt phòng chưa thu tiền (Admin và Cashier). r: { oid hoặc id, total, deposit, dep_mode }
 function depositPop(r, done) {
-  const oid = r.oid || r.id, pop = popup({ title: L('Đặt cọc'), body: `<p><b>${money(r.total)}</b>${r.deposit ? ` · ${L('đang cọc {0}', money(r.deposit))}` : ''}</p><div class="two"><label class="f"><span>${L('Tiền cọc (đ)')}</span><input name="deposit" ${VND} placeholder="0" value="${r.deposit ? vnd(r.deposit) : ''}"></label>${select(L('Cọc bằng'), 'dep_mode', [['cash', L('Tiền mặt')], ['transfer', L('Chuyển khoản')]], r.dep_mode || 'cash')}</div><p class="mut">${L('Lúc hoàn tất chỉ thu phần còn lại. Gõ 0 để bỏ cọc.')}</p>`, buttons: [{ label: L('Lưu'), cls: 'main', act: async () => {
+  const oid = r.oid || r.id, pop = popup({ title: L('Đặt cọc'), body: fg(`<p><b>${money(r.total)}</b>${r.deposit ? ` · ${L('đang cọc {0}', money(r.deposit))}` : ''}</p><label class="f"><span>${L('Tiền cọc (đ)')}</span><input name="deposit" ${VND} placeholder="0" value="${r.deposit ? vnd(r.deposit) : ''}"></label>${select(L('Cọc bằng'), 'dep_mode', [['cash', L('Tiền mặt')], ['transfer', L('Chuyển khoản')]], r.dep_mode || 'cash')}<p class="mut">${L('Lúc hoàn tất chỉ thu phần còn lại. Gõ 0 để bỏ cọc.')}</p>`), buttons: [{ label: L('Lưu'), cls: 'main', act: async () => {
     const dep = parseMoney(val(pop.main, 'deposit')); if (dep > r.total) throw new Error(L('Tiền cọc không được quá tổng tiền'));
     await api('POST', '/svcdeposit', { id: oid, deposit: dep, dep_mode: val(pop.main, 'dep_mode') }); pop.close(); toast(dep ? L('Đã ghi cọc {0}', money(dep)) : L('Đã bỏ cọc')); done?.();
   } }] });

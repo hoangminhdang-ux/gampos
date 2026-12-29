@@ -576,8 +576,8 @@ export async function staffRoute(key, b, c, u, url, h) {
     // ---- Đơn dịch vụ (phòng họp, TV...) khách đặt trên trang đặt món: 30 ngày qua và sắp tới ----
     case 'GET /svcorders': {
       if (!can(u, 'orders') && !can(u, 'report') && !can(u, 'sell')) throw new Stop(403, 'Không có quyền xem đơn'); // thu ngân: xem giờ nào đã có người đặt
-      const { results } = await DB.prepare(`SELECT k.id, k.oid, k.store, k.item, k.name, k.day, k.t1, k.t2, k.at, w.no, w.name client, w.phone, w.st, w.pay, w.total, w.deposit, w.dep_mode, w.lines, w.memo, w.by, (SELECT 1 FROM orders o WHERE o.id = k.oid) done FROM bookings k JOIN web_orders w ON w.id = k.oid WHERE k.t2 > ?1 AND (?2 = '' OR k.store = ?2) ORDER BY k.t1`).bind(Date.now() - 30 * 864e5, mine && u.store ? u.store : '').all();
-      return json({ rows: results.map(({ lines, ...r }) => ({ ...r, note: JSON.parse(lines || '[]').find((l) => l.item === r.item)?.note || '' })) });
+      const { results } = await DB.prepare(`SELECT k.id, k.oid, k.store, k.item, k.name, k.day, k.t1, k.t2, k.at, w.no, w.name client, w.phone, w.st, w.pay, w.total, w.discount, w.deposit, w.dep_mode, w.lines, w.memo, w.by, (SELECT 1 FROM orders o WHERE o.id = k.oid) done FROM bookings k JOIN web_orders w ON w.id = k.oid WHERE k.t2 > ?1 AND (?2 = '' OR k.store = ?2) ORDER BY k.t1`).bind(Date.now() - 30 * 864e5, mine && u.store ? u.store : '').all();
+      return json({ rows: results.map(({ lines, ...r }) => { const l = JSON.parse(lines || '[]'); return { ...r, lines: l, note: l.find((x) => x.item === r.item)?.note || '' }; }) });
     }
     case 'POST /svcorders': { // Quản lý đặt giúp khách (gọi điện, nhắn tin): giữ chỗ, khách tới quán trả ở quầy
       if (!can(u, 'orders') && !can(u, 'sell')) throw new Stop(403, 'Không có quyền tạo đơn'); // thu ngân đặt giúp khách tại quầy
