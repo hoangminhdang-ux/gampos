@@ -390,12 +390,12 @@ function vCit() {
   MO ||= day().slice(0, 7); const y = MO.slice(0, 4), rate = Number(D.cfg?.cit_rate ?? 20), cos = coOf() ? D.cos.filter((c) => c.id === coOf()) : D.cos;
   acts(...(can(user, 'settings') ? [['cs', L('Thuế suất')]] : [])); if ($('#cs')) $('#cs').onclick = () => cfgPop(L('Thuế TNDN'), [['cit_rate', L('Thuế suất, %'), 'inputmode="decimal" maxlength="5"']], vCit, L('Thuế suất phổ thông 20%. Doanh nghiệp doanh thu năm dưới 3 tỷ: 15%, từ 3 tới 50 tỷ: 17% (Luật thuế TNDN 2025, áp dụng từ 1/10/2025) — kế toán xác nhận mức áp dụng.'));
   show(cos.map((c) => `/pnl?month=${y}-12&n=12&company=${c.id}`), (...all) => {
-    const Q = [1, 2, 3, 4], qn = (m) => Math.ceil(+m.slice(5) / 3), ebit = (x) => (x.food == null ? null : x.net - x.food - x.vat - x.pack - x.ads - x.fee - x.pay - x.ga + (x.mfee || 0));
+    const Q = [1, 2, 3, 4], qn = (m) => Math.ceil(+m.slice(5) / 3), ebit = (x) => (x.food == null ? null : x.net - x.food - x.vat - x.pack - x.ads - x.fee - x.pay - x.ga + (x.mfee || 0) - (x.dep || 0) - (x.intr || 0)); // lợi nhuận trước thuế = EBITDA − khấu hao − lãi vay, khớp P&L
     const blocks = cos.map((c, i) => { const rows = all[i].rows.filter((x) => x.m.startsWith(y)), per = Q.map((q) => { const l = rows.filter((x) => qn(x.m) === q), rev = l.reduce((n, x) => n + x.net - x.vat, 0), p = l.some((x) => ebit(x) == null) ? null : l.reduce((n, x) => n + ebit(x), 0); return { q, rev, p, tax: p == null ? null : Math.round(Math.max(0, p) * rate / 100), n: l.length }; }).filter((r) => r.n);
       const tot = per.reduce((t, r) => ({ rev: t.rev + r.rev, p: t.p == null || r.p == null ? null : t.p + r.p, tax: t.tax == null || r.tax == null ? null : t.tax + r.tax }), { rev: 0, p: 0, tax: 0 });
       const mo = (v) => (v == null ? none : v < 0 ? '-' + money(-v) : money(v));
       return `<h3>${esc(c.name)} · ${y}</h3>${grid([[L('Quý'), 'k'], [L('Doanh thu thuần'), 'n'], [L('Lợi nhuận trước thuế'), 'n'], [L('Thuế TNDN tạm tính'), 'n v b']], [...per.map((r) => ({ c: [L('Quý {0}/{1}', r.q, y), money(r.rev), mo(r.p), mo(r.tax)] })), { on: true, c: [L('Cả năm'), money(tot.rev), mo(tot.p), mo(tot.tax)] }])}`; });
-    $('#sv').innerHTML = `${topBar(monthBar())}${blocks.join('')}<p class="mut">${L('Tạm tính {0}% trên lợi nhuận P&L (EBITDA) của công ty, tính theo quý, quý lỗ thì tạm tính 0. Chưa có khấu hao, lãi vay, chi phí không được trừ và lỗ chuyển năm trước — kế toán chốt số nộp.', rate)}</p>`;
+    $('#sv').innerHTML = `${topBar(monthBar())}${blocks.join('')}<p class="mut">${L('Tạm tính {0}% trên lợi nhuận trước thuế của P&L (EBITDA trừ khấu hao, lãi vay), tính theo quý, quý lỗ thì tạm tính 0. Chưa có chi phí không được trừ và lỗ chuyển năm trước — kế toán chốt số nộp.', rate)}</p>`;
     $('[name=mo]').onchange = (e) => { if (e.target.value) { MO = e.target.value; vCit(); } };
   });
 }
