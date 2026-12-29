@@ -282,7 +282,7 @@ i.c1{background:#1d5fa8}i.c0{background:#a3a8b1}.cmp .c1{fill:#1d5fa8}.cmp .c0{f
 .flt label.f:has([name=rp]),.flt label.f:has([name=mo]),.flt label.f:has([name=rm]),.flt label.f:has([name=ts]),.flt label.f:has([name=br]){margin:0}.flt .orgc{margin-right:auto}.flt label.f:has([name=rp]):not(:has(+.orgc:not([hidden]))),.flt label.f:has([name=mo]),.flt label.f:has([name=rm]),.flt label.f:has([name=ts]){margin-right:auto}
 
 /* P&L 12 tháng */
-.pnl td.n{white-space:nowrap;line-height:1.25}.pnl td.n b{display:block;font-weight:600}.pnl td.n b.neg{color:#b4472e}.pnl .sm{display:block;font-size:11px;color:var(--mut)}.pnl .pg{font-style:normal;margin-right:6px}.pnl .ch{font-style:normal;font-size:11px;color:var(--mut)}.pnl .ch.ok{color:#1d7a3e}.pnl .ch.bad{color:#b4472e}.pnl .in1{color:var(--mut);padding-left:8px}.pnl .sub1{font-weight:500}.pnl tr.on td{background:var(--soft,#f6f5f2)}
+.pnl td.n{white-space:nowrap;line-height:1.25}.pnl td.n b{display:block;font-weight:600}.pnl td.n b.neg{color:#b4472e}.pnl .sm{display:block;font-size:11px;color:var(--mut)}.pnl .pg{font-style:normal;margin-right:6px}.pnl .ch{font-style:normal;font-size:11px;color:var(--mut)}.pnl .ch.ok{color:#1d7a3e}.pnl .ch.bad{color:#b4472e}.pnl .in1{color:var(--mut);padding-left:8px}.pnl .sub1{font-weight:500}.pnl .lab{display:inline-flex;align-items:center;gap:2px}.pnl .lab .fold{margin:0 2px 0 -8px}.pnl .in1{padding-left:26px}
 
 
 /* Admin: hàng lọc thứ hai (chip + ô chọn tròn) cao 40px như tab cửa hàng; hàng đầu đã 46px */
