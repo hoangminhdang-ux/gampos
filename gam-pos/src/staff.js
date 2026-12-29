@@ -577,7 +577,8 @@ export async function staffRoute(key, b, c, u, url, h) {
       for (const it of its) { const at = JSON.parse(it.sold || '{}'); if (Object.keys(at).length && !at[sto]?.length) throw bad(`${it.name}: cửa hàng này không có`); }
       const t = time(d.t); if (!Number.isInteger(hrs) || hrs < 1 || hrs > 12) throw bad('Số giờ từ 1 đến 12');
       const t1 = Date.parse(`${d.day}T${t}:00+07:00`), t2 = t1 + hrs * 36e5, name = str(d.name, 40, 'Tên khách'), phone = opt(d.phone, 16) || '';
-      if (t1 < now - 864e5) throw bad('Giờ đặt đã qua');
+      if (t1 < now - 864e5 && !can(u, 'refund')) throw bad('Giờ đặt đã qua'); // quản lý được nhập đặt phòng đã qua (bù dữ liệu cũ), tối đa 3 tháng
+      if (t1 < now - 92 * 864e5) throw bad('Chỉ nhập lại đặt phòng trong 3 tháng gần đây');
       const { results: hit } = await DB.prepare(`SELECT DISTINCT k.name FROM bookings k JOIN web_orders w ON w.id = k.oid WHERE k.store = ?1 AND k.t1 < ?3 AND k.t2 > ?2 AND w.st <> 'no' AND k.item IN (${want.map((_, n) => '?' + (n + 4)).join(',')})`).bind(sto, t1, t2, ...want).all();
       if (hit.length) throw new Stop(409, `${hit.map((x) => x.name).join(', ')}: giờ này đã có người đặt`);
       const oid = crypto.randomUUID(), today = h.dayOf(now), end = new Date(t2 + 7 * 36e5).toISOString().slice(11, 16), note = `${d.day.slice(8)}/${d.day.slice(5, 7)} ${t}–${end}${d.note ? ' · ' + opt(d.note, 60) : ''}`;

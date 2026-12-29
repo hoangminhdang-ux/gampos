@@ -287,7 +287,7 @@ async function createOrder(env, u, b) {
     } else { l.name = it.name; if (sz) l.size.name = sz.name; l.tops = tp.map(({ id, name, price }) => ({ id, name, price })); }
     l.cat = it.cat; const cb = comboOf(it); if (cb.length) l.combo = cb;
   }
-  const at = label && Number.isSafeInteger(b.at) && b.at > now - 30 * 86400000 ? Math.min(b.at, now) : now;
+  const at = (label || b.back) && Number.isSafeInteger(b.at) && b.at > now - (b.back ? 92 : 30) * 86400000 ? Math.min(b.at, now) : now; // back: quản lý ghi bill lùi ngày (đặt phòng đã qua), tối đa 3 tháng
   if (env.PLAN?.until && at > env.PLAN.until) throw new Stop(402, 'Gói GAMPOS đã hết hạn nên chưa bán tiếp được. Liên hệ GAMPOS để gia hạn'); // đơn bán lúc còn hạn mà gửi trễ vẫn nhận
   // Giờ tính khuyến mãi: lúc bấm bán trên tablet, nếu đồng hồ tablet không lệch quá 2 phút hoặc là đơn bán lúc mất mạng
   const appoff = app && cfg.app_off !== '0' && Number.isInteger(b.appoff) && b.appoff > 0 ? b.appoff : 0; // Giảm theo app: thu ngân gõ số giảm app báo, tắt ở Marketing › Khuyến mãi
@@ -471,7 +471,9 @@ async function route(req, env, url, log = {}) {
       need(u, 'orders'); const d = await body(), w = await DB.prepare("SELECT * FROM web_orders WHERE id = ?1 AND st <> 'no' AND EXISTS (SELECT 1 FROM bookings k WHERE k.oid = ?1)").bind(id(b)).first(); if (!w) throw new Stop(409, 'Đặt phòng không tồn tại hoặc đã huỷ');
       if (await DB.prepare('SELECT 1 FROM orders WHERE id = ? AND refund_at IS NULL').bind(w.id).first()) throw new Stop(409, 'Đặt phòng này đã thu tiền rồi');
       const mode = ['cash', 'transfer'].includes(d.mode) ? d.mode : null; if (!mode) throw bad('Chọn hình thức nhận tiền');
-      const mk = (fix) => createOrder(env, u, { id: w.id, store: w.store, ch: w.ch, tag: w.name, ...(w.phone ? { client: { phone: w.phone, name: w.name } } : {}), discount: w.discount || 0, mode, given: w.total, total: w.total, memo: w.memo, fix, lines: JSON.parse(w.lines || '[]').map((l) => ({ item: l.item, name: l.name, size: l.size || null, tops: l.tops || [], note: l.note || '', qty: l.qty, unit: l.unit, ...(l.cut ? { cut: l.cut } : {}) })) });
+      // when = 'book': bill ghi đúng ngày giờ đặt phòng (nhập lại đặt phòng cũ); chỉ quản lý có quyền hoàn tiền; mặc định ghi hôm nay
+      const bk = d.when === 'book' ? await DB.prepare('SELECT MAX(t2) t2 FROM bookings WHERE oid = ?').bind(w.id).first() : null; if (bk && !can(u, 'refund')) throw new Stop(403, 'Chỉ quản lý ghi bill lùi ngày được');
+      const mk = (fix) => createOrder(env, u, { id: w.id, store: w.store, ch: w.ch, tag: w.name, ...(bk?.t2 ? { back: true, at: Math.min(bk.t2, Date.now()) } : {}), ...(w.phone ? { client: { phone: w.phone, name: w.name } } : {}), discount: w.discount || 0, mode, given: w.total, total: w.total, memo: w.memo, fix, lines: JSON.parse(w.lines || '[]').map((l) => ({ item: l.item, name: l.name, size: l.size || null, tops: l.tops || [], note: l.note || '', qty: l.qty, unit: l.unit, ...(l.cut ? { cut: l.cut } : {}) })) });
       let order; try { order = await mk(false); } catch (e) { if (!(e instanceof Stop && e.status === 409 && e.extra?.price && can(u, 'refund'))) throw e; order = await mk(true); }
       await stockSoft(DB, [order.id]); try { await einvQueue(env, order.id); } catch (e) { console.error('einv', e?.message); } return json({ order });
     }
