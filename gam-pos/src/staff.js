@@ -121,6 +121,14 @@ export async function staffRoute(key, b, c, u, url, h) {
   // Một nhân viên có thể thuộc nhiều công ty: users.company là danh sách mã công ty cách nhau bằng dấu phẩy
   const cosOf = (x) => (x?.company ? String(x.company).split(',').filter(Boolean) : []), myCos = cosOf(u);
   const mine = boss(u) ? '' : u.store || u.company, inMine = (x) => !mine || (u.store ? x?.store === u.store : cosOf(x).some((c) => myCos.includes(c)));
+  // Khách trả đủ 100% lúc đặt (cọc = tổng): ghi bill ngay hôm nay theo hình thức đã nhận, như bấm Thu đủ; đặt phòng vẫn nằm trên lịch
+  const fullBill = async (oid, mode) => {
+    const w = await DB.prepare('SELECT * FROM web_orders WHERE id = ?').bind(oid).first(); if (!w || (await DB.prepare('SELECT 1 FROM orders WHERE id = ? AND refund_at IS NULL').bind(oid).first())) return;
+    const mk = (fix) => h.createOrder(env, u, { id: w.id, store: w.store, ch: w.ch, tag: w.name, ...(w.phone ? { client: { phone: w.phone, name: w.name } } : {}), discount: w.discount || 0, mode, given: w.total, total: w.total, memo: w.memo, fix, lines: JSON.parse(w.lines || '[]').map((l) => ({ item: l.item, name: l.name, size: l.size || null, tops: l.tops || [], note: l.note || '', qty: l.qty, unit: l.unit, ...(l.cut ? { cut: l.cut } : {}) })) });
+    let o; try { o = await mk(false); } catch (e) { if (!(e instanceof Stop && e.status === 409 && e.extra?.price)) throw e; o = await mk(true); }
+    await DB.prepare('UPDATE web_orders SET deposit = 0, dep_mode = \'\' WHERE id = ?').bind(oid).run(); // đã thành bill, không còn là cọc
+    return o;
+  };
   const own = async (uid) => { if (mine && !inMine(await DB.prepare('SELECT store, company FROM users WHERE id = ?').bind(uid).first())) throw new Stop(403, 'Bạn chỉ quản lý nhân viên của cửa hàng hoặc công ty mình'); };
   // Điểm tháng: 100 cộng các điểm chưa bị bỏ, kẹp trong 100..200
   const scoreOf = (rows) => Math.max(100, Math.min(200, 100 + rows.filter((r) => r.st !== 'void').reduce((n, r) => n + r.pts, 0)));
@@ -600,6 +608,7 @@ export async function staffRoute(key, b, c, u, url, h) {
         DB.prepare("INSERT INTO web_orders (id, store, day, no, at, ch, name, phone, lines, discount, cuts, total, memo, pay, st, by, deposit, dep_mode, dep_at, dep_by) VALUES (?1, ?2, ?3, (SELECT COALESCE(MAX(no), 0) + 1 FROM web_orders WHERE store = ?2 AND day = ?3), ?4, 'booking', ?5, ?6, ?7, ?11, ?12, ?8, ?9, 'cash', 'ok', ?10, ?13, ?14, ?15, ?16)").bind(oid, sto, today, now, name, phone, JSON.stringify(lines), listTotal - off, 'Quản lý đặt', u.name, off, JSON.stringify(cuts), dep, dep ? depMode : '', dep ? now : null, dep ? u.name : ''),
         ...lines.map((l) => DB.prepare('INSERT INTO bookings (id, oid, store, item, name, day, t1, t2, at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)').bind(crypto.randomUUID(), oid, sto, l.item, l.name, d.day, t1, t2, now)),
       ]);
+      if (dep && dep >= listTotal - off) await fullBill(oid, depMode); // cọc đủ 100% = thu đủ: ghi bill hôm nay luôn
       return json({ ok: true, id: oid });
     }
     // Nhận (hoặc sửa) tiền cọc của một đặt phòng chưa thu tiền: khách cọc sau khi đặt, hay đặt trên web rồi tới cọc
@@ -611,7 +620,8 @@ export async function staffRoute(key, b, c, u, url, h) {
       const dep = Number(d.deposit) || 0, depMode = ['cash', 'transfer'].includes(d.dep_mode) ? d.dep_mode : 'cash';
       if (!Number.isInteger(dep) || dep < 0 || dep > w.total) throw bad('Tiền cọc không được quá tổng tiền');
       await DB.prepare('UPDATE web_orders SET deposit = ?2, dep_mode = ?3, dep_at = ?4, dep_by = ?5 WHERE id = ?1').bind(w.id, dep, dep ? depMode : '', dep ? Date.now() : null, dep ? u.name : '').run();
-      return json({ ok: true });
+      if (dep >= w.total) await fullBill(w.id, depMode); // cọc đủ 100% = thu đủ: ghi bill hôm nay, đặt phòng vẫn giữ chỗ
+      return json({ ok: true, billed: dep >= w.total });
     }
     // ---- Cho thuê tháng: phòng/tầng của toà nhà cho thuê dài hạn. Hợp đồng = bên thuê + phòng + giá/tháng; mỗi tháng bấm Thu tiền → một bill kênh 'lease', có thông tin công ty để xuất hoá đơn ----
     case 'GET /leases': {

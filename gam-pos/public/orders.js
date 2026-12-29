@@ -167,11 +167,13 @@ function vSvc() {
     // Lịch tuần gập lại một dòng: tuần đang xem, nút tuần trước/sau và số liệu tuần; bấm mũi tên mới đổ lịch ra
     const wkHead = `<b class="fst">${L('Lịch tuần')} · ${dayName(days[0])} – ${dayName(days[6])}</b><button class="btn sm" id="wkp" aria-label="${L('Tuần trước')}">‹</button><button class="btn sm" id="wkn" aria-label="${L('Tuần sau')}">›</button>${SVW ? `<button class="btn sm" id="wk0">${L('Tuần này')}</button>` : ''}`;
     // Trong hộp gập: lịch tuần, rồi Sắp tới và Đã qua chưa chốt ngay dưới
-    const lists = `<h3>${L('Sắp tới')}</h3>${grid(cols, next.map(row), L('Chưa có đặt phòng nào sắp tới'))}${past.length ? `<h3>${L('Đã qua, chưa chốt')}</h3>${grid(cols, past.map(row), '')}` : ''}`;
-    const cal = foldSec('svcal', wkHead, calGrid + lists, [[L('Đặt chỗ trong tuần'), ok.length, L('{0} giờ phòng', Math.round(hrs * 10) / 10)], ['GMV', money(ok.reduce((n, r) => n + r.total, 0)), L('giá trị đơn đã đặt')], [L('Đã thu'), money(paid.reduce((n, r) => n + r.total, 0)), L('{0} đơn thu ngân đã nhận', paid.length)], [L('Huỷ'), wkO.length - ok.length, L('đơn trong tuần')]]);
+    // Sắp tới (và Đã qua chưa chốt) luôn hiện ngay dưới tiêu đề, trên hộp Lịch tuần: đây là danh sách làm việc hằng ngày, gập vào thì khuất
+    const colsAs = (t) => [[t, 'k'], ...cols.slice(1)]; // tên bảng nằm ngay ở cột đầu, không thêm tiêu đề rời
+    const lists = `<div class="svup">${grid(colsAs(L('Đặt phòng sắp tới')), next.map(row), L('Chưa có đặt phòng nào sắp tới'))}${past.length ? grid(colsAs(L('Đã qua, chưa chốt')), past.map(row), '') : ''}</div>`;
+    const cal = foldSec('svcal', wkHead, calGrid, [[L('Đặt chỗ trong tuần'), ok.length, L('{0} giờ phòng', Math.round(hrs * 10) / 10)], ['GMV', money(ok.reduce((n, r) => n + r.total, 0)), L('giá trị đơn đã đặt')], [L('Đã thu'), money(paid.reduce((n, r) => n + r.total, 0)), L('{0} đơn thu ngân đã nhận', paid.length)], [L('Huỷ'), wkO.length - ok.length, L('đơn trong tuần')]]);
     // Một trang: trên là thuê theo giờ (lịch tuần, đơn khách), giữa là thuê theo tháng (hợp đồng), dưới cùng là lịch sử kèm báo cáo theo tháng. Mỗi phần chỉ hiện khi có quán bật loại đó (Thiết lập › Cửa hàng)
     const inS = (s) => s.active && inCo(s) && (!pickedStore() || s.id === SH), hourOn = D.stores.some((s) => inS(s) && s.booking), monthOn = D.stores.some((s) => inS(s) && s.lease);
-    const hourPart = hourOn ? `<h2 class="sec">${L('Thuê theo giờ')}</h2>${cal}` : '';
+    const hourPart = hourOn ? `<h2 class="sec">${L('Thuê theo giờ')}</h2>${lists}${cal}` : '';
     const monthPart = monthOn ? `<h2 class="sec">${L('Thuê theo tháng')}</h2><div id="leases"></div>` : '';
     const histPart = can(user, 'report') ? `<h2 class="sec hf"><span>${L('Lịch sử đặt phòng')}</span><span id="svpf" class="flt"></span></h2><div id="svpay"></div>` : '';
     const renters = D.stores.filter((s) => s.active && (s.booking || s.lease)).length; // chỉ một quán cho thuê thì khỏi thanh lọc quán

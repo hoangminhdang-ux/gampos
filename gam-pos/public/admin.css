@@ -342,3 +342,4 @@ h2.sec.hf{display:flex;align-items:center;justify-content:space-between;gap:12px
 .pnl td{vertical-align:middle}.pnl td.k{font-weight:400;font-size:15px;line-height:1.25}.pnl td.k .tk{display:block;font:inherit;line-height:inherit;text-align:left;color:inherit}.pnl td.k .lab{display:inline;margin:0;color:var(--ink);font-weight:400;font-size:15px;letter-spacing:0;text-transform:none}.pnl td.k .lab b{font-weight:600}.pnl tr[data-fr]{cursor:pointer}
 .fsec .fsb h3{margin:16px 0 8px}.fsec .fsb .svcal{margin:0}
 .fsec .fsb .svcal,.fsec .fsb .tb{border:0;border-radius:0;box-shadow:none;background:transparent;margin:0}.fsec .fsb .tb thead th{box-shadow:none;background:transparent;border-bottom:1px solid var(--line)}.fsec .fsb h3{margin:0;padding:14px 0 8px;border-top:1px solid var(--line)}.fsec .fsb .svcal+h3{margin-top:10px}.fsec .fsb p.mut{margin:0 0 8px}
+.svup{margin:0 0 14px}.svup h3{margin:0 0 8px;font-size:15px}.svup .tb{margin-bottom:10px}
