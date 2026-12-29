@@ -152,6 +152,18 @@ function toast(msg, bad) {
   setTimeout(() => t.remove(), bad ? 5000 : 2200);
 }
 
+// Menu ⋯ dùng chung (đầu trang, chân popup): các nút ít dùng và nút xoá nằm trong đó
+const DOTS = '<svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="5" cy="12" r="1.900"/><circle cx="12" cy="12" r="1.900"/><circle cx="19" cy="12" r="1.900"/></svg>';
+const moreBtnHtml = (inner = '') => `<span class="mw"><button type="button" class="btn sm ib dots" data-more aria-haspopup="menu" aria-label="${L('Thêm lựa chọn')}" title="${L('Thêm lựa chọn')}">${DOTS}</button><span class="mmenu" popover>${inner}</span></span>`;
+document.addEventListener('click', (e) => {
+  const b = e.target.closest?.('[data-more]'), m = b ? b.nextElementSibling : e.target.closest?.('.mmenu'); if (!m) return;
+  if (!b) { if (e.target.closest('button, a')) m.hidePopover(); return; }
+  if (b.was) { b.was = false; if (m.matches(':popover-open')) m.hidePopover(); return; } // bấm lại ⋯ khi menu đang mở thì đóng
+  m.showPopover(); const r = b.getBoundingClientRect(), w = m.offsetWidth, h = m.offsetHeight;
+  m.style.left = Math.max(8, Math.min(r.left < innerWidth / 2 ? r.left : r.right - w, innerWidth - w - 8)) + 'px'; m.style.top = (r.bottom + 6 + h > innerHeight - 8 ? Math.max(8, r.top - h - 6) : r.bottom + 6) + 'px';
+});
+document.addEventListener('pointerdown', (e) => { const b = e.target.closest?.('[data-more]'); if (b) b.was = b.nextElementSibling.matches(':popover-open'); }, true);
+const BI = { print: '<path d="M7 8V3h10v5M7 17H4V8h16v9h-3"/><path d="M7 14h10v7H7z"/>', inv: '<path d="M6 3h9l4 4v14H6z"/><path d="M9 11h7M9 15h7M9 7h3"/>', tag: '<path d="M3 12V4h8l10 10-8 8z"/><circle cx="7.500" cy="8.500" r="1.200"/>', kit: '<path d="M5 3h14v18l-3-2-2 2-2-2-2 2-2-2-3 2z"/><path d="M9 8h6M9 12h6"/>' };
 // Một kiểu popup duy nhất, big là bản rộng cho form dài. buttons: [{label, cls, act(pop)}]; act ném lỗi thì hiện trong popup.
 // cls: lớp thêm cho popup, ví dụ 'wide' rộng hơn
 function popup({ title, body, buttons = [], onClose, big, cls }) {
@@ -165,9 +177,12 @@ function popup({ title, body, buttons = [], onClose, big, cls }) {
     lock(v) { pop.locked = v; $('.x', d).hidden = v; },
     buttons(list) {
       foot.innerHTML = ''; foot.hidden = !list.length;
-      for (const b of list) {
+      // Từ 3 nút trở lên trong Admin: nút xoá / huỷ vào ⋯, nút duyệt / từ chối vẫn ở ngoài. b.more: luôn vào ⋯; b.icon: nút hình (có chữ thì điện thoại chỉ hiện hình)
+      const auto = typeof MENU !== 'undefined' && list.length >= 3 && list.some((b) => !b.cls?.includes('bad')), menu = list.filter((b) => b.more || (auto && b.cls?.includes('bad') && ![L('Không duyệt'), L('Từ chối')].includes(b.label))).sort((x, y) => !!x.cls?.includes('bad') - !!y.cls?.includes('bad')), hold = menu.length ? (foot.insertAdjacentHTML('beforeend', moreBtnHtml()), $('.mmenu', foot)) : null;
+      for (const b of [...menu, ...list.filter((x) => !menu.includes(x))]) {
         const e = document.createElement('button');
-        e.className = 'btn ' + (b.cls || ''); e.textContent = b.label;
+        e.type = 'button'; e.className = 'btn ' + (b.cls || '') + (b.icon ? ' ib' + (b.text ? ' it' : '') : ''); e.textContent = b.icon ? '' : b.short || b.label; if (b.short) e.title = b.label;
+        if (b.icon) { e.innerHTML = `<svg viewBox="0 0 24 24" aria-hidden="true">${BI[b.icon]}</svg>${b.text ? `<span>${esc(b.label)}</span>` : ''}`; e.title = b.label; e.setAttribute('aria-label', b.label); }
         e.onclick = async () => {
           e.disabled = true; $('.err', main)?.remove();
           try { await b.act(pop); } catch (x) {
@@ -176,7 +191,7 @@ function popup({ title, body, buttons = [], onClose, big, cls }) {
           }
           e.disabled = false;
         };
-        foot.append(e);
+        (menu.includes(b) ? hold : foot).append(e);
       }
     },
   };
@@ -360,7 +375,7 @@ async function inboxLoad() {
   const draw = async () => { if (!INB.pop || !$('.cm', INB.pop.main)) return; try { const { msgs } = await api('GET', '/chat' + chatQ('?th=' + encodeURIComponent(INB.th))); const box = $('.cm', INB.pop.main), was = box.dataset.th === INB.th ? box.dataset.n : ''; box.dataset.n = msgs.length; box.dataset.th = INB.th; if (was === String(msgs.length) && box.children.length) return; let lastDay = ''; const dayLab = (t) => { const d = new Date(t + 7 * 36e5).toISOString().slice(0, 10), today = new Date(Date.now() + 7 * 36e5).toISOString().slice(0, 10); return d === today ? L('Hôm nay') : `${d.slice(8)}/${d.slice(5, 7)}`; }; box.innerHTML = msgs.length ? msgs.map((m) => { const d = new Date(m.at + 7 * 36e5).toISOString().slice(0, 10), sep = d !== lastDay ? `<span class="day">${dayLab(m.at)}</span>` : ''; lastDay = d; return `${sep}<div class="mg ${m.uid === (INB.data?.me || user.id) ? 'me' : ''}"><p>${esc(m.text)}</p><small>${new Date(m.at + 7 * 36e5).toISOString().slice(11, 16)}</small></div>`; }).join('') : `<p class="mut ctr">${L('Bắt đầu cuộc trò chuyện')}</p>`; box.scrollTop = box.scrollHeight; const t = (INB.data?.threads || []).find((x) => x.th === INB.th); if (t && t.unread) { t.unread = 0; inboxPoll(); } } catch {} };
   await draw(); $('.cf textarea', p.main)?.focus(); INB.mt = setInterval(draw, 8000);
 }
-const meBtn = (u, cls = '') => `<button class="btn me ${cls}" id="me" aria-haspopup="menu" aria-expanded="false"><span>${esc(u.name)}</span>${ARROW}</button>`;
+const meBtn = (u, cls = '') => `<button class="btn me ${cls}" id="me" aria-haspopup="menu" aria-expanded="false" aria-label="${esc(u.name)}"><b class="ini" aria-hidden="true">${esc(String(u.name || '?').trim().split(/\s+/).slice(-2).map((w) => w[0]).join('').toUpperCase())}</b><span>${esc(u.name)}</span>${ARROW}</button>`;
 // items: [[chữ, việc cần làm]]. Mục cuối (đăng xuất) có gạch ngăn phía trên.
 function dropMenu(btn, u, items) {
   if ($('.drop')) return $('.drop').off();
@@ -574,7 +589,7 @@ function billActs(o, after) {
   if (o.mode !== 'app' && can(user, 'pay_fix')) l.push([L('Sửa hình thức thanh toán'), () => payFix(o, after)]);
   if (!bk && can(user, 'pay_fix')) l.push([L('Đổi kênh bán'), () => chFix(o, after)]);
   if (can(user, 'void_mark', 'void')) l.push(o.wait_at ? [L('Bỏ đánh dấu chờ hủy'), async () => { await api('POST', `/orders/${o.id}/wait`, { off: true }); toast(L('Đã bỏ đánh dấu')); after(); }] : [L('Bill sai, chờ hủy'), () => markWait(o, after)]);
-  if (can(user, 'void')) l.push([L('Hủy bill'), () => voidBill(o, after)]);
+  if (can(user, 'void')) l.push([L('Hủy bill'), () => voidBill(o, after), 'bad']);
   if (!bk && Date.now() - o.at < 864e5 && can(user, 'sell')) l.push([L('Báo lại khách món xong'), async () => { try { await api('POST', `/orders/${o.id}/ring`, {}); toast(L('Đã báo lại khách')); } catch (e) { toast(e.message, true); } }]); // khách bật thông báo thì điện thoại kêu lại
   return l;
 }
