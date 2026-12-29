@@ -494,6 +494,7 @@ async function route(req, env, url, log = {}) {
       if (!to) throw bad('Không tìm thấy người nhận'); if (to.id === u.id) throw bad('Không tự nhắn cho mình được');
       const th = [u.id, to.id].sort().join('|');
       if (only(u) && !(await DB.prepare('SELECT 1 FROM msgs WHERE th = ?1 LIMIT 1').bind(th).first())) throw new Stop(403, 'Nhân viên quán chỉ trả lời tin đã nhận; quản lý nhắn trước');
+      const dup = await DB.prepare('SELECT id FROM msgs WHERE th = ?1 AND uid = ?2 AND text = ?3 AND at > ?4').bind(th, u.id, text, Date.now() - 5000).first(); if (dup) return json({ msg: { id: dup.id }, th, with: to }); // gửi trùng trong 5 giây (bấm hai lần) thì bỏ
       const m = { id: crypto.randomUUID(), th, uid: u.id, name: u.name, text, ref, at: Date.now() };
       await DB.batch([DB.prepare('INSERT INTO msgs (id, th, uid, name, text, ref, at) VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7)').bind(m.id, th, m.uid, m.name, text, ref, m.at), DB.prepare('INSERT INTO msg_seen (uid, th, at) VALUES (?1, ?2, ?3) ON CONFLICT(uid, th) DO UPDATE SET at = ?3').bind(u.id, th, m.at)]);
       await tellUser(env, to.id); return json({ msg: m, th, with: to });
