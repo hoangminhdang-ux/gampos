@@ -279,3 +279,4 @@
 -- 22bbd9f4: Admin mobile: bảng thành dòng gọn (mobCols), dòng bung tại chỗ, menu ⋯ dùng chung (popup, đầu trang), nút hình; sửa Tồn kho / Giá nguyên liệu bị ẩn số
 -- 2026-12-29 build 6b75b050: phone header, filter popup, standard forms, booking bill, iPhone fixes. No DB change.
 -- 2026-12-29 build 9316a3f8: orders paged on the server, 1-minute client cache, parallel start. No DB change.
+-- 2026-12-30 build 0c2a8d36: price per purchase unit, production slips, recipe unit fix, supplier search; migration 0107; 418 suppliers imported by the deploy page.

@@ -9,7 +9,7 @@ export const otypeOf = (ch, chans) => (ch === 'dine_in' ? 'dine_in' : ch === 'ta
 
 // ---- Sổ công thức: mọi bản (draft + active) để chọn theo giờ bán ----
 export async function loadBook(DB) {
-  const [sets, lines, ings, prices, fx, items, tops, chans] = await DB.batch(['SELECT * FROM rsets', 'SELECT * FROM rlines ORDER BY pos', 'SELECT id, code, name, kind, unit, pack, pack_name, priced, gone, stocked FROM ings', 'SELECT ing, price, from_at FROM ing_prices ORDER BY from_at, id', 'SELECT * FROM opt_fx', 'SELECT id, name, price, sizes, tops, combo, cost FROM items', 'SELECT id, name, list FROM tops', 'SELECT id, kind FROM channels'].map((s) => DB.prepare(s)));
+  const [sets, lines, ings, prices, fx, items, tops, chans] = await DB.batch(['SELECT * FROM rsets', 'SELECT * FROM rlines ORDER BY pos', 'SELECT id, code, name, kind, unit, pack, pack_name, priced, gone, stocked, batch FROM ings', 'SELECT ing, price, from_at FROM ing_prices ORDER BY from_at, id', 'SELECT * FROM opt_fx', 'SELECT id, name, price, sizes, tops, combo, cost FROM items', 'SELECT id, name, list FROM tops', 'SELECT id, kind FROM channels'].map((s) => DB.prepare(s)));
   const L = Map.groupBy(lines.results, (l) => l.rset), S = sets.results.map((s) => ({ ...s, lines: L.get(s.id) || [] })), byOwner = Map.groupBy(S.filter((s) => s.st === 'active'), (s) => s.owner);
   const I = new Map(ings.results.map((i) => [i.id, i])), P = Map.groupBy(prices.results, (p) => p.ing), F = new Map(fx.results.map((f) => [f.opt, f]));
   const IT = new Map(items.results.map((i) => [i.id, { ...i, sizes: JSON.parse(i.sizes || '[]'), tops: JSON.parse(i.tops || '[]'), combo: JSON.parse(i.combo || '[]') }])), OPT = new Map();
@@ -134,6 +134,11 @@ export async function khoRoute(key, b, c, u, url, h, x) {
   key = b ? `${key}/${b}` : key; b = c; // /api/kho/<việc>/<mã>
   const priceOK = can(u, 'cost') || can(u, 'price');
   const factor = async (ing, unit) => { const i = await DB.prepare('SELECT unit FROM ings WHERE id = ?').bind(ing).first(); if (!i) throw bad('Mã hàng không tồn tại'); if (!unit || unit === i.unit) return 1; const f = await DB.prepare('SELECT factor FROM ing_units WHERE ing = ? AND unit = ?').bind(ing, unit).first(); if (!f) throw bad(`Đơn vị ${unit} chưa có quy đổi cho mã này`); return f.factor; };
+  // Mã còn trong công thức đang chạy thì chưa ngưng được, ghi rõ món nào để người dùng biết chỗ sửa
+  const freeToStop = async (iid) => {
+    const { results: l } = await DB.prepare("SELECT DISTINCT COALESCE(i.name, g.name, 'Topping') name FROM rlines l JOIN rsets s ON s.id = l.rset LEFT JOIN items i ON i.id = s.owner LEFT JOIN ings g ON g.id = s.owner WHERE l.ing = ? AND s.st = 'active' AND (s.to_at IS NULL OR s.to_at > ?)").bind(iid, now).all();
+    if (l.length) throw new Stop(409, `Mã đang dùng trong công thức: ${l.slice(0, 5).map((r) => r.name).join(', ')}${l.length > 5 ? ` và ${l.length - 5} món khác` : ''}. Bỏ khỏi công thức trước rồi mới tắt`);
+  };
   switch (key) {
     // ---- Danh mục, giá, công thức, option: một lần tải cho màn hình admin ----
     case 'GET /kho': {
@@ -166,14 +171,19 @@ export async function khoRoute(key, b, c, u, url, h, x) {
       if (old && old.unit !== unit && (await DB.prepare('SELECT 1 FROM ledger WHERE ing = ? LIMIT 1').bind(iid).first())) throw new Stop(409, 'Mã này đã có số trong sổ kho nên không đổi được đơn vị kho');
       const units = list(d.units || [], 10, (r) => ({ unit: str(r.unit, 20, 'Tên đơn vị').trim(), factor: num(r.factor, 'Quy đổi', false) })).filter((r) => r.unit !== unit);
       if (new Set(units.map((r) => r.unit)).size !== units.length) throw bad('Mỗi đơn vị quy đổi chỉ ghi một dòng');
+      // Đơn vị đo chuẩn thì số quy đổi là cố định: 1 kg = 1.000 g, 1 lít = 1.000 ml. Gõ nhầm làm giá và công thức lệch 1.000 lần
+      for (const r of units) if ((unit === 'g' && /^kg$/i.test(r.unit)) || (unit === 'ml' && /^(l|lít|lit)$/i.test(r.unit))) if (r.factor !== 1000) throw bad(`1 ${r.unit} phải bằng 1.000 ${unit}, đang ghi ${r.factor}`);
+      const batch = kind === 'own' && d.batch ? num(d.batch, 'Sản lượng một mẻ', false) : 0;
       const pk = kind === 'prep' ? num(d.pack, 'Sản lượng một mẻ', false) : units[0]?.factor || 1, gone = d.gone ? 1 : 0, grp = d.grp ? id(d.grp) : '';
       if (grp && !(await DB.prepare('SELECT 1 FROM ing_groups WHERE id = ? AND gone = 0').bind(grp).first())) throw bad('Nhóm không còn, chọn nhóm khác');
-      if (gone && (await DB.prepare("SELECT 1 FROM rlines l JOIN rsets s ON s.id = l.rset WHERE l.ing = ? AND s.st = 'active' AND (s.to_at IS NULL OR s.to_at > ?) LIMIT 1").bind(iid, now).first())) throw new Stop(409, 'Mã đang có trong công thức đang chạy, bỏ khỏi công thức trước rồi mới ngưng dùng');
-      await DB.batch([DB.prepare('INSERT INTO ings (id, name, kind, unit, pack, pack_name, low, sup, code, gone, grp, stocked) VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12) ON CONFLICT(id) DO UPDATE SET name = ?2, kind = ?3, unit = ?4, pack = ?5, pack_name = ?6, low = ?7, sup = ?8, code = ?9, gone = ?10, grp = ?11, stocked = ?12')
-        .bind(iid, name, kind, unit, pk, kind === 'prep' ? 'mẻ' : units[0]?.unit || '', num(d.low || 0), opt(d.sup, 40), code, gone, grp, kind === 'prep' && d.stocked ? 1 : 0),
+      if (gone) await freeToStop(iid);
+      await DB.batch([DB.prepare('INSERT INTO ings (id, name, kind, unit, pack, pack_name, low, sup, code, gone, grp, stocked, batch) VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12, ?13) ON CONFLICT(id) DO UPDATE SET name = ?2, kind = ?3, unit = ?4, pack = ?5, pack_name = ?6, low = ?7, sup = ?8, code = ?9, gone = ?10, grp = ?11, stocked = ?12, batch = ?13')
+        .bind(iid, name, kind, unit, pk, kind === 'prep' ? 'mẻ' : units[0]?.unit || '', num(d.low || 0), opt(d.sup, 40), code, gone, grp, kind === 'prep' && d.stocked ? 1 : 0, batch),
         DB.prepare('DELETE FROM ing_units WHERE ing = ?').bind(iid), ...units.map((r) => DB.prepare('INSERT INTO ing_units (ing, unit, factor) VALUES (?, ?, ?)').bind(iid, r.unit, r.factor))]);
       return done();
     }
+    // Bật / tắt nhanh ngay trên danh sách Nguyên liệu
+    case 'POST /kho/ingoff': { need(u, 'catalog'); const iid = id(b), gone = (await body()).gone ? 1 : 0; if (gone) await freeToStop(iid); await DB.prepare('UPDATE ings SET gone = ?2 WHERE id = ?1').bind(iid, gone).run(); return done(); }
     // Không xóa mã đã có trong sổ kho hoặc công thức, chỉ ngưng dùng
     case 'DELETE /kho/ing': {
       need(u, 'catalog'); const iid = id(b);
@@ -194,10 +204,10 @@ export async function khoRoute(key, b, c, u, url, h, x) {
       return json({ ok: true, per });
     }
     case 'GET /kho/prices': { need(u, 'price', 'cost'); return json({ rows: (await DB.prepare('SELECT * FROM ing_prices WHERE ing = ? ORDER BY from_at DESC, id DESC LIMIT 100').bind(id(b)).all()).results }); }
-    // Sửa giá hàng loạt: mỗi dòng giá theo đơn vị kho, hiệu lực từ bây giờ
+    // Sửa giá hàng loạt: giá theo đơn vị kho hoặc đơn vị mua (hộp, kg…), máy chia ra đơn vị kho; hiệu lực từ bây giờ
     case 'PUT /kho/prices': {
-      need(u, 'price'); const rows = list((await body()).rows, 500, (r) => ({ ing: id(r.ing), price: num(r.price, 'Giá') }));
-      await DB.batch(rows.flatMap((r) => [DB.prepare('INSERT INTO ing_prices (ing, price, from_at, in_price, in_unit, by, at) SELECT id, ?2, ?3, ?2, unit, ?4, ?3 FROM ings WHERE id = ?1 AND kind <> \'prep\'').bind(r.ing, r.price, now, u.name), DB.prepare("UPDATE ings SET cost = ?2, priced = 1 WHERE id = ?1 AND kind <> 'prep'").bind(r.ing, r.price)]));
+      need(u, 'price'); const rows = list((await body()).rows, 500, (r) => ({ ing: id(r.ing), price: num(r.price, 'Giá'), unit: opt(r.unit, 20) })); for (const r of rows) r.per = r.price / (await factor(r.ing, r.unit));
+      await DB.batch(rows.flatMap((r) => [DB.prepare('INSERT INTO ing_prices (ing, price, from_at, in_price, in_unit, by, at) SELECT id, ?2, ?3, ?5, CASE WHEN ?6 = \'\' THEN unit ELSE ?6 END, ?4, ?3 FROM ings WHERE id = ?1 AND kind <> \'prep\'').bind(r.ing, r.per, now, u.name, r.price, r.unit), DB.prepare("UPDATE ings SET cost = ?2, priced = 1 WHERE id = ?1 AND kind <> 'prep'").bind(r.ing, r.per)]));
       return done();
     }
     // ---- Công thức: lưu nháp (một ô: owner x phần x size x nóng/đá x loại đơn) ----
@@ -306,17 +316,23 @@ export async function khoRoute(key, b, c, u, url, h, x) {
       else for (const r of m.values()) w.push(ins(DB, { k: `${kind.toLowerCase()}:${mid}:${r.ing}`, at: now, store: s, ing: r.ing, qty: -r.qty, cost: B.priceAt(r.ing, now), kind, src: 'waste', src_id: mid, rset: r.rset, by: u.name, note }));
       await DB.batch(w); return done();
     }
-    // ---- Sản xuất (bếp tổng): một phiếu = một thành phẩm × số mẻ; trừ nguyên liệu theo công thức đang hiệu lực, cộng thành phẩm theo giá vốn thật, ghi giá mới cho thành phẩm ----
+    // ---- Sản xuất: thành phẩm là hàng tự làm (own) hoặc đồ pha sẵn có nhập kho. Trừ đúng nguyên liệu thực dùng (sửa được so với công thức chuẩn),
+    // cộng thành phẩm theo số thực tế. Giá một đơn vị = tổng tiền nguyên liệu ÷ số thực tế, ghi thành giá mới của thành phẩm ----
     case 'POST /kho/make': {
-      need(u, 'stock'); const d = await body(), s = await shop(d.store), ing = id(d.ing), n = num(d.batches, 'Số mẻ', false), note = opt(d.note, 200), B = await loadBook(DB), i = B.ings.get(ing);
-      if (!i || i.kind !== 'prep' || !i.stocked) throw bad('Chọn thành phẩm có đánh dấu nhập kho'); const set = B.pick(ing, 'ing', '', '', '', now); if (!set || !set.lines.length) throw bad('Thành phẩm chưa có công thức mẻ');
+      need(u, 'stock'); const d = await body(), s = await shop(d.store), ing = id(d.ing), n = num(d.batches || 1, 'Số mẻ', false), note = opt(d.note, 200), B = await loadBook(DB), i = B.ings.get(ing);
+      if (!i || i.gone || !(i.kind === 'own' || (i.kind === 'prep' && i.stocked))) throw bad('Chọn thành phẩm'); const set = B.pick(ing, 'ing', '', '', '', now), std = set?.lines.length ? (i.kind === 'own' ? i.batch : i.pack || 1) * n : 0;
+      const used = d.lines ? list(d.lines, 60, (l) => ({ ing: id(l.ing), qty: num(l.qty, 'Số lượng', false), unit: opt(l.unit, 20) })) : (set?.lines || []).map((z) => ({ ing: z.ing, qty: z.qty * n }));
+      if (!used.length) throw bad('Nhập nguyên liệu đã dùng'); if (new Set(used.map((l) => l.ing)).size !== used.length) throw bad('Mỗi mã chỉ ghi một dòng, cộng dồn số lượng vào một dòng');
+      const out = d.out ? num(d.out, 'Thành phẩm thực tế', false) * (await factor(ing, d.out_unit)) : std; if (!(out > 0)) throw bad('Nhập số thành phẩm thực tế');
       const mid = crypto.randomUUID(), lines = [], w = []; let total = 0, miss = [];
-      for (const z of set.lines) { const qty = z.qty * n, cost = B.priceAt(z.ing, now); if (cost == null) miss.push(B.ings.get(z.ing)?.name || z.ing); total += qty * (cost || 0); lines.push({ ing: z.ing, qty, cost: cost || 0 }); w.push(ins(DB, { k: `mk:${mid}:${z.ing}`, at: now, store: s, ing: z.ing, qty: -qty, cost, kind: 'PRODUCE_OUT', src: 'make', src_id: mid, rset: set.id, by: u.name, note })); }
+      const m = new Map(); // đồ pha sẵn không có tồn riêng thì bung về nguyên liệu gốc
+      for (const z of used) { if (!B.ings.has(z.ing) || z.ing === ing) throw bad('Nguyên liệu không hợp lệ'); for (const r of B.raw(z.ing, z.qty * (await factor(z.ing, z.unit)), now)) m.set(r.ing, (m.get(r.ing) || 0) + r.qty); }
+      for (const [k, qty] of m) { const cost = B.priceAt(k, now); if (cost == null) miss.push(B.ings.get(k)?.name || k); total += qty * (cost || 0); lines.push({ ing: k, qty, cost: cost || 0 }); w.push(ins(DB, { k: `mk:${mid}:${k}`, at: now, store: s, ing: k, qty: -qty, cost, kind: 'PRODUCE_OUT', src: 'make', src_id: mid, rset: set?.id || '', by: u.name, note })); }
       if (miss.length && !d.sure) return json({ confirm: true, miss });
-      const out = (i.pack || 1) * n, per = out ? total / out : 0;
-      w.push(ins(DB, { k: `mk:${mid}:out`, at: now, store: s, ing, qty: out, cost: per, kind: 'PRODUCE_IN', src: 'make', src_id: mid, rset: set.id, by: u.name, note }));
-      w.push(DB.prepare('INSERT INTO ing_prices (ing, price, from_at, in_price, in_unit, by, at, note) VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?3, ?7)').bind(ing, per, now, per * (i.pack || 1), 'mẻ', u.name, 'Phiếu sản xuất ' + mid.slice(0, 8)));
-      w.push(DB.prepare('INSERT INTO prods (id, day, store, ing, batches, qty, cost, lines, note, by, at) VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11)').bind(mid, h.dayOf(now), s, ing, n, out, R(total), JSON.stringify(lines), note, u.name, now));
+      const per = total / out, pk = i.pack || 1, pn = i.kind === 'own' ? i.pack_name || i.unit : 'mẻ';
+      w.push(ins(DB, { k: `mk:${mid}:out`, at: now, store: s, ing, qty: out, cost: per, kind: 'PRODUCE_IN', src: 'make', src_id: mid, rset: set?.id || '', by: u.name, note }));
+      w.push(DB.prepare('INSERT INTO ing_prices (ing, price, from_at, in_price, in_unit, by, at, note) VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?3, ?7)').bind(ing, per, now, per * pk, pn, u.name, 'Phiếu sản xuất ' + mid.slice(0, 8)), DB.prepare('UPDATE ings SET cost = ?2, priced = 1 WHERE id = ?1').bind(ing, per));
+      w.push(DB.prepare('INSERT INTO prods (id, day, store, ing, batches, qty, cost, lines, note, by, at, std) VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12)').bind(mid, h.dayOf(now), s, ing, n, out, R(total), JSON.stringify(lines), note, u.name, now, std));
       await DB.batch(w); return json({ ok: true, id: mid, qty: out, cost: R(total) });
     }
     case 'GET /kho/prods': { need(u, 'stock'); const [f, t] = range(); const { results } = await DB.prepare('SELECT * FROM prods WHERE day BETWEEN ?1 AND ?2 AND store IN (SELECT value FROM json_each(?3)) ORDER BY day DESC, at DESC').bind(f, t, JSON.stringify(await sids())).all(); return json({ rows: results.map((r) => ({ ...r, lines: JSON.parse(r.lines) })) }); }
