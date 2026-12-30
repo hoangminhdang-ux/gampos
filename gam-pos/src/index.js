@@ -13,7 +13,7 @@ import { meposRoute, tick as meposTick } from './mepos.js';
 import { appsSave, appsPublic } from './apps.js';
 import { grabRoute, appHook } from './grab.js';
 import { voucherRoute, voucherLoad } from './voucher.js';
-import { einvRoute, einvQueue, einvCancel, einvOf, einvTick, einvSave, einvPublic, parseBuyer, EvErr, EINV_DUE, upsertBuyer } from './einv.js';
+import { einvRoute, einvPay, einvQueue, einvCancel, einvOf, einvTick, einvSave, einvPublic, parseBuyer, EvErr, EINV_DUE, upsertBuyer } from './einv.js';
 
 const CFG = { brand_sold: '{}', vat_plan: '[{"from":"2025-07-01","rate":8},{"from":"2027-01-01","rate":10}]', shop: 'GAMPOS', hello: 'Chúc bạn một ca làm thật vui! Chấm công, xem lịch ca và phục vụ khách, tất cả ở đây.', ot_pay: '30000', xfer_markup: '3', cut_max: '50', partner_cats: '', cit_rate: '20', whys: 'Sắp hết hạn, Món bị lỗi, Chăm sóc khách, Khách quen', ot_whys: 'Đông khách, Thay người nghỉ, Đóng cửa trễ, Chuẩn bị hàng', off_whys: 'Bị ốm, Việc gia đình, Lịch học, Việc cá nhân', exp_whys: 'Tiền thuê, Tiền điện, Tiền nước, Internet, Sửa chữa, Quảng cáo, Vật dụng, Phí quản lý, Khác', till_peek: '1', app_off: '1', web_pct: '0', web_cap: '0' }; // web_pct: chương trình có sẵn cho khách tự đặt trên app khách, % giảm cả đơn (0 là tắt), web_cap: giảm tối đa // app_off 1: thu ngân được nhập số giảm app (Grab, ShopeeFood, Be) báo trên từng đơn // till_peek 1: thu ngân xem được số két phải có trước khi đếm, 0: đếm mù
 const dayOf = (ms) => new Date(ms + 7 * 3600000).toISOString().slice(0, 10); // giờ Việt Nam
@@ -165,7 +165,7 @@ const KHO_ACTS = {
     need(u, 'pay_fix'); const o = await env.DB.prepare('SELECT id, day, mode, refund_at FROM orders WHERE id = ?').bind(oid).first();
     if (!o || o.refund_at) throw new Stop(409, 'Đơn không tồn tại hoặc đã hủy'); if (!MODES.includes(d.to)) throw bad('Chọn hình thức thanh toán'); if (d.to === o.mode) return { ok: true };
     await env.DB.batch([env.DB.prepare('UPDATE orders SET mode = ? WHERE id = ?').bind(d.to, oid), env.DB.prepare('INSERT INTO pay_log (oid, day, from_mode, to_mode, by, at, note) VALUES (?, ?, ?, ?, ?, ?, ?)').bind(oid, o.day, o.mode, d.to, u.name, Date.now(), opt(d.note, 200))]);
-    return { ok: true };
+    await einvPay(env, oid).catch((e) => console.error('einv', e?.message)); return { ok: true };
   },
   // Đổi kênh bán của bill đã thanh toán (vd bill nhập tạm vào kênh Khác). Tiền bill giữ nguyên, kho không đổi. Ghi vào pay_log để còn dấu vết
   async chfix(env, u, oid, d) {
@@ -208,7 +208,7 @@ const KHO_ACTS = {
     for (const x of want) {
       const l = lines[x.line]; if (!l || !(x.n > 0)) continue; const used = done.get(x.line) || new Set(), free = []; for (let k = 0; k < l.qty && free.length < x.n; k++) if (!used.has(String(k))) free.push(k);
       if (!free.length) continue; const pk = lineUse(B, { ...l, qty: 1 }, 'takeaway', o.at, 'pack');
-      let c = 0; for (const k of free) for (const p of pk.use) { const cost = B.priceAt(p.ing, o.at); c += cost == null ? 0 : p.qty * cost; w.push(env.DB.prepare('INSERT OR IGNORE INTO ledger (k, at, made, store, ing, qty, cost, kind, src, src_id, line, rset, by) VALUES (?, ?, ?, ?, ?, ?, ?, \'SALE\', \'switch\', ?, ?, ?, ?)').bind(`switch:${oid}:${x.line}:${k}:${p.ing}`, o.at, now, o.store, p.ing, -p.qty, cost, oid, x.line, p.rset, u.name)); }
+      let c = 0; for (const k of free) for (const p of pk.use) { const cost = B.priceAt(p.ing, o.at, o.store); c += cost == null ? 0 : p.qty * cost; w.push(env.DB.prepare('INSERT OR IGNORE INTO ledger (k, at, made, store, ing, qty, cost, kind, src, src_id, line, rset, by) VALUES (?, ?, ?, ?, ?, ?, ?, \'SALE\', \'switch\', ?, ?, ?, ?)').bind(`switch:${oid}:${x.line}:${k}:${p.ing}`, o.at, now, o.store, p.ing, -p.qty, cost, oid, x.line, p.rset, u.name)); }
       w.push(DB.prepare('UPDATE sale_costs SET pack_cost = pack_cost + ? WHERE oid = ? AND line = ?').bind(c, oid, x.line)); added += free.length;
     }
     if (!added) throw new Stop(409, 'Các ly này đã đổi sang mang đi rồi'); await DB.batch(w); return { ok: true, n: added };
@@ -778,6 +778,7 @@ async function route(req, env, url, log = {}) {
       if (on && env.PLAN?.stores && (await DB.prepare('SELECT COUNT(*) n FROM stores WHERE active = 1 AND id <> ?').bind(sid).first()).n >= env.PLAN.stores) throw new Stop(402, `Gói đang dùng có tối đa ${env.PLAN.stores} quán. Liên hệ GAMPOS để nâng gói`);
       const was = (await DB.prepare('SELECT name FROM stores WHERE id = ?').bind(sid).first())?.name;
       await DB.prepare('INSERT INTO stores (id, name, address, phone, active, channels, company, printer, paper, ticket, drawer, pkey, open, close, tprinter, tpaper, tkey, web, tlate, tables, pos, net, full, bill, booking, city, depot, partner, grab_id, grab_mid, shopee_id, lease, wifi, wifi_pass) VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12, ?13, ?14, ?15, ?16, ?17, ?18, ?19, ?20, (SELECT COUNT(*) FROM stores), ?21, ?22, ?23, ?24, ?25, ?26, ?27, ?28, ?29, ?30, ?31, ?32, ?33) ON CONFLICT(id) DO UPDATE SET lease = ?31, wifi = ?32, wifi_pass = ?33, grab_id = ?28, grab_mid = ?29, shopee_id = ?30, bill = ?23, booking = ?24, city = ?25, depot = ?26, partner = ?27, name = ?2, address = ?3, phone = ?4, active = ?5, channels = ?6, company = ?7, printer = ?8, paper = ?9, ticket = ?10, drawer = ?11, open = ?13, close = ?14, tprinter = ?15, tpaper = ?16, web = ?18, tlate = ?19, tables = ?20, full = ?22, perr = CASE WHEN net <> ?21 THEN substr(perr, 1, 0) ELSE perr END, net = ?21').bind(sid, name, opt(d.address, 120), opt(d.phone, 20), on, JSON.stringify(chs), company, bit(d.printer), paper, bit(d.ticket), bit(d.drawer), printKey(), open, close, bit(d.tprinter), d.tpaper === '40' ? '40' : '58', printKey(), bit(d.web), d.tlate === '0' || d.tlate === false ? 0 : d.tlate === '2' ? 2 : 1, (() => { const t = Number(d.tables || 0); if (!(Number.isInteger(t) && t >= 0 && t <= 200)) throw bad('Số bàn từ 0 đến 200'); return t; })(), (() => { const v = String(d.net || '').trim(); if (v && !netTarget(v)) throw bad('Địa chỉ máy in Wi‑Fi chưa đúng, ví dụ 113.161.20.5:39100'); return v.toLowerCase(); })(), opt(d.full, 60).trim(), ['qr', 'both'].includes(d.bill) ? d.bill : 'print', bit(d.booking), opt(d.city, 40).trim(), bit(d.depot), bit(d.partner), (() => { const v = opt(d.grab_id, 40).trim(); if (v && !/^[A-Za-z0-9\-]{4,40}$/.test(v)) throw bad('Mã quán Grab dạng 5-C8ATRFJWJCDDAN (lấy từ địa chỉ trang Grab Merchant)'); return v; })(), opt(d.grab_mid, 40).trim(), opt(d.shopee_id, 40).trim(), bit(d.lease), opt(d.wifi, 40).trim(), opt(d.wifi_pass, 40).trim()).run();
+      if (d.einv_from !== undefined) { const f = String(d.einv_from || ''); if (f && !/^\d{4}-\d{2}-\d{2}$/.test(f)) throw bad('Ngày bắt đầu hoá đơn điện tử không đúng'); await DB.prepare('UPDATE stores SET einv_from = ?2 WHERE id = ?1').bind(sid, f).run(); }
       if (was === undefined) await DB.prepare("INSERT INTO shifts (id, name, t1, t2, store, need, icon) SELECT lower(hex(randomblob(16))), name, t1, t2, ?1, need, icon FROM shifts WHERE gone = 0 AND store = (SELECT id FROM stores WHERE id <> ?1 ORDER BY pos, name LIMIT 1)").bind(sid).run(); // cửa hàng mới có sẵn các ca của cửa hàng đầu tiên
       // Quán mới có sẵn một tài khoản thu ngân; đổi tên quán thì tên tài khoản đổi theo
       await DB.batch([addTills(DB), DB.prepare('UPDATE users SET name = ?2 WHERE role = ?3 AND store = ?1 AND name = ?4').bind(sid, 'Cashier ' + name, TILL, 'Cashier ' + was), DB.prepare("UPDATE users SET company = CASE WHEN role = ?3 OR company = '' THEN ?2 WHEN instr(',' || company || ',', ',' || ?2 || ',') > 0 THEN company ELSE company || ',' || ?2 END WHERE store = ?1").bind(sid, company, TILL)]);
@@ -879,10 +880,10 @@ async function route(req, env, url, log = {}) {
       return json({ ok: true });
     }
     case 'PUT /depot': { // cấu trúc kho: cửa hàng b thuộc kho tổng nào, cộng bao nhiêu % khi khác công ty
-      const d = await body(), st = await DB.prepare('SELECT id, depot FROM stores WHERE id = ?').bind(id(b)).first(); if (!st) throw bad('Không có cửa hàng này'); if (st.depot) throw bad('Kho tổng không thuộc kho tổng khác');
+      const d = await body(), st = await DB.prepare('SELECT id, name, depot, markup FROM stores WHERE id = ?').bind(id(b)).first(); if (!st) throw bad('Không có cửa hàng này'); if (st.depot) throw bad('Kho tổng không thuộc kho tổng khác');
       const dp = opt(d.depot_of, 40); if (dp && !(await DB.prepare('SELECT 1 FROM stores WHERE id = ? AND depot = 1').bind(dp).first())) throw bad('Chọn kho tổng');
       const mk = d.markup === '' || d.markup == null ? null : Number(String(d.markup).replace(',', '.')); if (mk != null && !(mk >= 0 && mk <= 100)) throw bad('Phần trăm từ 0 đến 100');
-      await DB.prepare('UPDATE stores SET depot_of = ?2, markup = ?3 WHERE id = ?1').bind(st.id, dp, mk).run(); return json({ ok: true });
+      await DB.batch([DB.prepare('UPDATE stores SET depot_of = ?2, markup = ?3 WHERE id = ?1').bind(st.id, dp, mk), ...((st.markup ?? null) !== mk ? [DB.prepare('INSERT INTO audit (at, by, act, what) VALUES (?, ?, ?, ?)').bind(Date.now(), u.name, 'PUT depots', `${st.name}: % bán cho công ty khác ${st.markup ?? 'mức chung'} → ${mk ?? 'mức chung'}`)] : [])]); return json({ ok: true }); // phiếu đã gửi giữ % của nó, đổi chỉ áp cho phiếu sau
     }
     case 'DELETE /companies': {
       const r = await DB.prepare("DELETE FROM companies WHERE id = ?1 AND NOT EXISTS (SELECT 1 FROM stores WHERE company = ?1) AND NOT EXISTS (SELECT 1 FROM users WHERE instr(',' || company || ',', ',' || ?1 || ',') > 0)").bind(id(b)).run();
@@ -997,6 +998,8 @@ async function route(req, env, url, log = {}) {
   throw new Stop(404, 'Không tìm thấy');
 }
 
+// Gom hoá đơn cuối ngày: đồng hồ của Cloudflare gọi mỗi 5 phút (main.js scheduled), kể cả khi không máy nào ở quán đang mở
+export const einvJob = (env) => einvTick(env, { settings, config, planOf, dayOf }, 80);
 export default {
   async fetch(req, env, ctx) {
     const url = new URL(req.url);

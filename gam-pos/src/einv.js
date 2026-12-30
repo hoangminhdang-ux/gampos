@@ -1,7 +1,8 @@
 // Hoá đơn điện tử khởi tạo từ máy tính tiền (NĐ 254/2026, TT 91/2026). Mỗi bill thanh toán xong xếp vào hàng đợi einvs,
 // máy chủ gửi dần tới nhà cung cấp HĐĐT của công ty bán (companies.einv) và nhận ký hiệu, số, mã tra cứu về. Không cần chữ ký số.
+// Gom cuối ngày: bill xếp hàng với giờ gửi = giờ gom của công ty (mặc định 23:00) cùng ngày bán; tới giờ thì gửi lần lượt, mỗi bill một hoá đơn. Trước giờ gom sửa được người mua, hình thức trả tiền; bill huỷ thì không xuất.
+// Hoá đơn đã phát hành rồi mà bill đổi (huỷ, hoàn, thêm MST, đổi cách trả) thì nằm ở trạng thái hold, có người bấm mới gửi huỷ / thay thế.
 // Nhà cung cấp: MISA meInvoice (API v3). Chế độ sandbox: chưa có tài khoản, tự sinh số giả để chạy thử toàn bộ quy trình.
-// Bill huỷ / hoàn tiền → huỷ hoá đơn. Khách thêm MST sau khi đã xuất → hoá đơn thay thế (ReferenceType 1).
 import { seal, open } from './mepos.js';
 import { vatRate } from './vat.js';
 
@@ -15,12 +16,12 @@ const get = async (DB, k) => (await DB.prepare('SELECT v FROM settings WHERE k =
 
 export function einvConf(c) {
   let x = {}; try { x = JSON.parse(c?.einv || '{}'); } catch {}
-  return { on: !!x.on, mode: ['sandbox', 'test', 'live'].includes(x.mode) ? x.mode : 'sandbox', appid: x.appid || '', user: x.user || '', pass: x.pass || '', series: x.series || '', base: x.base || '', path: x.path || '', path_del: x.path_del || '' };
+  return { on: !!x.on, mode: ['sandbox', 'test', 'live'].includes(x.mode) ? x.mode : 'sandbox', appid: x.appid || '', user: x.user || '', pass: x.pass || '', series: x.series || '', hour: /^([01]\d|2[0-3]):[0-5]\d$/.test(x.hour || '') ? x.hour : '23:00', base: x.base || '', path: x.path || '', path_del: x.path_del || '' };
 }
 export const einvPublic = (c) => { const { pass, ...x } = einvConf(c); return { ...x, has_pass: !!pass }; }; // cho Admin, không trả mật khẩu
 export async function einvSave(env, c, d) {
   const old = einvConf(c), s = (v, n) => String(v ?? '').trim().slice(0, n);
-  const x = { on: !!d.on, mode: ['sandbox', 'test', 'live'].includes(d.mode) ? d.mode : 'sandbox', appid: s(d.appid, 120), user: s(d.user, 120), pass: old.pass, series: s(d.series, 12).toUpperCase(), base: s(d.base, 120), path: s(d.path, 160), path_del: s(d.path_del, 160) };
+  const x = { on: !!d.on, mode: ['sandbox', 'test', 'live'].includes(d.mode) ? d.mode : 'sandbox', appid: s(d.appid, 120), user: s(d.user, 120), pass: old.pass, series: s(d.series, 12).toUpperCase(), hour: /^([01]\d|2[0-3]):[0-5]\d$/.test(d.hour || '') ? d.hour : old.hour, base: s(d.base, 120), path: s(d.path, 160), path_del: s(d.path_del, 160) };
   if (x.base && !/^https:\/\/[^\s"'<>]+$/.test(x.base)) throw new Error('Địa chỉ API phải bắt đầu bằng https://');
   if (x.series && !/^[A-Z0-9]{6,8}$/.test(x.series)) throw new Error('Ký hiệu hoá đơn gồm 6–8 ký tự, ví dụ C26MGC');
   if (typeof d.pass === 'string' && d.pass) { x.pass = await seal(env, d.pass.slice(0, 200)); await put(env.DB, 'einv_tok:' + c.id, ''); }
@@ -103,23 +104,33 @@ export async function einvTest(env, co) { // Admin bấm Kiểm tra: đăng nh�
 
 // ---- Hàng đợi ----
 async function orderCo(env, oid) {
-  const o = await env.DB.prepare('SELECT o.*, s.company, s.name store_name FROM orders o LEFT JOIN stores s ON s.id = o.store WHERE o.id = ?').bind(oid).first(); if (!o) return null;
+  const o = await env.DB.prepare('SELECT o.*, s.company, s.name store_name, s.einv_from FROM orders o LEFT JOIN stores s ON s.id = o.store WHERE o.id = ?').bind(oid).first(); if (!o) return null;
   const co = o.company ? await env.DB.prepare('SELECT * FROM companies WHERE id = ?').bind(o.company).first() : null;
   return { o, co, cfg: co ? einvConf(co) : null };
 }
 const lastOk = (env, oid) => env.DB.prepare("SELECT * FROM einvs WHERE oid = ?1 AND kind IN ('new', 'replace') AND st = 'ok' AND NOT EXISTS (SELECT 1 FROM einvs c WHERE c.of_id = einvs.id AND c.kind = 'cancel' AND c.st = 'ok') ORDER BY done_at DESC LIMIT 1").bind(oid).first();
-export async function einvQueue(env, oid) { // bill mới thanh toán xong
-  const x = await orderCo(env, oid); if (!x?.cfg?.on || x.o.refund_at) return false;
-  await env.DB.prepare("INSERT INTO einvs (id, oid, company, kind, st, at, total, buyer, mode) VALUES (?1, ?2, ?3, 'new', 'wait', ?4, ?5, ?6, ?7)").bind(crypto.randomUUID(), oid, x.co.id, Date.now(), x.o.total, x.o.buyer || null, x.cfg.mode).run();
-  EINV_DUE = 1; return true;
+const dueAt = (day, hour) => Date.parse(`${day}T${hour}:00+07:00`);
+export async function einvQueue(env, oid, nowOn) { // bill mới thanh toán xong: chờ tới giờ gom. nowOn: người bấm xuất ngay
+  const x = await orderCo(env, oid); if (!x?.cfg?.on || x.o.refund_at || !(x.o.total > 0) || (x.o.einv_from && x.o.day < x.o.einv_from)) return false; // bill 0đ, bill trước ngày bắt đầu của quán: không phát hành
+  const had = await env.DB.prepare("SELECT id, st FROM einvs WHERE oid = ? AND kind = 'new' AND st IN ('wait', 'err', 'ok') LIMIT 1").bind(oid).first();
+  if (had) { if (nowOn && had.st !== 'ok') { await env.DB.prepare("UPDATE einvs SET st = 'wait', at = ?2, tries = 0 WHERE id = ?1").bind(had.id, Date.now()).run(); EINV_DUE = 1; } return true; }
+  const at = nowOn ? Date.now() : Math.max(Date.now(), dueAt(x.o.day, x.cfg.hour));
+  await env.DB.prepare("INSERT INTO einvs (id, oid, company, kind, st, at, total, buyer, mode) VALUES (?1, ?2, ?3, 'new', 'wait', ?4, ?5, ?6, ?7)").bind(crypto.randomUUID(), oid, x.co.id, at, x.o.total, x.o.buyer || null, x.cfg.mode).run();
+  if (at <= Date.now()) EINV_DUE = 1; return true;
 }
-export async function einvCancel(env, oid) { // bill huỷ hoặc hoàn tiền: huỷ hoá đơn đã xuất, bỏ hoá đơn đang chờ
+// Bill đổi sau khi đã có hoá đơn: tạo việc "Cần xử lý" (hold), không tự gửi
+async function hold(env, ok, kind, x, why, buyer) {
+  if (await env.DB.prepare("SELECT 1 FROM einvs WHERE of_id = ?1 AND kind = 'cancel' AND st IN ('hold', 'wait', 'err', 'ok')").bind(ok.id).first()) return false;
+  const old = await env.DB.prepare("SELECT id FROM einvs WHERE of_id = ?1 AND st = 'hold'").bind(ok.id).first();
+  if (old) await env.DB.prepare('UPDATE einvs SET kind = ?2, buyer = ?3, err = ?4, total = ?5 WHERE id = ?1').bind(old.id, kind, buyer ?? null, why, x.o.total).run();
+  else await env.DB.prepare("INSERT INTO einvs (id, oid, company, kind, st, at, of_id, total, buyer, mode, err) VALUES (?1, ?2, ?3, ?4, 'hold', ?5, ?6, ?7, ?8, ?9, ?10)").bind(crypto.randomUUID(), ok.oid, ok.company, kind, Date.now(), ok.id, x.o.total, buyer ?? null, ok.mode, why).run();
+  return true;
+}
+export async function einvCancel(env, oid) { // bill huỷ hoặc hoàn tiền: bỏ hoá đơn đang chờ; đã phát hành thì chờ người bấm huỷ
   await env.DB.prepare("UPDATE einvs SET st = 'skip', err = 'Bill đã huỷ' WHERE oid = ?1 AND st IN ('wait', 'err') AND kind <> 'cancel'").bind(oid).run();
-  const ok = await lastOk(env, oid); if (!ok) return false;
-  if (await env.DB.prepare("SELECT 1 FROM einvs WHERE of_id = ?1 AND kind = 'cancel' AND st IN ('wait', 'err', 'ok')").bind(ok.id).first()) return false;
-  await env.DB.prepare("INSERT INTO einvs (id, oid, company, kind, st, at, of_id, total, mode) VALUES (?1, ?2, ?3, 'cancel', 'wait', ?4, ?5, ?6, ?7)").bind(crypto.randomUUID(), oid, ok.company, Date.now(), ok.id, ok.total, ok.mode).run();
-  EINV_DUE = 1; return true;
+  const ok = await lastOk(env, oid), x = ok && (await orderCo(env, oid)); return ok ? hold(env, ok, 'cancel', x, 'Bill đã huỷ hoặc hoàn tiền') : false;
 }
+export async function einvPay(env, oid) { const ok = await lastOk(env, oid), x = ok && (await orderCo(env, oid)); return ok ? hold(env, ok, 'replace', x, 'Đổi hình thức thanh toán', x.o.buyer) : false; } // hoá đơn có in hình thức thanh toán
 // Khách lấy hoá đơn công ty: lưu vào bill; đã xuất rồi thì lập hoá đơn thay thế, đang chờ thì gửi theo thông tin mới
 export function parseBuyer(d) { // thông tin công ty của khách trên hoá đơn → chuỗi JSON
   // Công ty: mã số thuế bắt buộc. Hộ kinh doanh: căn cước bắt buộc, mã số thuế nếu có. Cá nhân: căn cước
@@ -144,11 +155,12 @@ export async function einvBuyer(env, oid, d) {
   await env.DB.prepare('UPDATE orders SET buyer = ?2 WHERE id = ?1').bind(oid, buyer).run(); await upsertBuyer(env.DB, JSON.parse(buyer), Date.now(), (await env.DB.prepare('SELECT c.phone FROM orders o JOIN clients c ON c.id = o.client WHERE o.id = ?').bind(oid).first())?.phone);
   await env.DB.prepare("UPDATE einvs SET buyer = ?2 WHERE oid = ?1 AND st IN ('wait', 'err') AND kind <> 'cancel'").bind(oid, buyer).run();
   const ok = await lastOk(env, oid);
-  if (ok && ok.buyer !== buyer && x.cfg?.on) { await env.DB.prepare("INSERT INTO einvs (id, oid, company, kind, st, at, of_id, total, buyer, mode) VALUES (?1, ?2, ?3, 'replace', 'wait', ?4, ?5, ?6, ?7, ?8)").bind(crypto.randomUUID(), oid, ok.company, Date.now(), ok.id, x.o.total, buyer, x.cfg.mode).run(); EINV_DUE = 1; return { replace: true }; }
+  if (ok && ok.buyer !== buyer && x.cfg?.on) { await hold(env, ok, 'replace', x, 'Bổ sung thông tin người mua', buyer); return { replace: true }; }
   return { replace: false };
 }
 export async function einvRetry(env, id) { const r = await env.DB.prepare("UPDATE einvs SET st = 'wait', tries = 0, err = NULL WHERE id = ? AND st IN ('err', 'skip')").bind(id).run(); EINV_DUE = 1; return !!r.meta.changes; }
 
+const READY = "st IN ('wait', 'err') AND tries < ?1 AND at + tries * ?2 <= ?3 AND NOT EXISTS (SELECT 1 FROM orders o WHERE o.id = einvs.oid AND o.wait_at IS NOT NULL AND o.refund_at IS NULL)";
 let BUSY = 0;
 // Gửi hoá đơn điện tử cho người mua qua email: khách lấy hoá đơn công ty thì tới email trong hồ sơ công ty; khách lẻ có email trên bill (ebill) thì tới đó. Ghi einvs.mailed để không gửi hai lần
 const MAIL_OK = /^[^\s@]{1,64}@[^\s@]{1,190}\.[A-Za-z]{2,}$/;
@@ -167,10 +179,10 @@ export async function mailEinv(env, h, e, o, co, force) {
   await env.DB.prepare('UPDATE einvs SET mailed = 1 WHERE id = ?').bind(e.id).run();
   return { ok: true, to };
 }
-export async function einvTick(env, h) { // gửi tối đa 5 hoá đơn đang chờ; lỗi thì thử lại sau RETRY, quá MAX_TRY thì nằm ở trạng thái lỗi chờ người xem
+export async function einvTick(env, h, max = 5) { // gửi các hoá đơn đã tới giờ, tối đa max tờ mỗi lượt; bill đang chờ hủy thì giữ lại; lỗi thì thử lại sau RETRY, quá MAX_TRY thì nằm ở trạng thái lỗi chờ người xem
   if (BUSY) return; BUSY = 1; EINV_DUE = 0;
   try {
-    const now = Date.now(), { results } = await env.DB.prepare("SELECT * FROM einvs WHERE st IN ('wait', 'err') AND tries < ?1 AND at + tries * ?2 <= ?3 ORDER BY at LIMIT 5").bind(MAX_TRY, RETRY, now).all();
+    const now = Date.now(), { results } = await env.DB.prepare(`SELECT * FROM einvs WHERE ${READY} ORDER BY at LIMIT ?4`).bind(MAX_TRY, RETRY, now, max).all();
     if (!results.length) return;
     const cfgAll = h.config(await h.settings(env)), plan = h.planOf(cfgAll), cv = new Map((await env.DB.prepare('SELECT id, vat FROM cats').all()).results.map((c) => [c.id, c.vat])), ic = new Map((await env.DB.prepare('SELECT id, cat FROM items').all()).results.map((c) => [c.id, c.cat]));
     for (const e of results) {
@@ -203,7 +215,7 @@ export async function einvTick(env, h) { // gửi tối đa 5 hoá đơn đang c
         if (!(err instanceof EvErr)) console.error('einv', err?.stack || err);
       }
     }
-    if ((await env.DB.prepare("SELECT 1 FROM einvs WHERE st IN ('wait', 'err') AND tries < ?1 LIMIT 1").bind(MAX_TRY).first())) EINV_DUE = 1;
+    if ((await env.DB.prepare(`SELECT 1 FROM einvs WHERE ${READY} LIMIT 1`).bind(MAX_TRY, RETRY, Date.now()).first())) EINV_DUE = 1;
   } finally { BUSY = 0; }
 }
 export const einvOf = async (env, oid) => { const e = await lastOk(env, oid); return e ? { series: e.series, no: e.no, code: e.code, link: e.link, at: e.done_at, mode: e.mode, buyer: e.buyer ? JSON.parse(e.buyer) : null } : null; };
@@ -212,25 +224,29 @@ export const einvOf = async (env, oid) => { const e = await lastOk(env, oid); re
 export async function einvRoute(key, b, c, u, url, h) {
   const { env, body, json, bad, Stop, need, can, boss, dayOf } = h, DB = env.DB;
   if (key === 'GET /einv') {
-    need(u, 'orders', 'report', 'money');
+    need(u, 'orders', 'report', 'money', 'einv');
     const m = url.searchParams.get('month') || dayOf(Date.now()).slice(0, 7); if (!/^\d{4}-\d{2}$/.test(m)) throw bad('Tháng không hợp lệ');
     const { results } = await DB.prepare("SELECT e.*, o.no ono, o.day, o.store, o.total ototal, o.refund_at, o.mode omode FROM einvs e JOIN orders o ON o.id = e.oid WHERE o.day BETWEEN ?1 AND ?2 ORDER BY e.at DESC LIMIT 3000").bind(m + '-01', m + '-31').all();
-    const miss = await DB.prepare("SELECT COUNT(*) n FROM orders o JOIN stores s ON s.id = o.store JOIN companies c ON c.id = s.company WHERE o.day BETWEEN ?1 AND ?2 AND o.refund_at IS NULL AND c.einv LIKE '%\"on\":true%' AND NOT EXISTS (SELECT 1 FROM einvs e WHERE e.oid = o.id AND e.kind <> 'cancel' AND e.st IN ('ok', 'wait', 'err'))").bind(m + '-01', m + '-31').first();
+    const miss = await DB.prepare("SELECT COUNT(*) n FROM orders o JOIN stores s ON s.id = o.store JOIN companies c ON c.id = s.company WHERE o.day BETWEEN ?1 AND ?2 AND o.refund_at IS NULL AND o.total > 0 AND o.day >= s.einv_from AND c.einv LIKE '%\"on\":true%' AND NOT EXISTS (SELECT 1 FROM einvs e WHERE e.oid = o.id AND e.kind <> 'cancel' AND e.st IN ('ok', 'wait', 'err'))").bind(m + '-01', m + '-31').first();
     const cos = (await DB.prepare('SELECT id, name, einv FROM companies').all()).results.map((x) => ({ id: x.id, name: x.name, ...einvPublic(x) }));
-    return json({ rows: results.map(({ buyer, ...e }) => ({ ...e, buyer: buyer ? JSON.parse(buyer) : null })), miss: miss.n, cos, due: EINV_DUE });
+    // Đối chiếu từng ngày theo công ty: bill phải xuất so với hoá đơn đã phát hành, chênh lệch phải về 0
+    const days = (await DB.prepare(`SELECT o.day, c.id company, COUNT(*) n, SUM(o.total) total, SUM(x.id IS NOT NULL) inv, SUM(COALESCE(x.total, 0)) itotal FROM orders o JOIN stores s ON s.id = o.store JOIN companies c ON c.id = s.company LEFT JOIN einvs x ON x.id = (SELECT e.id FROM einvs e WHERE e.oid = o.id AND e.st = 'ok' AND e.kind <> 'cancel' AND NOT EXISTS (SELECT 1 FROM einvs k WHERE k.of_id = e.id AND k.kind = 'cancel' AND k.st = 'ok') ORDER BY e.done_at DESC LIMIT 1) WHERE o.day BETWEEN ?1 AND ?2 AND o.refund_at IS NULL AND o.total > 0 AND o.day >= s.einv_from AND c.einv LIKE '%"on":true%' GROUP BY 1, 2 ORDER BY 1 DESC`).bind(m + '-01', m + '-31').all()).results;
+    return json({ days, now: Date.now(), rows: results.map(({ buyer, ...e }) => ({ ...e, buyer: buyer ? JSON.parse(buyer) : null })), miss: miss.n, cos, due: !!(await DB.prepare(`SELECT 1 FROM einvs WHERE ${READY} LIMIT 1`).bind(MAX_TRY, RETRY, Date.now()).first()) });
   }
   if (key === 'POST /einv') {
+    if (b === 'now') { need(u, 'einv'); const r = await DB.prepare("UPDATE einvs SET at = ?1 WHERE st = 'wait' AND at > ?1").bind(Date.now()).run(); EINV_DUE = 1; return json({ ok: true, n: r.meta.changes }); } // gửi luôn, không chờ giờ gom
     if (b === 'tick') { need(u, 'orders', 'report', 'sell'); await einvTick(env, h); return json({ ok: true }); }
     if (b === 'fill') { // tạo hoá đơn cho các bill còn thiếu trong tháng (bật HĐĐT sau khi đã bán)
-      if (!boss(u)) throw new Stop(403, 'Chỉ chủ quán');
+      need(u, 'einv');
       const m = (await body()).month || dayOf(Date.now()).slice(0, 7); if (!/^\d{4}-\d{2}$/.test(m)) throw bad('Tháng không hợp lệ');
-      const { results } = await DB.prepare("SELECT o.id FROM orders o JOIN stores s ON s.id = o.store JOIN companies c ON c.id = s.company WHERE o.day BETWEEN ?1 AND ?2 AND o.refund_at IS NULL AND c.einv LIKE '%\"on\":true%' AND NOT EXISTS (SELECT 1 FROM einvs e WHERE e.oid = o.id AND e.kind <> 'cancel' AND e.st IN ('ok', 'wait', 'err')) ORDER BY o.at LIMIT 500").bind(m + '-01', m + '-31').all();
+      const { results } = await DB.prepare("SELECT o.id FROM orders o JOIN stores s ON s.id = o.store JOIN companies c ON c.id = s.company WHERE o.day BETWEEN ?1 AND ?2 AND o.refund_at IS NULL AND o.total > 0 AND o.day >= s.einv_from AND c.einv LIKE '%\"on\":true%' AND NOT EXISTS (SELECT 1 FROM einvs e WHERE e.oid = o.id AND e.kind <> 'cancel' AND e.st IN ('ok', 'wait', 'err')) ORDER BY o.at LIMIT 500").bind(m + '-01', m + '-31').all();
       let n = 0; for (const r of results) if (await einvQueue(env, r.id)) n++;
       return json({ ok: true, n });
     }
     if (b === 'test') { need(u, 'settings'); const d = await body(), co = await DB.prepare('SELECT * FROM companies WHERE id = ?').bind(String(d.company || '')).first(); if (!co) throw bad('Chọn công ty'); try { return json(await einvTest(env, co)); } catch (e) { if (e instanceof EvErr) throw new Stop(502, e.message); throw e; } }
-    if (c === 'retry') { need(u, 'orders', 'report'); if (!(await einvRetry(env, b))) throw new Stop(409, 'Hoá đơn này không ở trạng thái lỗi'); await einvTick(env, h); return json({ ok: true }); }
-    if (c === 'skip') { if (!boss(u)) throw new Stop(403, 'Chỉ chủ quán'); await DB.prepare("UPDATE einvs SET st = 'skip', err = 'Bỏ qua bởi ' || ?2 WHERE id = ?1 AND st IN ('wait', 'err')").bind(b, u.name).run(); return json({ ok: true }); }
+    if (c === 'go') { need(u, 'einv'); const r = await DB.prepare("UPDATE einvs SET st = 'wait', at = ?2, tries = 0, err = NULL WHERE id = ?1 AND st = 'hold'").bind(b, Date.now()).run(); if (!r.meta.changes) throw new Stop(409, 'Việc này đã xử lý'); await einvTick(env, h); return json({ ok: true }); } // kế toán bấm huỷ / thay thế hoá đơn đã phát hành
+    if (c === 'retry') { need(u, 'einv'); if (!(await einvRetry(env, b))) throw new Stop(409, 'Hoá đơn này không ở trạng thái lỗi'); await einvTick(env, h); return json({ ok: true }); }
+    if (c === 'skip') { need(u, 'einv'); await DB.prepare("UPDATE einvs SET st = 'skip', err = 'Bỏ qua bởi ' || ?2 WHERE id = ?1 AND st IN ('wait', 'err', 'hold')").bind(b, u.name).run(); return json({ ok: true }); }
   }
   if (key === 'POST /orders' && c === 'buyer') { // thu ngân / admin nhập thông tin công ty của khách
     need(u, 'sell', 'orders');
@@ -241,7 +257,7 @@ export async function einvRoute(key, b, c, u, url, h) {
     const r = await mailEinv(env, h, e, x.o, x.co, true).catch((err) => { throw bad(err?.code === 'E_RATE_LIMIT_EXCEEDED' || err?.code === 'E_DAILY_LIMIT_EXCEEDED' ? 'Gửi email hơi nhiều, thử lại sau ít phút' : 'Chưa gửi được email'); });
     if (r.skip) throw bad(r.skip); return json(r);
   }
-  if (key === 'POST /orders' && c === 'einv') { need(u, 'sell', 'orders'); const ok = await einvQueue(env, b); if (!ok) throw new Stop(409, 'Cửa hàng này chưa bật hoá đơn điện tử'); await einvTick(env, h); return json({ ok: true, einv: await einvOf(env, b) }); }
+  if (key === 'POST /orders' && c === 'einv') { need(u, 'sell', 'orders'); const ok = await einvQueue(env, b, true); if (!ok) throw new Stop(409, 'Cửa hàng này chưa bật hoá đơn điện tử'); await einvTick(env, h); return json({ ok: true, einv: await einvOf(env, b) }); }
   return null;
 }
 export { EvErr };

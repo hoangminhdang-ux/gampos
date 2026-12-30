@@ -1,6 +1,7 @@
 // Cửa vào của máy chủ: nhìn tên miền để biết khách hàng nào, rồi chuyển tới đúng database của họ.
 // gc.gampos.com (trước là gamcoffee.gampos.com) dùng database D1 có sẵn, mã nội bộ vẫn là gamcoffee. Khách hàng khác mỗi người một Durable Object (tenant.js).
 import app from './app.js';
+import { einvJob } from './index.js';
 import { hub, objectOf, tenantOf } from './hub.js';
 import { conf } from './bill.js';
 // Email, Zalo hỗ trợ của GAMPOS (conf của HUB, đặt ở gampos.com admin), đẩy xuống mọi quán
@@ -8,6 +9,12 @@ const supportOf = async (env) => { if (env.SUPPORT) return env.SUPPORT; /* bản
 export { Tenant } from './tenant.js';
 const FIRST = 'gamcoffee', no = (error, status) => Response.json({ error }, { status, headers: { 'Cache-Control': 'no-store' } });
 export default {
+  // Mỗi 5 phút: gửi hoá đơn điện tử đã tới giờ gom của từng khách hàng. Không có gì chờ thì chỉ tốn một câu đọc
+  async scheduled(ev, env, ctx) {
+    const run = (f) => ctx.waitUntil(f().catch((e) => console.error('einv', e?.message)));
+    run(() => einvJob(env)); let l = []; try { l = (await env.HUB.prepare('SELECT slug FROM tenants WHERE COALESCE(off, 0) = 0').all()).results; } catch (e) { console.error('hub', e?.message); }
+    for (const t of l) if (t.slug !== FIRST) run(() => objectOf(env, t.slug).fetch('https://tenant.internal/einv'));
+  },
   async fetch(req, env, ctx) {
     const url = new URL(req.url), base = '.' + (env.BASE || 'gampos.com');
     if (url.hostname === 'hub.internal') return hub(req, env, url); // chỉ tới được qua service binding, tên miền này không có ngoài internet

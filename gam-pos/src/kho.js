@@ -1,7 +1,7 @@
 // Kho tự động (bộ tài liệu GAM 20/12/2026). Sổ kho (bảng ledger) chỉ ghi thêm: tồn = tổng các dòng, sai thì ghi dòng đảo.
 // Bill thanh toán xong thì ghi dòng SALE cho từng nguyên liệu và bao bì, cùng giá vốn từng dòng món (sale_costs) lúc bán.
 const R = Math.round, KINDS = ['food', 'own', 'resale', 'pack', 'prep'], UNITS = ['g', 'ml', 'cái'], TEMPS = ['', 'hot', 'iced'], OTYPES = ['', 'dine_in', 'takeaway', 'delivery'], FX = ['none', 'add', 'temp', 'item'];
-export const KHO_PERMS = ['cost', 'price', 'recipe', 'catalog', 'count', 'count_book', 'loss', 'adjust', 'purchase', 'receive', 'transfer_fix', 'waste', 'togo', 'void_mark', 'pay_fix', 'void', 'period'];
+export const KHO_PERMS = ['cost', 'price', 'recipe', 'catalog', 'count', 'count_book', 'loss', 'adjust', 'purchase', 'receive', 'transfer_fix', 'waste', 'togo', 'void_mark', 'pay_fix', 'void', 'period', 'einv'];
 const OUT = ['WASTE', 'TEST', 'INTERNAL'], MOVE_KIND = { waste: 'WASTE', test: 'TEST', internal: 'INTERNAL' };
 
 // Loại đơn từ kênh bán: tại quán / mang đi / app giao hàng
@@ -9,7 +9,7 @@ export const otypeOf = (ch, chans) => (ch === 'dine_in' ? 'dine_in' : ch === 'ta
 
 // ---- Sổ công thức: mọi bản (draft + active) để chọn theo giờ bán ----
 export async function loadBook(DB) {
-  const [sets, lines, ings, prices, fx, items, tops, chans] = await DB.batch(['SELECT * FROM rsets', 'SELECT * FROM rlines ORDER BY pos', 'SELECT id, code, name, kind, unit, pack, pack_name, priced, gone, stocked, batch FROM ings', 'SELECT ing, price, from_at FROM ing_prices ORDER BY from_at, id', 'SELECT * FROM opt_fx', 'SELECT id, name, price, sizes, tops, combo, cost FROM items', 'SELECT id, name, list FROM tops', 'SELECT id, kind FROM channels'].map((s) => DB.prepare(s)));
+  const [sets, lines, ings, prices, fx, items, tops, chans] = await DB.batch(['SELECT * FROM rsets', 'SELECT * FROM rlines ORDER BY pos', 'SELECT id, code, name, kind, unit, pack, pack_name, priced, gone, stocked, batch FROM ings', 'SELECT ing, price, from_at, store, auto FROM ing_prices ORDER BY from_at, id', 'SELECT * FROM opt_fx', 'SELECT id, name, price, sizes, tops, combo, cost FROM items', 'SELECT id, name, list FROM tops', 'SELECT id, kind FROM channels'].map((s) => DB.prepare(s)));
   const L = Map.groupBy(lines.results, (l) => l.rset), S = sets.results.map((s) => ({ ...s, lines: L.get(s.id) || [] })), byOwner = Map.groupBy(S.filter((s) => s.st === 'active'), (s) => s.owner);
   const I = new Map(ings.results.map((i) => [i.id, i])), P = Map.groupBy(prices.results, (p) => p.ing), F = new Map(fx.results.map((f) => [f.opt, f]));
   const IT = new Map(items.results.map((i) => [i.id, { ...i, sizes: JSON.parse(i.sizes || '[]'), tops: JSON.parse(i.tops || '[]'), combo: JSON.parse(i.combo || '[]') }])), OPT = new Map();
@@ -26,7 +26,9 @@ export async function loadBook(DB) {
     for (const o of os) for (const s of ss) for (const t of ts) { const x = l.find((y) => y.otype === o && y.size === s && y.temp === t); if (x) return x; }
     return null;
   };
-  const priceAt = (ing, at) => { let p = null; for (const r of P.get(ing) || []) if (r.from_at <= at) p = r.price; else break; return p; };
+  // Giá vốn một đơn vị kho tại một thời điểm. Mỗi cửa hàng / kho có giá bình quân riêng, tính lại sau mỗi lần nhập (avgIn).
+  // Nơi chưa nhập lần nào thì dùng giá chung. Người nhập giá tay thì giá đó áp cho mọi nơi cho tới lần nhập hàng kế tiếp
+  const priceAt = (ing, at, store = '') => { let gen = null, own = null; for (const r of P.get(ing) || []) { if (r.from_at > at) break; if (!r.store) { gen = r.price; if (!r.auto && own != null) own = r.price; } else if (r.store === store) own = r.price; } return own ?? gen; };
   // Đồ pha sẵn bung về nguyên liệu gốc: lượng gốc = lượng dùng ÷ sản lượng mẻ × lượng trong mẻ. Tối đa 6 lớp
   const raw = (ing, qty, at, d = 0) => {
     const i = I.get(ing); if (i?.kind !== 'prep' || i.stocked || d > 5) return [{ ing, qty }]; // thành phẩm nhập kho: trừ chính nó, không bung
@@ -42,7 +44,8 @@ export function lineUse(B, l, otype, at, forcePart) {
   const tops = (l.tops || []).map((t) => ({ ...t, id: B.optId(t) }));
   let temp = ''; for (const t of tops) { const f = B.fx.get(t.id); if (f?.fx === 'temp') temp = f.val; }
   if (!temp && B.hasHot(it)) temp = 'iced';
-  const add = (s, k, part) => { for (const y of s?.lines || []) for (const z of B.raw(y.ing, y.qty * k, at)) out.push({ ...z, part, rset: s.id }); };
+  // via: đồ pha sẵn mà dòng nguyên liệu gốc này đi qua, để báo cáo xuất bán đủ 3 tầng món → đồ pha sẵn → nguyên liệu gốc
+  const add = (s, k, part) => { for (const y of s?.lines || []) { const i = B.ings.get(y.ing), pre = i?.kind === 'prep' && !i.stocked, m = new Map(); for (const z of B.raw(y.ing, y.qty * k, at)) { const o = m.get(z.ing); if (o) o.qty += z.qty; else m.set(z.ing, { ...z, part, rset: s.id, via: pre ? y.ing : '', viaq: pre ? y.qty * k : 0 }); } out.push(...m.values()); } };
   const one = (owner, sz, tp, k) => {
     if (forcePart !== 'pack') { const s = B.pick(owner, 'ing', sz, tp, '', at); if (s) add(s, k, 'ing'); else miss.push('ing:' + owner); }
     if (forcePart !== 'ing') { const s = B.pick(owner, 'pack', sz, tp, otype, at); if (s) add(s, k, 'pack'); else miss.push('pack:' + owner); }
@@ -61,16 +64,35 @@ export function lineUse(B, l, otype, at, forcePart) {
 }
 
 // Gộp theo mã, tính tiền theo giá có hiệu lực lúc bán. Thiếu giá thì không tính 0đ mà ghi thiếu
-function costOf(B, use, at) {
+function costOf(B, use, at, store) {
   const m = new Map(), miss = [];
-  for (const x of use) { const k = x.ing, o = m.get(k) || { ing: k, qty: 0, part: x.part, rset: x.rset }; o.qty += x.qty; m.set(k, o); }
+  for (const x of use) { const k = x.ing + '|' + (x.via || ''), o = m.get(k) || { ing: x.ing, qty: 0, part: x.part, rset: x.rset, via: x.via || '', viaq: 0 }; o.qty += x.qty; o.viaq += x.viaq || 0; m.set(k, o); }
   let ing = 0, pack = 0;
-  for (const o of m.values()) { o.cost = B.priceAt(o.ing, at); if (o.cost == null) miss.push('price:' + o.ing); else if (o.part === 'pack') pack += o.qty * o.cost; else ing += o.qty * o.cost; }
+  for (const o of m.values()) { o.cost = B.priceAt(o.ing, at, store); if (o.cost == null) miss.push('price:' + o.ing); else if (o.part === 'pack') pack += o.qty * o.cost; else ing += o.qty * o.cost; }
   return { rows: [...m.values()], ing, pack, miss };
 }
 
 const status = (miss) => (miss.some((x) => !x.startsWith('price:')) ? 'missing_recipe' : miss.length ? 'missing_price' : 'ok');
-const ins = (DB, r) => DB.prepare('INSERT OR IGNORE INTO ledger (k, at, made, store, ing, qty, cost, kind, src, src_id, line, rset, rev, by, note) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)').bind(r.k, r.at, Date.now(), r.store, r.ing, r.qty, r.cost ?? null, r.kind, r.src || '', r.src_id || '', r.line ?? null, r.rset || '', r.rev || '', r.by || '', r.note || '');
+const ins = (DB, r) => DB.prepare('INSERT OR IGNORE INTO ledger (k, at, made, store, ing, qty, cost, kind, src, src_id, line, rset, rev, by, note, via, via_qty) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)').bind(r.k, r.at, Date.now(), r.store, r.ing, r.qty, r.cost ?? null, r.kind, r.src || '', r.src_id || '', r.line ?? null, r.rset || '', r.rev || '', r.by || '', r.note || '', r.via || '', r.via_qty ?? null);
+
+// ---- Giá bình quân ----
+// Sau mỗi lần nhập: giá mới = (tồn × giá cũ + tiền nhập) ÷ (tồn + lượng nhập), riêng từng nơi. Tồn ≤ 0 thì lấy luôn giá lần nhập này, nên không bao giờ ra giá âm.
+// Gọi TRƯỚC khi ghi dòng nhập vào sổ. lines: { ing, qty, cost } theo đơn vị kho; qty âm = đảo một lần nhập. wide: hàng từ ngoài vào (mua, sản xuất) thì tính lại cả giá chung
+async function avgIn(DB, B, store, lines, { now, by, note, wide }) {
+  const m = new Map(); for (const l of lines) if (l.cost > 0 && l.qty) { const o = m.get(l.ing) || { qty: 0, amt: 0 }; o.qty += l.qty; o.amt += l.qty * l.cost; m.set(l.ing, o); }
+  if (!m.size) return []; const { results } = await DB.prepare('SELECT store, ing, SUM(qty) q FROM ledger WHERE ing IN (SELECT value FROM json_each(?1)) GROUP BY store, ing').bind(JSON.stringify([...m.keys()])).all(), w = [];
+  const row = (ing, x, st, q0) => {
+    const p0 = B.priceAt(ing, now, st), q = q0 + x.qty, amt = q0 * p0 + x.amt, per = x.qty > 0 ? (q0 > 1e-9 && p0 > 0 ? amt / q : x.amt / x.qty) : q > 1e-9 && amt > 0 ? amt / q : p0; if (!(per > 0)) return;
+    const i = B.ings.get(ing), un = i?.kind === 'prep' ? 'mẻ' : i?.pack_name || i?.unit || '';
+    w.push(DB.prepare('INSERT INTO ing_prices (ing, price, from_at, in_price, in_unit, by, at, note, store, auto) VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?3, ?7, ?8, 1)').bind(ing, per, now, (x.amt / x.qty) * (i?.pack || 1), un, by, note, st));
+    if (!st) w.push(DB.prepare('UPDATE ings SET cost = ?2, priced = 1 WHERE id = ?1').bind(ing, per));
+  };
+  for (const [ing, x] of m) { const l = results.filter((r) => r.ing === ing); row(ing, x, store, l.find((r) => r.store === store)?.q || 0); if (wide) row(ing, x, '', l.reduce((n, r) => n + Math.max(0, r.q), 0)); }
+  return w;
+}
+// ---- Khoá kỳ: tháng đã khoá không nhận dòng mới; việc phát sinh của tháng đó ghi vào hiện tại ----
+const lockOf = async (DB) => { const m = (await DB.prepare("SELECT v FROM settings WHERE k = 'kho_lock'").first())?.v || ''; if (!/^\d{4}-\d{2}$/.test(m)) return { month: '', end: 0 }; const [y, mm] = m.split('-').map(Number); return { month: m, end: Date.UTC(y, mm, 1) - 7 * 36e5 }; };
+const openAt = (lock, at, now) => (at < lock.end ? now : at);
 
 // Ghi kho cho các bill chưa ghi (từ lúc bắt đầu sổ). Chạy lại bao nhiêu lần cũng chỉ trừ một lần nhờ khóa k
 export async function stockOrders(DB, ids, max = 40) {
@@ -78,15 +100,15 @@ export async function stockOrders(DB, ids, max = 40) {
   if (!from) return 0;
   const sel = ids?.length ? DB.prepare(`SELECT id, store, at, received, ch, lines, refund_how FROM orders WHERE id IN (SELECT value FROM json_each(?1)) AND stocked IS NULL AND received >= ?2`).bind(JSON.stringify(ids), from) : DB.prepare('SELECT id, store, at, received, ch, lines, refund_how FROM orders WHERE stocked IS NULL AND received >= ?1 ORDER BY received LIMIT ?2').bind(from, max);
   const { results } = await sel.all(); if (!results.length) return 0;
-  const B = await loadBook(DB), now = Date.now(), w = [];
+  const B = await loadBook(DB), lock = await lockOf(DB), now = Date.now(), w = [];
   for (const o of results) {
     if (o.refund_how === 'void') { w.push(DB.prepare('UPDATE orders SET stocked = ? WHERE id = ?').bind(now, o.id)); continue; } // hủy trước khi kịp ghi: không có gì để trừ
-    const at = o.at || o.received, ot = otypeOf(o.ch, B.chans);
+    const at = o.at || o.received, put = openAt(lock, at, now), ot = otypeOf(o.ch, B.chans);
     JSON.parse(o.lines).forEach((l, i) => {
       const bought = l.item === 'fee-line' ? 0 : B.items.get(l.item)?.cost; // phụ thu: không có giá vốn // món mua sẵn: giá vốn nhập tay, không trừ kho, không công thức
       if (bought != null) { w.push(DB.prepare('INSERT OR IGNORE INTO sale_costs (oid, line, ing_cost, pack_cost, st, miss) VALUES (?, ?, ?, ?, ?, ?)').bind(o.id, i, bought * (l.qty || 0), 0, 'ok', '')); return; }
-      const u = lineUse(B, l, ot, at), c = costOf(B, u.use, at), miss = [...u.miss, ...c.miss];
-      for (const r of c.rows) if (r.qty) w.push(ins(DB, { k: `sale:${o.id}:${i}:${r.ing}`, at, store: o.store, ing: r.ing, qty: -r.qty, cost: r.cost, kind: 'SALE', src: 'order', src_id: o.id, line: i, rset: r.rset }));
+      const u = lineUse(B, l, ot, at), c = costOf(B, u.use, at, o.store), miss = [...u.miss, ...c.miss];
+      for (const r of c.rows) if (r.qty) w.push(ins(DB, { k: `sale:${o.id}:${i}:${r.ing}${r.via ? ':' + r.via : ''}`, at: put, via: r.via, via_qty: r.via ? r.viaq : null, store: o.store, ing: r.ing, qty: -r.qty, cost: r.cost, kind: 'SALE', src: 'order', src_id: o.id, line: i, rset: r.rset }));
       w.push(DB.prepare('INSERT OR IGNORE INTO sale_costs (oid, line, ing_cost, pack_cost, st, miss) VALUES (?, ?, ?, ?, ?, ?)').bind(o.id, i, c.ing, c.pack, status(miss), [...new Set(miss)].join(',')));
     });
     w.push(DB.prepare('UPDATE orders SET stocked = ? WHERE id = ?').bind(now, o.id));
@@ -100,8 +122,9 @@ export async function stockSoft(DB, ids) { try { return await stockOrders(DB, id
 // Đảo toàn bộ dòng kho của một bill, lấy đúng giờ bán gốc để số của ngày đó đúng. made: hàng đã pha thì ghi thêm WASTE cùng lượng
 export async function reverseOrder(DB, oid, made, by) {
   const { results } = await DB.prepare("SELECT * FROM ledger WHERE src_id = ? AND kind = 'SALE' AND rev = ''").bind(oid).all();
-  const w = [];
-  for (const r of results) {
+  const w = [], lock = await lockOf(DB), now = Date.now();
+  for (const x of results) {
+    const r = { ...x, at: openAt(lock, x.at, now) };
     w.push(ins(DB, { ...r, k: 'rev:' + r.k, qty: -r.qty, src: 'void', rev: r.k, by }));
     if (made) w.push(ins(DB, { ...r, k: 'waste:' + r.k, qty: r.qty, kind: 'WASTE', src: 'void', rev: '', by, note: 'Hủy bill đã pha' }));
   }
@@ -128,6 +151,13 @@ export async function nextCodes(DB, kind, n = 1) {
   let top = results.reduce((m, r) => Math.max(m, Number(re.exec(r.code)?.[1] || 0)), 0);
   return Array.from({ length: n }, () => p + String(++top).padStart(4, '0'));
 }
+export const WHYS = ['Hao hụt', 'Hư hỏng', 'Khác'], WHYS_FIX = ['Đếm sai', 'Ghi sai phiếu', 'Quên ghi phiếu']; // nhóm sau có cách xử lý riêng, không ghi điều chỉnh
+const whysOf = async (DB) => { let l = WHYS; try { l = JSON.parse((await DB.prepare("SELECT v FROM settings WHERE k = 'count_whys'").first())?.v || 'null') || WHYS; } catch {} return [...new Set([...l, ...WHYS_FIX])]; };
+// Phiếu còn dở của một nơi: cảnh báo trước khi duyệt kiểm kê, vì số sổ có thể chưa đúng
+async function pendDocs(DB, store) {
+  const [mv, df, po, wt, uns] = await DB.batch([DB.prepare("SELECT id, day, src, dst FROM xfers WHERE st = 'sent' AND (src = ?1 OR dst = ?1)").bind(store), DB.prepare("SELECT id, day, src, dst FROM xfers WHERE st = 'diff' AND src = ?1").bind(store), DB.prepare("SELECT b.id, b.day, COALESCE(NULLIF(s.short, ''), s.name) name FROM buys b LEFT JOIN sups s ON s.id = b.sup WHERE b.store = ?1 AND b.st IN ('ordered', 'part')").bind(store), DB.prepare('SELECT id, no, day FROM orders WHERE store = ?1 AND wait_at IS NOT NULL AND refund_at IS NULL').bind(store), DB.prepare("SELECT COUNT(*) n FROM orders WHERE store = ?1 AND stocked IS NULL AND received >= COALESCE((SELECT CAST(v AS INTEGER) FROM settings WHERE k = 'ledger_from'), 0)").bind(store)]);
+  return [...mv.results.map((r) => ({ t: 'Phiếu đang giao', day: r.day, go: 'xfers' })), ...df.results.map((r) => ({ t: 'Lệch khi giao chưa xác nhận', day: r.day, go: 'xfers' })), ...po.results.map((r) => ({ t: `Đơn đặt chưa nhận: ${r.name || ''}`, day: r.day, go: 'buys' })), ...wt.results.map((r) => ({ t: `Bill chờ hủy #${String(r.no || '').padStart(3, '0')}`, day: r.day, go: 'refunds' })), ...(uns.results[0].n ? [{ t: `${uns.results[0].n} bill chưa ghi kho`, day: '', go: 'stock' }] : [])];
+}
 export async function khoRoute(key, b, c, u, url, h, x) {
   const { body, json, bad, Stop, id, str, opt, list, can, need } = h, { DB, num, date, range, shop, sids, all, done, now, mine } = x, q = (k) => url.searchParams.get(k) || '';
   if (!/^[A-Z]+ \/kho$/.test(key)) return null;
@@ -144,12 +174,12 @@ export async function khoRoute(key, b, c, u, url, h, x) {
     case 'GET /kho': {
       need(u, 'stock', 'recipe', 'catalog', 'price', 'cost', 'menu', 'count', 'purchase', 'waste');
       const B = await loadBook(DB), [units, sups] = await DB.batch([DB.prepare('SELECT * FROM ing_units'), DB.prepare('SELECT id, name, short FROM sups WHERE gone = 0 ORDER BY name')]);
-      const last = priceOK ? new Map((await DB.prepare('SELECT ing, in_price, in_unit, from_at FROM ing_prices WHERE id IN (SELECT MAX(id) FROM ing_prices WHERE from_at <= ?1 GROUP BY ing)').bind(now).all()).results.map((r) => [r.ing, r])) : new Map();
-      const prevOf = (ing) => { const l = (B.prices.get(ing) || []).filter((r) => r.from_at <= now); return l.length > 1 ? l[l.length - 2].price : null; }; // giá lần nhập trước, để so tăng giảm
+      const last = priceOK ? new Map((await DB.prepare('SELECT ing, in_price, in_unit, from_at FROM ing_prices WHERE id IN (SELECT MAX(id) FROM ing_prices WHERE from_at <= ?1 AND store = \'\' GROUP BY ing)').bind(now).all()).results.map((r) => [r.ing, r])) : new Map();
+      const prevOf = (ing) => { const l = (B.prices.get(ing) || []).filter((r) => r.from_at <= now && !r.store); return l.length > 1 ? l[l.length - 2].price : null; }; // giá lần nhập trước, để so tăng giảm
       const ings = [...B.ings.values()].map((i) => ({ ...i, price: priceOK ? B.priceAt(i.id, now) : undefined, has_price: B.priceAt(i.id, now) != null, last: last.get(i.id), prev: priceOK ? prevOf(i.id) : undefined }));
       const low = (await DB.prepare('SELECT id, low, sup, grp FROM ings').all()).results, lo = new Map(low.map((r) => [r.id, r])), groups = (await DB.prepare('SELECT id, name FROM ing_groups WHERE gone = 0 ORDER BY pos, name').all()).results;
       return json({ ings: ings.map((i) => ({ ...i, low: lo.get(i.id)?.low || 0, sup: lo.get(i.id)?.sup || '', grp: lo.get(i.id)?.grp || '' })).sort((a, z) => a.name.localeCompare(z.name, 'vi')), units: units.results, sups: sups.results, groups,
-        sets: B.sets.filter((s) => s.st === 'draft' || s.to_at == null || s.to_at > now - 90 * 864e5).map((s) => ({ ...s })), fx: [...B.fx.values()], ledger_from: Number((await DB.prepare("SELECT v FROM settings WHERE k = 'ledger_from'").first())?.v || 0), now });
+        sets: B.sets.filter((s) => s.st === 'draft' || s.to_at == null || s.to_at > now - 90 * 864e5).map((s) => ({ ...s })), fx: [...B.fx.values()], ledger_from: Number((await DB.prepare("SELECT v FROM settings WHERE k = 'ledger_from'").first())?.v || 0), now, avgs: priceOK ? [...B.prices].flatMap(([ing, l]) => [...new Set(l.map((r) => r.store).filter(Boolean))].map((s) => ({ s, i: ing, p: B.priceAt(ing, now, s) }))) : [], lock: (await lockOf(DB)).month, whys: await whysOf(DB), tpls: (await DB.prepare('SELECT store, scope, ings FROM count_tpls').all()).results.map((t) => ({ ...t, ings: JSON.parse(t.ings) })) });
     }
     // Danh sách nhóm nguyên liệu: gửi cả danh sách theo thứ tự. Nhóm bị bỏ thì ẩn đi, mã trong nhóm đó về Chưa xếp nhóm
     case 'PUT /kho/groups': {
@@ -197,13 +227,13 @@ export async function khoRoute(key, b, c, u, url, h, x) {
       if (typeof d.price !== 'number' || !(d.price >= 0) || d.price > 1e10) throw bad('Giá không hợp lệ (không được âm)');
       const f = await factor(iid, d.unit), per = d.price / f, from = d.from_at ? Number(d.from_at) : now;
       if (!Number.isFinite(from) || from < now - 6e4) throw bad('Giờ hiệu lực phải từ bây giờ trở đi. Bill đã bán giữ giá cũ');
-      const prev = (await DB.prepare('SELECT price FROM ing_prices WHERE ing = ? AND from_at <= ? ORDER BY from_at DESC, id DESC LIMIT 1').bind(iid, from).first())?.price;
+      const prev = (await DB.prepare("SELECT price FROM ing_prices WHERE ing = ? AND from_at <= ? AND store = '' ORDER BY from_at DESC, id DESC LIMIT 1").bind(iid, from).first())?.price;
       if (prev && !d.sure && Math.abs(per - prev) / prev > 0.3) return json({ confirm: true, prev, per, pct: R(((per - prev) / prev) * 100) });
       await DB.batch([DB.prepare('INSERT INTO ing_prices (ing, price, from_at, in_price, in_unit, by, at, note) VALUES (?, ?, ?, ?, ?, ?, ?, ?)').bind(iid, per, from, d.price, d.unit || i.unit, u.name, now, opt(d.note, 120)),
         ...(from <= now ? [DB.prepare('UPDATE ings SET cost = ?, priced = 1 WHERE id = ?').bind(per, iid)] : [])]);
       return json({ ok: true, per });
     }
-    case 'GET /kho/prices': { need(u, 'price', 'cost'); return json({ rows: (await DB.prepare('SELECT * FROM ing_prices WHERE ing = ? ORDER BY from_at DESC, id DESC LIMIT 100').bind(id(b)).all()).results }); }
+    case 'GET /kho/prices': { need(u, 'price', 'cost'); const B = await loadBook(DB), i = id(b), st = (await all()).filter((s) => (B.prices.get(i) || []).some((r) => r.store === s.id)); return json({ rows: (await DB.prepare("SELECT * FROM ing_prices WHERE ing = ? AND store = '' ORDER BY from_at DESC, id DESC LIMIT 100").bind(i).all()).results, at: st.map((s) => ({ store: s.id, price: B.priceAt(i, now, s.id) })) }); }
     // Sửa giá hàng loạt: giá theo đơn vị kho hoặc đơn vị mua (hộp, kg…), máy chia ra đơn vị kho; hiệu lực từ bây giờ
     case 'PUT /kho/prices': {
       need(u, 'price'); const rows = list((await body()).rows, 500, (r) => ({ ing: id(r.ing), price: num(r.price, 'Giá'), unit: opt(r.unit, 20) })); for (const r of rows) r.per = r.price / (await factor(r.ing, r.unit));
@@ -267,7 +297,8 @@ export async function khoRoute(key, b, c, u, url, h, x) {
         DB.prepare(`SELECT c.store, l.ing, MAX(c.at) at FROM counts c JOIN count_lines l ON l.cid = c.id WHERE c.st = 'done' AND l.ok = 1 AND c.store IN (SELECT value FROM json_each(?1)) GROUP BY c.store, l.ing`).bind(ids),
         DB.prepare("SELECT COUNT(*) n FROM orders WHERE stocked IS NULL AND received >= COALESCE((SELECT CAST(v AS INTEGER) FROM settings WHERE k = 'ledger_from'), 0)")]);
       const lc = new Map(last.results.map((r) => [r.store + '|' + r.ing, r.at]));
-      return json({ rows: bal.results.map((r) => ({ ...r, qty: R(r.qty * 1e4) / 1e4, counted: lc.get(r.store + '|' + r.ing) || null })), pending: wait.results[0].n });
+      const B = priceOK ? await loadBook(DB) : null, way = (await DB.prepare("SELECT dst, lines FROM xfers WHERE st = 'sent' AND dst IN (SELECT value FROM json_each(?1))").bind(ids).all()).results.flatMap((x) => JSON.parse(x.lines).map((l) => ({ store: x.dst, ing: l.ing, qty: l.qty })));
+      return json({ rows: bal.results.map((r) => ({ ...r, qty: R(r.qty * 1e4) / 1e4, avg: B ? B.priceAt(r.ing, now, r.store) : undefined, counted: lc.get(r.store + '|' + r.ing) || null })), way, pending: wait.results[0].n });
     }
     // Truy vết: các dòng sổ tạo ra một con số tồn
     case 'GET /kho/ledger': {
@@ -279,7 +310,7 @@ export async function khoRoute(key, b, c, u, url, h, x) {
     case 'GET /kho/out': {
       need(u, 'stock', 'cost'); const [f, t] = range(), ids = JSON.stringify(await sids()), a = Date.parse(f + 'T00:00:00+07:00'), z = Date.parse(t + 'T00:00:00+07:00') + 864e5;
       // Nhập xuất: mọi loại vận động trong kỳ theo mã (nhập mua, nhận chuyển, sản xuất ra, bán, hủy, test, nội bộ, chuyển đi, xuất sản xuất, trả NCC, điều chỉnh kiểm kê), kèm tồn đầu và cuối kỳ
-      const rows = (await DB.prepare(`SELECT ing, kind, SUM(qty) qty, SUM(qty * cost) amt, SUM(cost IS NULL) nocost FROM ledger WHERE at >= ?1 AND at < ?2 AND store IN (SELECT value FROM json_each(?3)) GROUP BY ing, kind`).bind(a, z, ids).all()).results;
+      const rows = (await DB.prepare(`SELECT ing, CASE WHEN kind = 'COUNT_ADJUST' THEN CASE WHEN qty > 0 THEN 'COUNT_IN' ELSE 'COUNT_OUT' END ELSE kind END kind, SUM(qty) qty, SUM(qty * cost) amt, SUM(cost IS NULL) nocost FROM ledger WHERE at >= ?1 AND at < ?2 AND store IN (SELECT value FROM json_each(?3)) GROUP BY 1, 2`).bind(a, z, ids).all()).results;
       const open = (await DB.prepare('SELECT ing, SUM(qty) qty FROM ledger WHERE at < ?1 AND store IN (SELECT value FROM json_each(?2)) GROUP BY ing').bind(a, ids).all()).results;
       return json({ rows: priceOK ? rows : rows.map(({ amt, ...r }) => r), open });
     }
@@ -299,23 +330,48 @@ export async function khoRoute(key, b, c, u, url, h, x) {
       if (kind === 'TRANSFER') {
         const [from, to] = await Promise.all([s, id(d.to)].map((x) => DB.prepare('SELECT s.id, s.name, s.company, s.markup, c.name cname, c.legal FROM stores s LEFT JOIN companies c ON c.id = s.company WHERE s.id = ?').bind(x).first()));
         if (!to || to.id === s) throw bad('Chọn cửa hàng nhận khác cửa hàng gửi');
+        { const dps = (await DB.prepare('SELECT id FROM stores WHERE depot = 1 AND active = 1').all()).results.map((r) => r.id); if (dps.length && (!dps.includes(s) || dps.includes(to.id))) throw bad('Hàng chỉ đi từ kho tổng xuống cửa hàng'); } // có kho tổng thì quán không chuyển cho quán, không trả về kho
         // Khác công ty: bên gửi bán theo giá vốn + % (Thiết lập › Chung), bên nhận nhập kho theo giá bán và có hoá đơn mua, nhà cung cấp là công ty gửi
         const sale = !!(from.company && to.company && from.company !== to.company), markup = sale ? Math.max(0, Number(to.markup ?? (await DB.prepare("SELECT v FROM settings WHERE k = 'xfer_markup'").first())?.v) || 0) : 0, lines = [];
         let costSum = 0, total = 0;
-        for (const r of m.values()) { const cost = B.priceAt(r.ing, now) || 0, price = R(cost * (1 + markup / 100) * 1e4) / 1e4; costSum += cost * r.qty; total += price * r.qty; lines.push({ ing: r.ing, qty: r.qty, cost, price }); w.push(ins(DB, { k: `out:${mid}:${r.ing}`, at: now, store: s, ing: r.ing, qty: -r.qty, cost, kind: 'TRANSFER_OUT', src: 'move', src_id: mid, by: u.name, note }), ins(DB, { k: `in:${mid}:${r.ing}`, at: now, store: to.id, ing: r.ing, qty: r.qty, cost: sale ? price : cost, kind: 'TRANSFER_IN', src: 'move', src_id: mid, by: u.name, note })); }
-        let inv = '';
-        if (sale) {
-          const sid = 'co-' + from.company, sname = from.legal || from.cname || from.company;
-          w.push(DB.prepare('INSERT INTO sups (id, name, short) VALUES (?1, ?2, ?3) ON CONFLICT(id) DO UPDATE SET gone = 0').bind(sid, sname, from.cname || sname));
-          inv = 'x-' + mid; w.push(DB.prepare("INSERT INTO invoices (id, sup, store, no, day, due, net, vat, total, paid, note, by, at) VALUES (?1, ?2, ?3, '', ?4, '', ?5, 0, ?5, 0, ?6, ?7, ?8)").bind(inv, sid, to.id, h.dayOf(now), R(total), `Xuất kho từ ${from.name}${note ? ' · ' + note : ''}`, u.name, now));
-        }
-        w.push(DB.prepare('INSERT INTO xfers (id, day, src, dst, kind, lines, cost, total, markup, inv, note, by, at) VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12, ?13)').bind(mid, h.dayOf(now), s, to.id, sale ? 'sale' : 'move', JSON.stringify(lines), R(costSum), R(total), markup, inv, note, u.name, now));
+        for (const r of m.values()) { const cost = B.priceAt(r.ing, now, s) || 0, price = R(cost * (1 + markup / 100) * 1e4) / 1e4; costSum += cost * r.qty; total += price * r.qty; lines.push({ ing: r.ing, qty: r.qty, cost, price }); w.push(ins(DB, { k: `out:${mid}:${r.ing}`, at: now, store: s, ing: r.ing, qty: -r.qty, cost, kind: 'TRANSFER_OUT', src: 'move', src_id: mid, by: u.name, note })); }
+        // Gửi: kho giảm ngay, quán chưa tăng cho tới khi bấm nhận (POST /kho/xget). Hoá đơn giữa hai công ty lập lúc nhận, theo số thực nhận
+        w.push(DB.prepare("INSERT INTO xfers (id, day, src, dst, kind, lines, cost, total, markup, inv, note, by, at, st) VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, '', ?10, ?11, ?12, 'sent')").bind(mid, h.dayOf(now), s, to.id, sale ? 'sale' : 'move', JSON.stringify(lines), R(costSum), R(total), markup, note, u.name, now));
         if (d.pr) w.push(DB.prepare("UPDATE prs SET st = 'approved', po = ?2, ok_by = ?3, ok_at = ?4 WHERE id = ?1 AND kind = 'supply' AND po = ''").bind(id(d.pr), mid, u.name, now)); // yêu cầu cấp hàng: xuất xong là xong
         await DB.batch(w); return json({ ok: true, id: mid, kind: sale ? 'sale' : 'move', total: R(total) });
       }
-      else for (const r of m.values()) w.push(ins(DB, { k: `${kind.toLowerCase()}:${mid}:${r.ing}`, at: now, store: s, ing: r.ing, qty: -r.qty, cost: B.priceAt(r.ing, now), kind, src: 'waste', src_id: mid, rset: r.rset, by: u.name, note }));
+      else for (const r of m.values()) w.push(ins(DB, { k: `${kind.toLowerCase()}:${mid}:${r.ing}`, at: now, store: s, ing: r.ing, qty: -r.qty, cost: B.priceAt(r.ing, now, s), kind, src: 'waste', src_id: mid, rset: r.rset, by: u.name, note }));
       await DB.batch(w); return done();
     }
+    // Hàng đang giao tới quán: cho Cashier và điện thoại, chỉ tên hàng và số lượng, không có giá
+    case 'GET /kho/incoming': {
+      need(u, 'receive', 'purchase'); const { results } = await DB.prepare("SELECT x.id, x.day, x.at, x.by, x.note, x.lines, x.dst, s.name src_name, d.name dst_name FROM xfers x JOIN stores s ON s.id = x.src JOIN stores d ON d.id = x.dst WHERE x.st = 'sent' AND x.dst IN (SELECT value FROM json_each(?1)) ORDER BY x.at").bind(JSON.stringify(await sids())).all();
+      const I = new Map((await DB.prepare('SELECT id, code, name, unit, pack, pack_name FROM ings').all()).results.map((i) => [i.id, i]));
+      return json({ rows: results.map((r) => ({ ...r, lines: JSON.parse(r.lines).map((l) => { const i = I.get(l.ing) || {}; return { ing: l.ing, qty: l.qty, code: i.code || '', name: i.name || '?', unit: i.unit || '', pack: i.pack || 1, pack_name: i.pack_name || '' }; }) })) });
+    }
+    // Quán nhận hàng: tồn quán tăng theo số thực nhận, giờ nhận. Bấm hai lần chỉ cộng một lần. Lệch thì phiếu chờ kho xác nhận
+    case 'POST /kho/xget': {
+      need(u, 'receive', 'purchase'); const d = await body(), xid = id(b), x = await DB.prepare('SELECT * FROM xfers WHERE id = ?').bind(xid).first(); if (!x) throw new Stop(409, 'Phiếu không còn'); await shop(x.dst);
+      if (x.st !== 'sent') throw new Stop(409, 'Phiếu này đã nhận rồi');
+      const got = new Map(list(d.lines || [], 200, (l) => ({ ing: id(l.ing), got: num(l.got, 'Số nhận'), why: opt(l.why, 60).trim() })).map((l) => [l.ing, l])), lines = JSON.parse(x.lines).map((l) => { const g = got.get(l.ing), n = g ? g.got : l.qty; return { ...l, got: n, why: Math.abs(n - l.qty) > 1e-9 ? g.why : '' }; });
+      const off = lines.filter((l) => Math.abs(l.got - l.qty) > 1e-9); if (off.some((l) => !l.why)) throw bad('Dòng nào nhận khác số gửi thì chọn lý do');
+      const claim = await DB.prepare("UPDATE xfers SET st = ?2, got_at = ?3, got_by = ?4, lines = ?5, cost = ?6, total = ?7 WHERE id = ?1 AND st = 'sent'").bind(xid, off.length ? 'diff' : 'done', now, u.name, JSON.stringify(lines), R(lines.reduce((n, l) => n + l.got * l.cost, 0)), R(lines.reduce((n, l) => n + l.got * l.price, 0))).run(); if (!claim.meta.changes) throw new Stop(409, 'Phiếu này đã nhận rồi');
+      const B = await loadBook(DB), inn = lines.filter((l) => l.got > 0).map((l) => ({ ing: l.ing, qty: l.got, cost: x.kind === 'sale' ? l.price : l.cost })), total = R(lines.reduce((n, l) => n + l.got * l.price, 0)), src = await DB.prepare('SELECT s.name, s.company, c.name cname, c.legal FROM stores s LEFT JOIN companies c ON c.id = s.company WHERE s.id = ?').bind(x.src).first();
+      const w = await avgIn(DB, B, x.dst, inn, { now, by: u.name, note: 'Nhận từ ' + (src?.name || 'kho') });
+      for (const l of inn) w.push(ins(DB, { k: `in:${xid}:${l.ing}`, at: now, store: x.dst, ing: l.ing, qty: l.qty, cost: l.cost || null, kind: 'TRANSFER_IN', src: 'move', src_id: xid, by: u.name, note: x.note }));
+      if (x.kind === 'sale' && total > 0) { const sid = 'co-' + src.company, sname = src.legal || src.cname || src.company, inv = 'x-' + xid;
+        w.push(DB.prepare('INSERT INTO sups (id, name, short) VALUES (?1, ?2, ?3) ON CONFLICT(id) DO UPDATE SET gone = 0').bind(sid, sname, src.cname || sname), DB.prepare("INSERT OR IGNORE INTO invoices (id, sup, store, no, day, due, net, vat, total, paid, note, by, at) VALUES (?1, ?2, ?3, '', ?4, '', ?5, 0, ?5, 0, ?6, ?7, ?8)").bind(inv, sid, x.dst, h.dayOf(now), total, `Xuất kho từ ${src.name}${x.note ? ' · ' + x.note : ''}`, u.name, now), DB.prepare('UPDATE xfers SET inv = ?2 WHERE id = ?1').bind(xid, inv)); }
+      if (w.length) await DB.batch(w); return json({ ok: true, diff: off.length });
+    }
+    // Kho xác nhận số thực nhận: số quán nhận là số đúng, kho cộng lại phần thiếu hoặc trừ thêm phần thừa để số xuất = số nhận. Nhật ký chỉ ghi thêm
+    case 'POST /kho/xfix': {
+      need(u, 'transfer_fix'); const d = await body(), xid = id(b), x = await DB.prepare('SELECT * FROM xfers WHERE id = ?').bind(xid).first(); if (!x || x.st !== 'diff') throw new Stop(409, 'Phiếu không có số lệch chờ xác nhận');
+      const c = await DB.prepare("UPDATE xfers SET st = 'done', fix_at = ?2, fix_by = ?3 WHERE id = ?1 AND st = 'diff'").bind(xid, now, u.name).run(); if (!c.meta.changes) throw new Stop(409, 'Phiếu này đã xác nhận rồi');
+      const w = []; for (const l of JSON.parse(x.lines)) { const diff = l.qty - l.got; if (Math.abs(diff) < 1e-9) continue;
+        w.push(ins(DB, { k: `fix:${xid}:${l.ing}`, at: now, store: x.src, ing: l.ing, qty: diff, cost: l.cost || null, kind: 'TRANSFER_OUT', src: 'xfix', src_id: xid, by: u.name, note: 'Điều chỉnh theo số quán thực nhận' }), DB.prepare('INSERT INTO xfer_fixes (xfer, src, dst, ing, sent, got, diff, why, note, by, at) VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11)').bind(xid, x.src, x.dst, l.ing, l.qty, l.got, diff, l.why || '', opt(d.note, 200), u.name, now)); }
+      if (w.length) await DB.batch(w); return done();
+    }
+    case 'GET /kho/fixes': { need(u, 'stock', 'transfer_fix'); const [f, t] = range(); return json({ rows: (await DB.prepare('SELECT * FROM xfer_fixes WHERE at >= ?1 AND at < ?2 AND (src IN (SELECT value FROM json_each(?3)) OR dst IN (SELECT value FROM json_each(?3))) ORDER BY id DESC LIMIT 1000').bind(Date.parse(f + 'T00:00:00+07:00'), Date.parse(t + 'T00:00:00+07:00') + 864e5, JSON.stringify(await sids())).all()).results }); }
     // ---- Sản xuất: thành phẩm là hàng tự làm (own) hoặc đồ pha sẵn có nhập kho. Trừ đúng nguyên liệu thực dùng (sửa được so với công thức chuẩn),
     // cộng thành phẩm theo số thực tế. Giá một đơn vị = tổng tiền nguyên liệu ÷ số thực tế, ghi thành giá mới của thành phẩm ----
     case 'POST /kho/make': {
@@ -327,34 +383,48 @@ export async function khoRoute(key, b, c, u, url, h, x) {
       const mid = crypto.randomUUID(), lines = [], w = []; let total = 0, miss = [];
       const m = new Map(); // đồ pha sẵn không có tồn riêng thì bung về nguyên liệu gốc
       for (const z of used) { if (!B.ings.has(z.ing) || z.ing === ing) throw bad('Nguyên liệu không hợp lệ'); for (const r of B.raw(z.ing, z.qty * (await factor(z.ing, z.unit)), now)) m.set(r.ing, (m.get(r.ing) || 0) + r.qty); }
-      for (const [k, qty] of m) { const cost = B.priceAt(k, now); if (cost == null) miss.push(B.ings.get(k)?.name || k); total += qty * (cost || 0); lines.push({ ing: k, qty, cost: cost || 0 }); w.push(ins(DB, { k: `mk:${mid}:${k}`, at: now, store: s, ing: k, qty: -qty, cost, kind: 'PRODUCE_OUT', src: 'make', src_id: mid, rset: set?.id || '', by: u.name, note })); }
+      for (const [k, qty] of m) { const cost = B.priceAt(k, now, s); if (cost == null) miss.push(B.ings.get(k)?.name || k); total += qty * (cost || 0); lines.push({ ing: k, qty, cost: cost || 0 }); w.push(ins(DB, { k: `mk:${mid}:${k}`, at: now, store: s, ing: k, qty: -qty, cost, kind: 'PRODUCE_OUT', src: 'make', src_id: mid, rset: set?.id || '', by: u.name, note })); }
       if (miss.length && !d.sure) return json({ confirm: true, miss });
-      const per = total / out, pk = i.pack || 1, pn = i.kind === 'own' ? i.pack_name || i.unit : 'mẻ';
-      w.push(ins(DB, { k: `mk:${mid}:out`, at: now, store: s, ing, qty: out, cost: per, kind: 'PRODUCE_IN', src: 'make', src_id: mid, rset: set?.id || '', by: u.name, note }));
-      w.push(DB.prepare('INSERT INTO ing_prices (ing, price, from_at, in_price, in_unit, by, at, note) VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?3, ?7)').bind(ing, per, now, per * pk, pn, u.name, 'Phiếu sản xuất ' + mid.slice(0, 8)), DB.prepare('UPDATE ings SET cost = ?2, priced = 1 WHERE id = ?1').bind(ing, per));
+      const per = total / out, avg = await avgIn(DB, B, s, [{ ing, qty: out, cost: per }], { now, by: u.name, note: 'Phiếu sản xuất ' + mid.slice(0, 8), wide: true });
+      w.push(...avg, ins(DB, { k: `mk:${mid}:out`, at: now, store: s, ing, qty: out, cost: per, kind: 'PRODUCE_IN', src: 'make', src_id: mid, rset: set?.id || '', by: u.name, note }));
       w.push(DB.prepare('INSERT INTO prods (id, day, store, ing, batches, qty, cost, lines, note, by, at, std) VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12)').bind(mid, h.dayOf(now), s, ing, n, out, R(total), JSON.stringify(lines), note, u.name, now, std));
       await DB.batch(w); return json({ ok: true, id: mid, qty: out, cost: R(total) });
     }
     case 'GET /kho/prods': { need(u, 'stock'); const [f, t] = range(); const { results } = await DB.prepare('SELECT * FROM prods WHERE day BETWEEN ?1 AND ?2 AND store IN (SELECT value FROM json_each(?3)) ORDER BY day DESC, at DESC').bind(f, t, JSON.stringify(await sids())).all(); return json({ rows: results.map((r) => ({ ...r, lines: JSON.parse(r.lines) })) }); }
+    // Đảo phiếu: phiếu gốc vẫn còn để tra, sổ ghi dòng ngược lại
     case 'DELETE /kho/prods': {
-      need(u, 'stock'); const x = await DB.prepare('SELECT * FROM prods WHERE id = ?').bind(id(b)).first(); if (!x) return done();
-      const { results } = await DB.prepare("SELECT * FROM ledger WHERE src_id = ? AND kind IN ('PRODUCE_OUT', 'PRODUCE_IN') AND rev = ''").bind(x.id).all();
-      await DB.batch([...results.map((r) => ins(DB, { ...r, k: 'rev:' + r.k + ':' + now, qty: -r.qty, rev: r.k, by: u.name, at: now, note: 'Xoá phiếu sản xuất' })), DB.prepare('DELETE FROM prods WHERE id = ?').bind(x.id)]);
+      need(u, 'stock'); const x = await DB.prepare('SELECT * FROM prods WHERE id = ?').bind(id(b)).first(); if (!x || x.rev_at) return done();
+      const { results } = await DB.prepare("SELECT * FROM ledger WHERE src_id = ? AND kind IN ('PRODUCE_OUT', 'PRODUCE_IN') AND rev = ''").bind(x.id).all(), B = await loadBook(DB);
+      const avg = await avgIn(DB, B, x.store, results.filter((r) => r.kind === 'PRODUCE_IN').map((r) => ({ ing: r.ing, qty: -r.qty, cost: r.cost })), { now, by: u.name, note: 'Đảo phiếu sản xuất', wide: true });
+      await DB.batch([...avg, ...results.map((r) => ins(DB, { ...r, k: 'rev:' + r.k, qty: -r.qty, rev: r.k, by: u.name, at: now, note: 'Đảo phiếu sản xuất' })), DB.prepare('UPDATE prods SET rev_at = ?2, rev_by = ?3 WHERE id = ?1').bind(x.id, now, u.name)]);
       return done();
     }
     case 'GET /kho/xfers': {
-      need(u, 'stock', 'purchase'); const [f, t] = range(), ids = JSON.stringify(await sids());
-      const { results } = await DB.prepare('SELECT x.*, i.paid FROM xfers x LEFT JOIN invoices i ON i.id = x.inv WHERE x.day BETWEEN ?1 AND ?2 AND (x.src IN (SELECT value FROM json_each(?3)) OR x.dst IN (SELECT value FROM json_each(?3))) ORDER BY x.day DESC, x.at DESC').bind(f, t, ids).all();
-      return json({ rows: results.map((r) => ({ ...r, lines: JSON.parse(r.lines) })) });
+      need(u, 'stock', 'purchase', 'receive'); const [f, t] = range(), ids = JSON.stringify(await sids());
+      const { results } = await DB.prepare("SELECT x.*, i.paid FROM xfers x LEFT JOIN invoices i ON i.id = x.inv WHERE (x.day BETWEEN ?1 AND ?2 OR x.st IN ('sent', 'diff')) AND (x.src IN (SELECT value FROM json_each(?3)) OR x.dst IN (SELECT value FROM json_each(?3))) ORDER BY x.day DESC, x.at DESC").bind(f, t, ids).all();
+      return json({ rows: results.map((r) => ({ ...r, lines: JSON.parse(r.lines) })).map((r) => (priceOK ? r : { ...r, cost: undefined, total: undefined, markup: undefined, lines: r.lines.map(({ cost, price, ...l }) => l) })) });
     }
     case 'DELETE /kho/xfers': {
       need(u, 'purchase'); const x = await DB.prepare('SELECT x.*, i.paid FROM xfers x LEFT JOIN invoices i ON i.id = x.inv WHERE x.id = ?').bind(id(b)).first(); if (!x) return done();
-      if (x.paid) throw bad('Hoá đơn của phiếu này đã có thanh toán, xoá thanh toán trước');
+      if (x.st !== 'sent') throw new Stop(409, 'Quán đã nhận hàng nên không huỷ được phiếu. Sai số thì ghi hủy hoặc chuyển lại');
       const { results } = await DB.prepare("SELECT * FROM ledger WHERE src_id = ? AND kind IN ('TRANSFER_OUT', 'TRANSFER_IN') AND rev = ''").bind(x.id).all();
-      await DB.batch([...results.map((r) => ins(DB, { ...r, k: 'rev:' + r.k + ':' + now, qty: -r.qty, rev: r.k, by: u.name, at: now, note: 'Xoá phiếu chuyển kho' })), DB.prepare('DELETE FROM invoices WHERE id = ?').bind(x.inv || '-'), DB.prepare("UPDATE prs SET st = 'open', po = '', ok_by = NULL, ok_at = NULL WHERE po = ?").bind(x.id), DB.prepare('DELETE FROM xfers WHERE id = ?').bind(x.id)]);
+      await DB.batch([...results.map((r) => ins(DB, { ...r, k: 'rev:' + r.k + ':' + now, qty: -r.qty, rev: r.k, by: u.name, at: now, note: 'Huỷ phiếu chuyển kho' })), DB.prepare('INSERT INTO audit (at, by, act, what) VALUES (?, ?, ?, ?)').bind(now, u.name, 'DELETE xfers', 'Huỷ phiếu chuyển ' + x.id.slice(0, 8)), DB.prepare("UPDATE prs SET st = 'open', po = '', ok_by = NULL, ok_at = NULL WHERE po = ?").bind(x.id), DB.prepare('DELETE FROM xfers WHERE id = ?').bind(x.id)]);
       return done();
     }
     // ---- Kiểm kê: lưu theo từng dòng để hai người đếm hai khu không đè số của nhau. Ô trống = chưa đếm, khác số 0 ----
+    // Phiếu đếm ở quán (Cashier, điện thoại): phiếu đang mở của quán nếu có, và danh sách mã cần đếm theo GAM đã chọn. Không gửi số sổ, không có giá
+    case 'GET /kho/tocount': {
+      need(u, 'count', 'waste'); const s = await shop(q('store')), scope = q('scope') === 'full' ? 'full' : 'daily', c = await DB.prepare("SELECT * FROM counts WHERE store = ? AND st = 'open' AND scope = ? ORDER BY at DESC LIMIT 1").bind(s, scope).first(), tpl = JSON.parse((await DB.prepare('SELECT ings FROM count_tpls WHERE store = ? AND scope = ?').bind(s, scope).first())?.ings || '[]');
+      const [ings, un, gr] = await DB.batch(["SELECT id, code, name, unit, grp, kind FROM ings WHERE gone = 0 AND (kind <> 'prep' OR stocked = 1) ORDER BY name", 'SELECT * FROM ing_units', 'SELECT id, name FROM ing_groups WHERE gone = 0 ORDER BY pos, name'].map((x) => DB.prepare(x))), U = new Map(un.results.map((x) => [x.ing, x])), G = gr.results.map((g) => g.id), done1 = new Map(c ? (await DB.prepare('SELECT ing, qty, ok FROM count_lines WHERE cid = ?').bind(c.id).all()).results.map((l) => [l.ing, l]) : []);
+      const pos = (i) => (tpl.length ? tpl.indexOf(i.id) : (G.indexOf(i.grp) + 1 || 999)), l = ings.results.filter((i) => done1.has(i.id) || !tpl.length || tpl.includes(i.id) || q('all')).sort((x, y) => pos(x) - pos(y));
+      return json({ id: c?.id || '', at: c?.at || 0, groups: gr.results, lines: l.map((i) => ({ ing: i.id, code: i.code, name: i.name, unit: i.unit, grp: i.grp, kind: i.kind, u2: U.get(i.id)?.unit || '', f2: U.get(i.id)?.factor || 1, qty: done1.get(i.id)?.qty ?? null, ok: done1.get(i.id)?.ok || 0 })) });
+    }
+    // Việc cần xem của kho, cho Dashboard
+    case 'GET /kho/todo': {
+      need(u, 'stock', 'purchase', 'adjust'); const ids = JSON.stringify(await sids()), IN = "IN (SELECT value FROM json_each(?1))";
+      const [late, diff, po, loss, cnt] = await DB.batch([DB.prepare(`SELECT id, src, dst, at FROM xfers WHERE st = 'sent' AND at < ?2 AND (src ${IN} OR dst ${IN})`).bind(ids, now - 864e5), DB.prepare(`SELECT id, src, dst, at FROM xfers WHERE st = 'diff' AND src ${IN}`).bind(ids), DB.prepare(`SELECT id, store, day FROM buys WHERE st = 'ordered' AND at < ?2 AND store ${IN}`).bind(ids, now - 7 * 864e5), DB.prepare(`SELECT id, store, ing, qty, std FROM prods WHERE rev_at IS NULL AND std > 0 AND qty < std * 0.9 AND at > ?2 AND store ${IN}`).bind(ids, now - 7 * 864e5), DB.prepare(`SELECT id, store, at FROM counts WHERE st = 'open' AND store ${IN} AND EXISTS (SELECT 1 FROM count_lines l WHERE l.cid = counts.id AND l.qty IS NOT NULL)`).bind(ids)]);
+      return json({ late: late.results, diff: diff.results, po: po.results, loss: loss.results, count: cnt.results });
+    }
     case 'GET /kho/counts': {
       need(u, 'count', 'adjust', 'loss'); const ids = JSON.stringify(await sids()), seeBook = can(u, 'count_book') || can(u, 'adjust');
       const cs = (await DB.prepare(`SELECT * FROM counts WHERE store IN (SELECT value FROM json_each(?1)) AND (st = 'open' OR at > ?2) ORDER BY at DESC LIMIT 60`).bind(ids, now - 40 * 864e5).all()).results;
@@ -369,21 +439,62 @@ export async function khoRoute(key, b, c, u, url, h, x) {
       const s = old ? old.store : await shop(d.store), at = old ? old.at : d.at ? Number(d.at) : now;
       if (!Number.isFinite(at) || at > now + 6e4) throw bad('Giờ đếm không hợp lệ');
       const lines = [];
-      for (const l of list(d.lines || [], 300, (r) => r)) { const ing = id(l.ing); if (l.qty === null || l.qty === '') { lines.push({ ing, raw: '', qty: null }); continue; } lines.push({ ing, raw: opt(l.raw, 60), qty: num(l.qty, 'Số đếm') }); }
-      await DB.batch([...(old ? [] : [DB.prepare('INSERT INTO counts (id, store, at, scope, by, made, note) VALUES (?, ?, ?, ?, ?, ?, ?)').bind(cid, s, R(at / 6e4) * 6e4, d.scope === 'full' ? 'full' : 'daily', u.name, now, opt(d.note, 200))]),
-        ...lines.map((l) => DB.prepare('INSERT INTO count_lines (cid, ing, raw, qty) VALUES (?1, ?2, ?3, ?4) ON CONFLICT(cid, ing) DO UPDATE SET raw = ?3, qty = ?4 WHERE ok = 0').bind(cid, l.ing, l.raw, l.qty))]);
+      for (const l of list(d.lines || [], 400, (r) => r)) { const ing = id(l.ing), more = { why: opt(l.why, 60).trim(), price: l.price > 0 && Number.isFinite(l.price) ? l.price : null }; if (l.qty === null || l.qty === '') { lines.push({ ing, raw: '', qty: null, ...more }); continue; } lines.push({ ing, raw: opt(l.raw, 60), qty: num(l.qty, 'Số đếm'), ...more }); }
+      if (!old && at < (await lockOf(DB)).end) throw bad('Tháng này đã khoá sổ kho');
+      await DB.batch([...(old ? [] : [DB.prepare('INSERT INTO counts (id, store, at, scope, by, made, note) VALUES (?, ?, ?, ?, ?, ?, ?)').bind(cid, s, R(at / 6e4) * 6e4, ['full', 'open'].includes(d.scope) ? d.scope : 'daily', u.name, now, opt(d.note, 200))]),
+        ...lines.map((l) => DB.prepare('INSERT INTO count_lines (cid, ing, raw, qty, why, price) VALUES (?1, ?2, ?3, ?4, ?5, ?6) ON CONFLICT(cid, ing) DO UPDATE SET raw = ?3, qty = ?4, why = ?5, price = COALESCE(?6, price) WHERE ok = 0').bind(cid, l.ing, l.raw, l.qty, l.why, l.price))]);
       return done();
     }
-    // Duyệt: chỉ lúc này mới ghi COUNT_ADJUST = đếm − sổ tại giờ đếm. Không duyệt thì tồn không đổi
+    // Duyệt từng dòng (ings) hoặc cả phiếu: chỉ lúc này mới ghi COUNT_ADJUST = đếm − sổ tại giờ đếm. Mã lệch phải có nguyên nhân.
+    // Nguyên nhân "Đếm sai" thì trả về cho quán đếm lại; "Ghi sai phiếu", "Quên ghi phiếu" thì phải sửa phiếu, không dùng điều chỉnh để che.
+    // Phiếu tồn đầu kỳ (scope open): ghi OPENING kèm đơn giá, đặt luôn giá bình quân của nơi đó
     case 'POST /kho/countok': {
       need(u, 'adjust'); const d = await body(), c = await DB.prepare("SELECT * FROM counts WHERE id = ? AND st = 'open'").bind(id(b)).first();
-      if (!c) throw new Stop(409, 'Phiếu đếm không còn chờ duyệt'); if (mine && !mine.includes(c.store)) throw new Stop(403, 'Bạn không quản lý cửa hàng này');
-      const pick = d.ings ? new Set(list(d.ings, 300, id)) : null, ls = (await DB.prepare('SELECT * FROM count_lines WHERE cid = ? AND ok = 0 AND qty IS NOT NULL').bind(c.id).all()).results.filter((l) => !pick || pick.has(l.ing));
-      const bk = await bookAt(DB, c.store, ls.map((l) => l.ing), c.at), B = await loadBook(DB), w = [];
-      for (const l of ls) { const book = bk.get(l.ing) ?? 0, diff = l.qty - book; w.push(DB.prepare('UPDATE count_lines SET ok = 1, ok_by = ?, book = ? WHERE cid = ? AND ing = ?').bind(u.name, book, c.id, l.ing)); if (Math.abs(diff) > 1e-9) w.push(ins(DB, { k: `count:${c.id}:${l.ing}`, at: c.at, store: c.store, ing: l.ing, qty: diff, cost: B.priceAt(l.ing, c.at), kind: 'COUNT_ADJUST', src: 'count', src_id: c.id, by: u.name })); }
-      if (d.close) w.push(DB.prepare("UPDATE counts SET st = 'done' WHERE id = ?").bind(c.id));
-      if (w.length) await DB.batch(w); return json({ ok: true, n: ls.length });
+      if (!c) throw new Stop(409, 'Phiếu đếm không còn chờ duyệt'); if (mine && !mine.includes(c.store)) throw new Stop(403, 'Bạn không quản lý cửa hàng này'); if (c.at < (await lockOf(DB)).end) throw new Stop(409, 'Tháng này đã khoá sổ kho');
+      const pick = d.ings ? new Set(list(d.ings, 400, id)) : null, ls = (await DB.prepare('SELECT * FROM count_lines WHERE cid = ? AND ok = 0 AND qty IS NOT NULL').bind(c.id).all()).results.filter((l) => !pick || pick.has(l.ing)), open = c.scope === 'open';
+      if (!ls.length && !d.close) throw bad('Chưa chọn dòng nào đã đếm');
+      if (!d.sure) { const pend = await pendDocs(DB, c.store); if (pend.length) return json({ confirm: true, pend }); }
+      const bk = await bookAt(DB, c.store, ls.map((l) => l.ing), c.at), B = await loadBook(DB), nm = (l) => l.slice(0, 5).map((x) => B.ings.get(x.ing)?.name || x.ing).join(', ') + (l.length > 5 ? '…' : ''), off = (l) => Math.abs(l.qty - (bk.get(l.ing) ?? 0)) > 1e-9, w = []; let n = 0, back = 0;
+      if (!open) { const no = ls.filter((l) => off(l) && !l.why); if (no.length) throw bad('Chọn nguyên nhân cho mã lệch: ' + nm(no)); const doc = ls.filter((l) => off(l) && ['Ghi sai phiếu', 'Quên ghi phiếu'].includes(l.why)); if (doc.length) throw bad('Sửa hoặc ghi bổ sung phiếu trước, số lệch tự tính lại: ' + nm(doc)); }
+      else { const no = ls.filter((l) => l.qty > 0 && l.price == null && B.priceAt(l.ing, c.at, c.store) == null); if (no.length) throw bad('Nhập đơn giá tồn đầu cho: ' + nm(no)); }
+      for (const l of ls) {
+        if (!open && off(l) && l.why === 'Đếm sai') { w.push(DB.prepare("UPDATE count_lines SET qty = NULL, raw = '', why = '' WHERE cid = ? AND ing = ?").bind(c.id, l.ing)); back++; continue; }
+        const book = bk.get(l.ing) ?? 0, diff = l.qty - book, cost = open && l.price ? l.price : B.priceAt(l.ing, c.at, c.store) ?? B.priceAt(l.ing, now, c.store); n++;
+        w.push(DB.prepare('UPDATE count_lines SET ok = 1, ok_by = ?, book = ?, cost = ?, ok_at = ? WHERE cid = ? AND ing = ?').bind(u.name, book, cost, now, c.id, l.ing));
+        if (Math.abs(diff) > 1e-9) w.push(ins(DB, { k: `count:${c.id}:${l.ing}`, at: c.at, store: c.store, ing: l.ing, qty: diff, cost, kind: open ? 'OPENING' : 'COUNT_ADJUST', src: 'count', src_id: c.id, by: u.name, note: open ? 'Tồn đầu kỳ' : l.why }));
+        if (open && l.price) { const i = B.ings.get(l.ing); w.push(DB.prepare("INSERT INTO ing_prices (ing, price, from_at, in_price, in_unit, by, at, note, store, auto) VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, 'Tồn đầu kỳ', ?8, 1)").bind(l.ing, l.price, Math.min(c.at, now), l.price * (i?.pack || 1), i?.pack_name || i?.unit || '', u.name, now, c.store)); if (B.priceAt(l.ing, now) == null) w.push(DB.prepare("INSERT INTO ing_prices (ing, price, from_at, in_price, in_unit, by, at, note, store, auto) VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, 'Tồn đầu kỳ', '', 1)").bind(l.ing, l.price, Math.min(c.at, now), l.price * (i?.pack || 1), i?.pack_name || i?.unit || '', u.name, now), DB.prepare('UPDATE ings SET cost = ?2, priced = 1 WHERE id = ?1').bind(l.ing, l.price)); }
+      }
+      if (d.close && !back) w.push(DB.prepare("UPDATE counts SET st = 'done' WHERE id = ?").bind(c.id));
+      for (let k = 0; k < w.length; k += 80) await DB.batch(w.slice(k, k + 80)); return json({ ok: true, n, back });
     }
+    // Báo cáo điều chỉnh kiểm kê: mỗi dòng một lần điều chỉnh, để kế toán định khoản
+    case 'GET /kho/adjusts': { need(u, 'loss', 'adjust', 'stock'); const [f, t] = range(); const { results } = await DB.prepare("SELECT l.*, c.store, c.at, c.scope FROM count_lines l JOIN counts c ON c.id = l.cid WHERE l.ok = 1 AND c.scope <> 'open' AND ABS(l.qty - l.book) > 1e-9 AND c.at >= ?1 AND c.at < ?2 AND c.store IN (SELECT value FROM json_each(?3)) ORDER BY c.at DESC, l.ing LIMIT 3000").bind(Date.parse(f + 'T00:00:00+07:00'), Date.parse(t + 'T00:00:00+07:00') + 864e5, JSON.stringify(await sids())).all(); return json({ rows: priceOK ? results : results.map(({ cost, price, ...r }) => r) }); }
+    // Danh sách mã cần đếm của từng quán (hằng ngày / cuối tháng); trống = đếm hết. Danh sách nguyên nhân lệch
+    case 'PUT /kho/tpl': { need(u, 'adjust', 'catalog'); const d = await body(), s = await shop(b), scope = d.scope === 'full' ? 'full' : 'daily', l = list(d.ings || [], 400, id); await DB.prepare(l.length ? 'INSERT INTO count_tpls (store, scope, ings, by, at) VALUES (?1, ?2, ?3, ?4, ?5) ON CONFLICT(store, scope) DO UPDATE SET ings = ?3, by = ?4, at = ?5' : 'DELETE FROM count_tpls WHERE store = ?1 AND scope = ?2').bind(...(l.length ? [s, scope, JSON.stringify(l), u.name, now] : [s, scope])).run(); return done(); }
+    case 'PUT /kho/whys': { need(u, 'adjust'); const l = list((await body()).list || [], 20, (x) => str(x, 40, 'Nguyên nhân').trim()); await DB.prepare("INSERT INTO settings (k, v) VALUES ('count_whys', ?) ON CONFLICT(k) DO UPDATE SET v = excluded.v").bind(JSON.stringify(l)).run(); return done(); }
+    // Khoá kỳ: khoá tới hết một tháng đã qua, hoặc mở lại (month trống)
+    case 'POST /kho/lock': {
+      need(u, 'period'); const m = (await body()).month || ''; if (m && (!/^\d{4}-\d{2}$/.test(m) || m >= h.dayOf(now).slice(0, 7))) throw bad('Chỉ khoá được tháng đã qua');
+      const old = (await lockOf(DB)).month; await DB.batch([DB.prepare("INSERT INTO settings (k, v) VALUES ('kho_lock', ?) ON CONFLICT(k) DO UPDATE SET v = excluded.v").bind(m), DB.prepare('INSERT INTO audit (at, by, act, what) VALUES (?, ?, ?, ?)').bind(now, u.name, 'POST kho', `Khoá sổ kho: ${old || 'chưa khoá'} → ${m || 'mở khoá'}`)]); return done();
+    }
+    // Xuất bán 3 tầng: món bán → lượng đồ pha sẵn → nguyên liệu gốc
+    case 'GET /kho/sold': {
+      need(u, 'stock', 'loss'); await stockSoft(DB, null); const [f, t] = range(), ids = JSON.stringify(await sids()), a = Date.parse(f + 'T00:00:00+07:00'), z = Date.parse(t + 'T00:00:00+07:00') + 864e5, W = "g.kind = 'SALE' AND g.at >= ?1 AND g.at < ?2 AND g.store IN (SELECT value FROM json_each(?3))";
+      const [items, prep, raw] = await DB.batch([
+        DB.prepare(`SELECT l.value ->> 'item' item, l.value ->> 'name' name, COALESCE(l.value ->> 'size', '') size, SUM(l.value ->> 'qty') qty FROM orders o, json_each(o.lines) l WHERE o.day BETWEEN ?1 AND ?2 AND o.refund_at IS NULL AND o.stocked IS NOT NULL AND o.store IN (SELECT value FROM json_each(?3)) AND l.value ->> 'book' IS NULL AND EXISTS (SELECT 1 FROM sale_costs s WHERE s.oid = o.id AND s.line = l.key) GROUP BY 1, 2, 3 ORDER BY qty DESC`).bind(f, t, ids),
+        DB.prepare(`SELECT via ing, SUM(q) qty FROM (SELECT g.via, g.src_id, g.line, g.src, MAX(g.via_qty) * CASE WHEN g.src = 'void' THEN -1 ELSE 1 END q FROM ledger g WHERE ${W} AND g.via <> '' GROUP BY 1, 2, 3, 4) GROUP BY 1 ORDER BY qty DESC`).bind(a, z, ids),
+        DB.prepare(`SELECT g.ing, SUM(-g.qty) qty, SUM(CASE WHEN g.via <> '' THEN -g.qty ELSE 0 END) prep, SUM(-g.qty * g.cost) amt FROM ledger g WHERE ${W} GROUP BY 1 HAVING ABS(SUM(g.qty)) > 1e-9 ORDER BY amt DESC`).bind(a, z, ids)]);
+      return json({ items: items.results, prep: prep.results, raw: priceOK ? raw.results : raw.results.map(({ amt, ...r }) => r) });
+    }
+    // Phiếu kho: một danh sách chung cho mọi loại phiếu làm đổi tồn
+    case 'GET /kho/docs': {
+      need(u, 'stock', 'purchase', 'loss'); const [f, t] = range(), ids = JSON.stringify(await sids()), a = Date.parse(f + 'T00:00:00+07:00'), z = Date.parse(t + 'T00:00:00+07:00') + 864e5;
+      const { results } = await DB.prepare("SELECT g.src_id id, MIN(g.kind) kind, g.src, MIN(g.store) store, MIN(g.at) at, MAX(g.by) by, MAX(g.note) note, COUNT(DISTINCT g.ing) n, SUM(ABS(g.qty) * COALESCE(g.cost, 0)) amt, SUM(g.rev <> '') revs FROM ledger g WHERE g.at >= ?1 AND g.at < ?2 AND g.src NOT IN ('order', 'void', 'switch', 'move', 'xfix', 'make') AND g.store IN (SELECT value FROM json_each(?3)) GROUP BY g.src_id, g.src ORDER BY at DESC LIMIT 1000").bind(a, z, ids).all();
+      const xf = (await DB.prepare('SELECT id, src, dst, at, got_at, got_by, by, note, st, kind, lines, total, cost FROM xfers WHERE at >= ?1 AND at < ?2 AND (src IN (SELECT value FROM json_each(?3)) OR dst IN (SELECT value FROM json_each(?3))) ORDER BY at DESC LIMIT 500').bind(a, z, ids).all()).results, pr = (await DB.prepare('SELECT id, store, ing, at, by, note, cost, lines, rev_at FROM prods WHERE at >= ?1 AND at < ?2 AND store IN (SELECT value FROM json_each(?3)) ORDER BY at DESC LIMIT 500').bind(a, z, ids).all()).results;
+      const rows = [...results.map((r) => ({ ...r, type: r.src, from: ['PURCHASE', 'OPENING', 'COUNT_ADJUST'].includes(r.kind) ? '' : r.store, to: ['PURCHASE', 'OPENING', 'COUNT_ADJUST'].includes(r.kind) ? r.store : '', st: r.revs ? 'rev' : 'done' })), ...xf.map((r) => ({ id: r.id, type: 'move', from: r.src, to: r.dst, at: r.at, by: r.by, note: r.note, n: JSON.parse(r.lines).length, amt: r.total, st: r.st })), ...pr.map((r) => ({ id: r.id, type: 'make', from: r.store, to: r.store, at: r.at, by: r.by, note: r.note, n: JSON.parse(r.lines).length, amt: r.cost, st: r.rev_at ? 'rev' : 'done' }))].sort((x, y) => y.at - x.at);
+      return json({ rows: priceOK ? rows : rows.map(({ amt, ...r }) => r) });
+    }
+    case 'GET /kho/doc': { need(u, 'stock', 'purchase', 'loss'); const { results } = await DB.prepare('SELECT * FROM ledger WHERE src_id = ?1 AND store IN (SELECT value FROM json_each(?2)) ORDER BY id').bind(id(b), JSON.stringify(await sids())).all(); return json({ rows: priceOK ? results : results.map(({ cost, ...r }) => r) }); }
     case 'DELETE /kho/count': { need(u, 'count'); await DB.batch([DB.prepare("DELETE FROM count_lines WHERE cid = ?1 AND EXISTS (SELECT 1 FROM counts WHERE id = ?1 AND st = 'open') AND NOT EXISTS (SELECT 1 FROM count_lines WHERE cid = ?1 AND ok = 1)").bind(id(b)), DB.prepare("DELETE FROM counts WHERE id = ? AND st = 'open' AND NOT EXISTS (SELECT 1 FROM count_lines WHERE cid = counts.id)").bind(id(b))]); return done(); }
   }
   return null;
@@ -391,16 +502,11 @@ export async function khoRoute(key, b, c, u, url, h, x) {
 
 // Mua hàng đã nhận: cộng kho theo giá trên phiếu. Không tự đổi giá admin, chỉ báo lệch
 export async function buyIn(DB, buy, lines, by, now) {
-  const w = lines.map((l, i) => ins(DB, { k: `buy:${buy.id}:${i}`, at: now, store: buy.store, ing: l.ing, qty: l.qty, cost: l.qty ? l.price / l.qty : null, kind: 'PURCHASE', src: 'buy', src_id: buy.id, by }));
-  const B0 = await loadBook(DB), warn = lines.map((l) => ({ ing: l.ing, admin: B0.priceAt(l.ing, now), paid: l.qty ? l.price / l.qty : 0 })).filter((x) => x.admin && x.paid && Math.abs(x.paid - x.admin) / x.admin > 0.05).map((x) => ({ ...x, pct: R(((x.paid - x.admin) / x.admin) * 100) }));
-  // Giá nhập là giá vốn mới của mã từ lúc nhận: mỗi phiếu nhập tự ghi một dòng bảng giá (theo đơn vị kho); giá 0 thì bỏ qua
-  for (const l of lines) if (l.qty > 0 && l.price > 0) { const i = B0.ings.get(l.ing), per = l.price / l.qty, pk = i?.pack || 1; w.push(DB.prepare('INSERT INTO ing_prices (ing, price, from_at, in_price, in_unit, by, at, note) VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?3, ?7)').bind(l.ing, per, now, per * pk, i?.pack_name || i?.unit || '', by, 'Phiếu nhập ' + buy.id.slice(0, 8))); }
+  const B0 = await loadBook(DB), warn = lines.map((l) => ({ ing: l.ing, admin: B0.priceAt(l.ing, now, buy.store), paid: l.qty ? l.price / l.qty : 0 })).filter((x) => x.admin && x.paid && Math.abs(x.paid - x.admin) / x.admin > 0.3).map((x) => ({ ...x, pct: R(((x.paid - x.admin) / x.admin) * 100) }));
+  // Giá thật của nhà cung cấp trộn vào giá bình quân của nơi nhận; dòng giá 0 (hàng tặng) chỉ cộng số lượng
+  const w = await avgIn(DB, B0, buy.store, lines.filter((l) => l.qty > 0 && l.price > 0).map((l) => ({ ing: l.ing, qty: l.qty, cost: l.price / l.qty })), { now, by, note: 'Phiếu nhập ' + buy.id.slice(0, 8), wide: true });
+  w.push(...lines.map((l, i) => ins(DB, { k: `buy:${buy.id}:${i}`, at: now, store: buy.store, ing: l.ing, qty: l.qty, cost: l.qty ? l.price / l.qty : null, kind: 'PURCHASE', src: 'buy', src_id: buy.id, by })));
   if (w.length) await DB.batch(w);
   return warn;
-}
-// Xóa phiếu mua đã nhận: không xóa dòng sổ, ghi dòng đảo
-export async function buyOut(DB, bid, by) {
-  const { results } = await DB.prepare("SELECT * FROM ledger WHERE src_id = ? AND kind = 'PURCHASE' AND rev = ''").bind(bid).all();
-  if (results.length) await DB.batch(results.map((r) => ins(DB, { ...r, k: 'rev:' + r.k + ':' + Date.now(), qty: -r.qty, rev: r.k, by, at: Date.now(), note: 'Xóa phiếu mua' })));
 }
 export { OUT };

@@ -1,7 +1,7 @@
 // Quản lý kinh doanh: chốt két, nguyên liệu, công thức, kho, mua hàng, chi phí, lãi lỗ, thiết bị, phân tích bán hàng
 import { staffRoute } from './staff.js';
 import { buyRoute } from './buy.js';
-import { khoRoute, stockSoft, buyIn, buyOut, nextCodes } from './kho.js';
+import { khoRoute, stockSoft, nextCodes } from './kho.js';
 import { vatSplit } from './vat.js';
 // Bill đặt phòng / cho thuê (bảng orders o): tiền thuê tháng, hoặc mọi dòng đều là đặt phòng hay món nhóm dịch vụ. Dùng ở P&L và để Đơn hàng chỉ hiện bill ăn uống
 // Bill đồ ăn uống (không phải đặt phòng, thuê tháng): kết ca chỉ tính các bill này
@@ -335,7 +335,7 @@ export async function bizRoute(key, b, c, u, url, h) {
       const tenMin = Date.now() - 6e5, [prnOff, prnErr, einvErr, noBank, noBankUrl, noTax, noShift, noPrice2] = await Promise.all([
         q(`SELECT id, name FROM stores WHERE active = 1 AND COALESCE(pkey, '') <> '' AND COALESCE(printer, '') <> '' AND COALESCE(seen, 0) < ${tenMin} ORDER BY pos`),
         q("SELECT id, name FROM stores WHERE active = 1 AND (COALESCE(perr, '') <> '' OR COALESCE(tperr, '') <> '') ORDER BY pos"),
-        q("SELECT c.name, COUNT(*) n FROM einvs e JOIN companies c ON c.id = e.company WHERE e.st = 'err' GROUP BY c.name"),
+        q("SELECT c.name, COUNT(*) n FROM einvs e JOIN companies c ON c.id = e.company WHERE e.st IN ('err', 'hold') GROUP BY c.name"),
         q("SELECT id, name FROM companies WHERE COALESCE(bank_acc, '') = '' OR COALESCE(bank_bin, '') = '' ORDER BY pos"),
         q("SELECT id, name FROM companies WHERE COALESCE(bank_url, '') = '' ORDER BY pos"), // link e-banking: nút Ngân hàng trên Cashier
         q("SELECT id, name FROM companies WHERE einv LIKE '{%' AND COALESCE(json_extract(einv, '$.on'), 0) = 1 AND (COALESCE(tax, '') = '' OR COALESCE(legal, '') = '') ORDER BY pos"),

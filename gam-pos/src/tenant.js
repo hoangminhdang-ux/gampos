@@ -2,7 +2,7 @@
 // Code bán hàng giữ nguyên, chỉ thấy env.DB giống hệt D1.
 import main from './app.js';
 import { addTills } from './staff.js';
-import { hashPin } from './index.js';
+import { hashPin, einvJob } from './index.js';
 import { usage } from './boss.js';
 import { BASE, SCHEMA, LATER } from './schema.js';
 
@@ -56,6 +56,7 @@ export class Tenant {
   env(plan, sup) { return { DB: this.DB, GAM_SECRET: this.outer.GAM_SECRET && `${this.outer.GAM_SECRET}:${this.me.slug}`, WEB: '', PLAN: plan, CLAIM: this.me.claim || '', EMAIL: this.outer.EMAIL, MAIL_FROM: this.outer.MAIL_FROM, SUPPORT: sup || {} }; } // khoá ký khác nhau nên phiên đăng nhập của quán này vô dụng ở quán khác
   async fetch(req) {
     const u = new URL(req.url);
+    if (u.hostname === 'tenant.internal' && u.pathname === '/einv') { if (this.me.slug) await einvJob(this.env({}, {})); return Response.json({ ok: true }); }
     if (u.hostname === 'tenant.internal') return u.pathname === '/usage' && this.me.slug ? Response.json(await usage(this.DB)) : u.pathname === '/create' ? Response.json(await this.create(await req.json())) : new Response('', { status: 404 });
     const made = req.headers.get('X-Gampos-New'), plan = JSON.parse(req.headers.get('X-Gampos-Plan') || '{}');
     if (!this.me.slug && made && plan.slug) await this.create({ slug: plan.slug, store: JSON.parse(decodeURIComponent(made)).name.slice(0, 30), ...JSON.parse(decodeURIComponent(made)) });

@@ -2,7 +2,7 @@
 // - Kho chỉ nhập theo phiếu nhập (grns): nhận một phần được, đơn đặt tự chuyển part/done theo số đã nhận
 // - Công nợ = hoá đơn chưa trả hết (invoices.total - invoices.paid). Một thanh toán chia cho nhiều hoá đơn (alloc)
 // - Lối tắt quán nhỏ: PUT /buys với quick = { got, inv, paid, how } tạo cả phiếu nhập, hoá đơn, thanh toán trong một lần
-import { buyIn, buyOut } from './kho.js';
+import { buyIn } from './kho.js';
 import { payTermsOf, dueOf } from '../public/terms.js';
 
 const R = Math.round;
@@ -50,6 +50,8 @@ export async function buyRoute(key, b, u, h, ctx) {
     case 'PUT /buys': {
       need(u, 'stock', 'purchase'); const d = await body(), old = await onlyMine('buys', b), s = await shop(d.store), lines = list(d.lines, 200, (l) => ({ ing: id(l.ing), qty: num(l.qty, 'Số lượng', false), price: vnd(l.price, 'Thành tiền') })), total = lines.reduce((n, l) => n + l.price, 0);
       if (old && !['draft', 'ordered'].includes(old.st)) throw new Stop(409, 'Đơn đã nhận hàng nên không sửa được');
+      // Hàng luôn đi nhà cung cấp → kho tổng → quán: có kho tổng thì quán không đặt mua thẳng
+      if (!old && !(await DB.prepare('SELECT depot FROM stores WHERE id = ?').bind(s).first())?.depot && (await DB.prepare('SELECT 1 FROM stores WHERE depot = 1 AND active = 1').first())) throw bad('Hàng mua về kho tổng trước, rồi chuyển xuống quán. Chọn nơi nhận là kho tổng');
       if (!lines.length) throw bad('Thêm ít nhất một nguyên liệu'); if (new Set(lines.map((l) => l.ing)).size !== lines.length) throw bad('Mỗi nguyên liệu chỉ ghi một dòng'); await buyable(lines);
       await supOk(d.sup); const day = date(d.day), st = d.draft ? 'draft' : 'ordered', pr = old?.pr || (d.pr ? id(d.pr) : '');
       await DB.prepare("INSERT INTO buys (id, store, sup, day, lines, total, st, bill, note, by, at, pr) VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12) ON CONFLICT(id) DO UPDATE SET store = ?2, sup = ?3, day = ?4, lines = ?5, total = ?6, st = ?7, bill = ?8, note = ?9 WHERE st IN ('draft', 'ordered')").bind(b, s, d.sup, day, JSON.stringify(lines), total, st, opt(d.bill, 40), opt(d.note, 200), u.name, now, pr).run();
@@ -72,7 +74,7 @@ export async function buyRoute(key, b, u, h, ctx) {
     case 'DELETE /buys': { need(u, 'stock'); const r = await onlyMine('buys', b); if (!r) return done(); if (await DB.prepare('SELECT 1 FROM grns WHERE po = ?').bind(b).first()) throw new Stop(409, 'Đơn đã có phiếu nhập, xoá phiếu nhập trước'); await DB.batch([DB.prepare('DELETE FROM buys WHERE id = ?').bind(b), DB.prepare("UPDATE prs SET po = '' WHERE po = ?").bind(b)]); return done(); }
     // ---- Phiếu nhập (GRN) ----
     case 'PUT /grns': {
-      need(u, 'stock', 'receive'); const d = await body(); if (await DB.prepare('SELECT 1 FROM grns WHERE id = ?').bind(id(b)).first()) throw new Stop(409, 'Phiếu nhập không sửa được, xoá rồi nhập lại');
+      need(u, 'stock', 'receive'); const d = await body(); if (await DB.prepare('SELECT 1 FROM grns WHERE id = ?').bind(id(b)).first()) throw new Stop(409, 'Phiếu nhập không sửa được. Nhận sai thì làm phiếu trả hàng');
       const po = await onlyMine('buys', id(d.po)); if (!po || ['draft', 'closed'].includes(po.st)) throw bad('Đơn đặt không nhận hàng được');
       const want = new Map(JSON.parse(po.lines).map((l) => [l.ing, l])), got = await received(po.id);
       const lines = list(d.lines, 200, (l) => ({ ing: id(l.ing), qty: num(l.qty, 'Số lượng', false), price: vnd(l.price, 'Thành tiền') })).filter((l) => l.qty > 0); if (!lines.length) throw bad('Chưa có số lượng nhận');
@@ -82,7 +84,7 @@ export async function buyRoute(key, b, u, h, ctx) {
       const warn = await buyIn(DB, { id: b, store: po.store }, lines, u.name, now); await refresh(po.id);
       return json({ ok: true, warn: costOK ? warn : [] });
     }
-    case 'DELETE /grns': { need(u, 'stock'); const g = await onlyMine('grns', b); if (!g) return done(); if (g.inv) throw new Stop(409, 'Phiếu đã có hoá đơn, gỡ hoá đơn trước'); await buyOut(DB, b, u.name); await DB.prepare('DELETE FROM grns WHERE id = ?').bind(b).run(); await refresh(g.po); return done(); }
+    case 'DELETE /grns': throw new Stop(409, 'Phiếu đã nhập kho không xoá được. Nhận sai thì làm phiếu trả hàng, hoặc điều chỉnh khi kiểm kê');
     // ---- Hoá đơn NCC (INV) ----
     case 'PUT /invoices': {
       need(u, 'money'); const d = await body(), old = await DB.prepare('SELECT * FROM invoices WHERE id = ?').bind(id(b)).first(); if (old?.paid) throw new Stop(409, 'Hoá đơn đã có thanh toán, không sửa được');

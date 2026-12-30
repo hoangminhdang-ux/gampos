@@ -10,5 +10,6 @@
   "assets": { "directory": "./public", "html_handling": "auto-trailing-slash" },
   "send_email": [{ "name": "EMAIL" }],
   "d1_databases": [{ "binding": "DB", "database_name": "gam-pos", "database_id": "ef550abc-5101-4e4d-880a-e5e238f2326c", "migrations_dir": "migrations" }],
+  "triggers": { "crons": ["*/5 * * * *"] },
   "observability": { "enabled": false }
 }
