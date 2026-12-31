@@ -466,8 +466,8 @@ export const LATER = [
 [
 81,
 [
-"ALTER TABLE companies ADD COLUMN einv TEXT NOT NULL DEFAULT ''; -- JSON {on, mode, appid, user, pass (mã hoá), series, base, path, path_del}",
-"ALTER TABLE orders ADD COLUMN buyer TEXT; -- JSON {tax, legal, address, email} khi khách lấy hoá đơn công ty",
+"ALTER TABLE companies ADD COLUMN einv TEXT NOT NULL DEFAULT ''",
+"ALTER TABLE orders ADD COLUMN buyer TEXT",
 "CREATE TABLE einvs (\n  id TEXT PRIMARY KEY, -- RefID gửi nhà cung cấp\n  oid TEXT NOT NULL, company TEXT NOT NULL,\n  kind TEXT NOT NULL DEFAULT 'new', -- new: hoá đơn cho bill, replace: hoá đơn thay thế (sửa thông tin), cancel: huỷ hoá đơn (bill huỷ/hoàn)\n  st TEXT NOT NULL DEFAULT 'wait', -- wait: chờ gửi, ok: đã có số, err: lỗi (tự gửi lại), skip: bỏ\n  tries INTEGER NOT NULL DEFAULT 0, at INTEGER NOT NULL, done_at INTEGER, err TEXT,\n  series TEXT, no TEXT, code TEXT, link TEXT, tid TEXT, -- ký hiệu, số hoá đơn, mã tra cứu, link xem, mã giao dịch bên nhà cung cấp\n  of_id TEXT, -- hoá đơn gốc khi thay thế / huỷ\n  total INTEGER NOT NULL DEFAULT 0, vat INTEGER NOT NULL DEFAULT 0, buyer TEXT, mode TEXT NOT NULL DEFAULT '' -- sandbox | test | live\n)",
 "CREATE INDEX einvs_oid ON einvs (oid)",
 "CREATE INDEX einvs_st ON einvs (st, at)"
@@ -477,11 +477,11 @@ export const LATER = [
 82,
 [
 "ALTER TABLE gear ADD COLUMN company TEXT NOT NULL DEFAULT ''",
-"ALTER TABLE gear ADD COLUMN kind TEXT NOT NULL DEFAULT 'tool'; -- fixed: tài sản cố định, tool: công cụ dụng cụ",
+"ALTER TABLE gear ADD COLUMN kind TEXT NOT NULL DEFAULT 'tool'",
 "ALTER TABLE gear ADD COLUMN unit TEXT NOT NULL DEFAULT 'cái'",
 "ALTER TABLE gear ADD COLUMN qty REAL NOT NULL DEFAULT 1",
-"ALTER TABLE gear ADD COLUMN sup TEXT NOT NULL DEFAULT ''; -- nhà cung cấp (tên)",
-"ALTER TABLE gear_log ADD COLUMN kind TEXT NOT NULL DEFAULT 'fix'; -- fix: bảo trì sửa chữa, move: chuyển cửa hàng",
+"ALTER TABLE gear ADD COLUMN sup TEXT NOT NULL DEFAULT ''",
+"ALTER TABLE gear_log ADD COLUMN kind TEXT NOT NULL DEFAULT 'fix'",
 "UPDATE gear SET company = COALESCE((SELECT company FROM stores WHERE stores.id = gear.store), '')"
 ]
 ],
@@ -497,7 +497,7 @@ export const LATER = [
 "CREATE TABLE leases (\n  id TEXT PRIMARY KEY, store TEXT NOT NULL, item TEXT NOT NULL, tenant TEXT NOT NULL, phone TEXT NOT NULL DEFAULT '',\n  buyer TEXT, -- JSON {tax, legal, address, email} để xuất hoá đơn điện tử\n  price INTEGER NOT NULL, since TEXT NOT NULL, till TEXT NOT NULL DEFAULT '', bill_day INTEGER NOT NULL DEFAULT 1, note TEXT NOT NULL DEFAULT '',\n  last TEXT NOT NULL DEFAULT '', -- tháng đã ghi nhận tiền gần nhất, YYYY-MM\n  gone INTEGER NOT NULL DEFAULT 0, by TEXT NOT NULL, at INTEGER NOT NULL\n)",
 "CREATE INDEX leases_store ON leases (store, gone)",
 "INSERT OR IGNORE INTO channels (id, name, kind, pos, gone, fee, noid, pic, brand) VALUES ('lease', 'Cho thuê tháng', 'counter', 99, 0, 0, 1, 0, '')",
-"ALTER TABLE items ADD COLUMN area REAL NOT NULL DEFAULT 0; -- diện tích m² (phòng/tầng cho thuê)"
+"ALTER TABLE items ADD COLUMN area REAL NOT NULL DEFAULT 0"
 ]
 ],
 [
@@ -519,10 +519,10 @@ export const LATER = [
 [
 87,
 [
-"ALTER TABLE companies ADD COLUMN apps TEXT NOT NULL DEFAULT ''; -- JSON {grab: {user, pass (mã hoá), on}, shopee: {user, pass (mã hoá)}}",
-"ALTER TABLE stores ADD COLUMN grab_id TEXT NOT NULL DEFAULT ''; -- mã quán trên Grab Merchant (5-XXXX), để máy chủ đọc đơn Grab của quán",
-"ALTER TABLE stores ADD COLUMN grab_mid TEXT NOT NULL DEFAULT ''; -- merchantID của quán trong GrabFood Partner API (1-XXXX), khác mã trên trang Merchant",
-"ALTER TABLE stores ADD COLUMN shopee_id TEXT NOT NULL DEFAULT ''; -- store id của quán trong ShopeeFood Partner API",
+"ALTER TABLE companies ADD COLUMN apps TEXT NOT NULL DEFAULT ''",
+"ALTER TABLE stores ADD COLUMN grab_id TEXT NOT NULL DEFAULT ''",
+"ALTER TABLE stores ADD COLUMN grab_mid TEXT NOT NULL DEFAULT ''",
+"ALTER TABLE stores ADD COLUMN shopee_id TEXT NOT NULL DEFAULT ''",
 "CREATE TABLE app_events (\n  id INTEGER PRIMARY KEY AUTOINCREMENT,\n  app TEXT NOT NULL, company TEXT NOT NULL, at INTEGER NOT NULL,\n  path TEXT NOT NULL DEFAULT '', body TEXT NOT NULL DEFAULT '',\n  st TEXT NOT NULL DEFAULT 'new' -- new: chưa xử lý, done: đã thành đơn, skip: bỏ\n)",
 "CREATE INDEX app_events_st ON app_events (st, at)"
 ]
@@ -530,7 +530,7 @@ export const LATER = [
 [
 88,
 [
-"ALTER TABLE expenses ADD COLUMN vat INTEGER NOT NULL DEFAULT 0; -- phần VAT nằm trong amount (0 là không có hoá đơn)",
+"ALTER TABLE expenses ADD COLUMN vat INTEGER NOT NULL DEFAULT 0",
 "ALTER TABLE recurring ADD COLUMN vat INTEGER NOT NULL DEFAULT 0"
 ]
 ],
@@ -611,8 +611,7 @@ export const LATER = [
 [
 100,
 [
-"ALTER TABLE stores ADD COLUMN lease INTEGER NOT NULL DEFAULT 0",
-"UPDATE stores SET lease = 1 WHERE id = 'store-ngt'"
+"ALTER TABLE stores ADD COLUMN lease INTEGER NOT NULL DEFAULT 0"
 ]
 ],
 [
@@ -624,8 +623,7 @@ export const LATER = [
 [
 102,
 [
-"ALTER TABLE brands ADD COLUMN sold TEXT NOT NULL DEFAULT '{}'",
-"INSERT OR IGNORE INTO brands (id, name, color, pos, sold) VALUES ('grill-capsule', 'Grill Capsule', '#b4472e', (SELECT COUNT(*) FROM brands), '{\"store-ngt\":[\"takeaway\",\"grab\",\"shopee\"]}')"
+"ALTER TABLE brands ADD COLUMN sold TEXT NOT NULL DEFAULT '{}'"
 ]
 ],
 [
@@ -646,10 +644,10 @@ export const LATER = [
 [
 105,
 [
-"ALTER TABLE items ADD COLUMN cost INTEGER; -- null: giá vốn theo công thức; có số: món mua sẵn, giá vốn mỗi phần",
-"ALTER TABLE stores ADD COLUMN wifi TEXT NOT NULL DEFAULT ''; -- tên wifi in cuối bill",
-"ALTER TABLE stores ADD COLUMN wifi_pass TEXT NOT NULL DEFAULT ''; -- mật khẩu wifi cho khách (in trên bill, không phải bí mật)",
-"ALTER TABLE users ADD COLUMN trial_till TEXT NOT NULL DEFAULT ''; -- ngày hết thử việc, quá ngày thì nhắc xác nhận chính thức",
+"ALTER TABLE items ADD COLUMN cost INTEGER",
+"ALTER TABLE stores ADD COLUMN wifi TEXT NOT NULL DEFAULT ''",
+"ALTER TABLE stores ADD COLUMN wifi_pass TEXT NOT NULL DEFAULT ''",
+"ALTER TABLE users ADD COLUMN trial_till TEXT NOT NULL DEFAULT ''",
 "INSERT OR IGNORE INTO settings (k, v) SELECT 'super', id FROM users WHERE role = 'owner' AND active = 1 ORDER BY rowid LIMIT 1",
 "CREATE TABLE IF NOT EXISTS vouchers (\n  code TEXT PRIMARY KEY, batch TEXT NOT NULL, src TEXT NOT NULL DEFAULT 'care', who TEXT NOT NULL DEFAULT '', -- who: id nhân viên được phát (src staff) hoặc tên đối tác\n  kind TEXT NOT NULL DEFAULT 'amt', v INTEGER NOT NULL, cap INTEGER NOT NULL DEFAULT 0, min INTEGER NOT NULL DEFAULT 0, -- amt: giảm đ, pct: giảm % (cap: tối đa đ)\n  stores TEXT NOT NULL DEFAULT '[]', from_day TEXT NOT NULL DEFAULT '', till TEXT NOT NULL DEFAULT '', note TEXT NOT NULL DEFAULT '',\n  used_at INTEGER, used_oid TEXT, used_store TEXT NOT NULL DEFAULT '', gone INTEGER NOT NULL DEFAULT 0, by TEXT NOT NULL DEFAULT '', at INTEGER NOT NULL\n)",
 "CREATE INDEX IF NOT EXISTS vouchers_batch ON vouchers (batch, at)",
@@ -660,10 +658,10 @@ export const LATER = [
 106,
 [
 "ALTER TABLE web_orders ADD COLUMN deposit INTEGER NOT NULL DEFAULT 0",
-"ALTER TABLE web_orders ADD COLUMN dep_mode TEXT NOT NULL DEFAULT ''; -- cash | transfer",
+"ALTER TABLE web_orders ADD COLUMN dep_mode TEXT NOT NULL DEFAULT ''",
 "ALTER TABLE web_orders ADD COLUMN dep_at INTEGER",
 "ALTER TABLE web_orders ADD COLUMN dep_by TEXT NOT NULL DEFAULT ''",
-"ALTER TABLE orders ADD COLUMN deposit INTEGER NOT NULL DEFAULT 0; -- phần đã cọc trước trong total (tiền mặt kết ca = total - deposit nếu bill tiền mặt)",
+"ALTER TABLE orders ADD COLUMN deposit INTEGER NOT NULL DEFAULT 0",
 "ALTER TABLE orders ADD COLUMN dep_mode TEXT NOT NULL DEFAULT ''",
 "ALTER TABLE orders ADD COLUMN dep_at INTEGER"
 ]
@@ -671,31 +669,31 @@ export const LATER = [
 [
 107,
 [
-"ALTER TABLE ings ADD COLUMN batch REAL NOT NULL DEFAULT 0; -- hàng tự làm (own): một mẻ chuẩn ra bao nhiêu đơn vị kho; đồ pha sẵn vẫn dùng pack",
-"ALTER TABLE prods ADD COLUMN std REAL NOT NULL DEFAULT 0; -- sản lượng theo công thức chuẩn, để tính hao hụt; 0 = chưa có công thức"
+"ALTER TABLE ings ADD COLUMN batch REAL NOT NULL DEFAULT 0",
+"ALTER TABLE prods ADD COLUMN std REAL NOT NULL DEFAULT 0"
 ]
 ],
 [
 108,
 [
-"ALTER TABLE ing_prices ADD COLUMN store TEXT NOT NULL DEFAULT ''; -- '' = giá chung; có mã cửa hàng/kho = giá bình quân riêng của nơi đó",
-"ALTER TABLE ing_prices ADD COLUMN auto INTEGER NOT NULL DEFAULT 0; -- 1 = máy tự tính bình quân sau mỗi lần nhập, 0 = người nhập tay (áp cho mọi nơi)",
-"ALTER TABLE ledger ADD COLUMN via TEXT NOT NULL DEFAULT ''; -- dòng trừ này đến từ đồ pha sẵn nào",
-"ALTER TABLE ledger ADD COLUMN via_qty REAL; -- lượng đồ pha sẵn đã dùng trong dòng bill đó",
-"ALTER TABLE xfers ADD COLUMN st TEXT NOT NULL DEFAULT 'done'; -- sent: đang giao, diff: quán nhận lệch chờ kho xác nhận, done: xong",
+"ALTER TABLE ing_prices ADD COLUMN store TEXT NOT NULL DEFAULT ''",
+"ALTER TABLE ing_prices ADD COLUMN auto INTEGER NOT NULL DEFAULT 0",
+"ALTER TABLE ledger ADD COLUMN via TEXT NOT NULL DEFAULT ''",
+"ALTER TABLE ledger ADD COLUMN via_qty REAL",
+"ALTER TABLE xfers ADD COLUMN st TEXT NOT NULL DEFAULT 'done'",
 "ALTER TABLE xfers ADD COLUMN got_at INTEGER",
 "ALTER TABLE xfers ADD COLUMN got_by TEXT NOT NULL DEFAULT ''",
 "ALTER TABLE xfers ADD COLUMN fix_at INTEGER",
 "ALTER TABLE xfers ADD COLUMN fix_by TEXT NOT NULL DEFAULT ''",
-"CREATE TABLE xfer_fixes (id INTEGER PRIMARY KEY AUTOINCREMENT, xfer TEXT NOT NULL, src TEXT NOT NULL, dst TEXT NOT NULL, ing TEXT NOT NULL, sent REAL NOT NULL, got REAL NOT NULL, diff REAL NOT NULL, why TEXT NOT NULL DEFAULT '', note TEXT NOT NULL DEFAULT '', by TEXT NOT NULL, at INTEGER NOT NULL); -- nhật ký kho tổng điều chỉnh theo số quán thực nhận, chỉ ghi thêm",
-"ALTER TABLE prods ADD COLUMN rev_at INTEGER; -- phiếu đã đảo: vẫn giữ để tra",
+"CREATE TABLE xfer_fixes (id INTEGER PRIMARY KEY AUTOINCREMENT, xfer TEXT NOT NULL, src TEXT NOT NULL, dst TEXT NOT NULL, ing TEXT NOT NULL, sent REAL NOT NULL, got REAL NOT NULL, diff REAL NOT NULL, why TEXT NOT NULL DEFAULT '', note TEXT NOT NULL DEFAULT '', by TEXT NOT NULL, at INTEGER NOT NULL)",
+"ALTER TABLE prods ADD COLUMN rev_at INTEGER",
 "ALTER TABLE prods ADD COLUMN rev_by TEXT NOT NULL DEFAULT ''",
 "ALTER TABLE count_lines ADD COLUMN why TEXT NOT NULL DEFAULT ''",
-"ALTER TABLE count_lines ADD COLUMN price REAL; -- đơn giá tồn đầu (theo đơn vị kho), chỉ phiếu tồn đầu kỳ",
-"ALTER TABLE count_lines ADD COLUMN cost REAL; -- đơn giá lúc duyệt",
+"ALTER TABLE count_lines ADD COLUMN price REAL",
+"ALTER TABLE count_lines ADD COLUMN cost REAL",
 "ALTER TABLE count_lines ADD COLUMN ok_at INTEGER",
-"CREATE TABLE count_tpls (store TEXT NOT NULL, scope TEXT NOT NULL, ings TEXT NOT NULL, by TEXT NOT NULL DEFAULT '', at INTEGER NOT NULL DEFAULT 0, PRIMARY KEY (store, scope)); -- danh sách mã cần đếm của từng quán",
-"ALTER TABLE stores ADD COLUMN einv_from TEXT NOT NULL DEFAULT ''; -- chỉ phát hành hoá đơn điện tử cho bill từ ngày này",
+"CREATE TABLE count_tpls (store TEXT NOT NULL, scope TEXT NOT NULL, ings TEXT NOT NULL, by TEXT NOT NULL DEFAULT '', at INTEGER NOT NULL DEFAULT 0, PRIMARY KEY (store, scope))",
+"ALTER TABLE stores ADD COLUMN einv_from TEXT NOT NULL DEFAULT ''",
 "UPDATE roles SET perms = json_insert(perms, '$[#]', 'einv') WHERE id = 'accounting' AND perms NOT LIKE '%\"einv\"%'"
 ]
 ]

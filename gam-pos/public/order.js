@@ -585,6 +585,8 @@ function checkout() {
     if (sent) printOrder(cfg, order, { drawer: order.mode === 'cash', ...(wasTab ? { ticket: false } : {}) }).catch((e) => toast(e.message, true));
     if (sent && order2) printOrder(cfg, order2, { ticket: false }).catch((e) => toast(e.message, true)); // bill đặt phòng in riêng, không phiếu bếp
   };
+  // Mã VietQR đưa sang màn hình khách ngay khi mở Thanh toán, khỏi chờ thu ngân bấm Chuyển khoản. Đơn web khách đã có mã trên điện thoại
+  const ok = cfg.bank_bin && cfg.bank_acc, qr = ok && type !== 'app' ? vietqr(cfg, due, memo) : '', bankTo = qr ? { due, qr, bank: cfg.bank_name, acc: cfg.bank_acc, memo } : {}; // chuyển khoản đúng phần còn thu
   const paint = () => {
     if (mode === 'app') {
       pop.set(`<p class="big num">${money(total)}</p><p class="c"><b>${esc(nameOf(app))} ${esc(appId.trim().toUpperCase())}</b><br><span class="mut">${L('Khách trả qua app, quán không thu tiền.')}</span></p>`);
@@ -594,13 +596,12 @@ function checkout() {
     pop.set(`<p class="big num">${money(due)}</p>${dep ? `<p class="c mut">${L('Tổng {0}, đã cọc {1}', money(total), money(dep))}</p>` : ''}<div class="seg type" style="margin-bottom:16px">${[['cash', L('Tiền mặt')], ['transfer', L('Chuyển khoản')]].map(([k, t]) => `<button data-m="${k}" class="${k === mode ? 'on' : ''}">${t}</button>`).join('')}</div>${mode === 'cash' ? `<p class="lab">${L('Khách đưa')}</p><div class="opts">${quick.map((n) => `<button data-q="${n}" class="num">${n === due ? L('Vừa đủ') : money(n)}</button>`).join('')}</div>${field(L('Số khác'), 'given', '', CASH + ' maxlength="11" placeholder="0"')}<p class="c" id="chg"></p>` : '<div id="qr" class="c mut"></div>'}`);
     pop.main.querySelectorAll('[data-m]').forEach((b) => (b.onclick = () => { mode = b.dataset.m; paint(); }));
     if (mode === 'cash') {
-      const show = () => { pop.main.querySelectorAll('[data-q]').forEach((b) => b.classList.toggle('on', +b.dataset.q === given)); $('#chg').innerHTML = given >= due ? `${L('Tiền thối')} <b class="num">${money(given - due)}</b>` : L('Còn thiếu {0}', money(due - given)); tell({ st: 'cash', ...bill, given }); };
+      const show = () => { pop.main.querySelectorAll('[data-q]').forEach((b) => b.classList.toggle('on', +b.dataset.q === given)); $('#chg').innerHTML = given >= due ? `${L('Tiền thối')} <b class="num">${money(given - due)}</b>` : L('Còn thiếu {0}', money(due - given)); tell({ st: 'cash', ...bill, given, ...(w ? {} : bankTo) }); };
       pop.main.querySelectorAll('[data-q]').forEach((b) => (b.onclick = () => { given = +b.dataset.q; $('[name=given]', pop.main).value = ''; show(); }));
       $('[name=given]', pop.main).oninput = (e) => { given = parseMoney(e.target.value); show(); };
       show(); pop.buttons([{ label: L('Đã thu tiền'), cls: 'main', act: submit }]);
     } else {
-      const ok = cfg.bank_bin && cfg.bank_acc, qr = ok ? vietqr(cfg, due, memo) : ''; // chuyển khoản đúng phần còn thu
-      if (!w) tell({ st: 'transfer', ...bill, ...(ok ? { qr, bank: cfg.bank_name, acc: cfg.bank_acc, memo } : {}) });
+      if (!w) tell({ st: 'transfer', ...bill, ...bankTo });
       $('#qr').innerHTML = ok ? `<img class="qr" alt="${L('Mã VietQR')}" src="${qr}"><div>${esc(cfg.bank_name)} · ${esc(cfg.bank_acc)}</div><div>${L('Nội dung: {0}', memo)}</div>` : `<p>${L('Chưa cài tài khoản ngân hàng.')}<br>${L('Vẫn có thể ghi nhận nếu khách đã chuyển.')}</p>`;
       pop.buttons([{ label: L('Tiền đã vào'), cls: 'main', act: submit }]);
     }
