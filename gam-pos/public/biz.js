@@ -66,21 +66,24 @@ function cmpHover(el, x, k) {
   el.onpointerleave = () => { tip.hidden = true; cur.toggleAttribute('hidden', true); };
 }
 const hello = () => { const h = new Date(Date.now() + 7 * 36e5).getUTCHours(); return L(h < 11 ? 'Chào buổi sáng, {0}' : h < 14 ? 'Chào buổi trưa, {0}' : h < 18 ? 'Chào buổi chiều, {0}' : 'Chào buổi tối, {0}', esc(user.name)); };
-function vToday() {
-  if (!RPU) RP = 'month'; // Dashboard mặc định xem Tháng này cho tới khi người dùng tự đổi
-  $('#v').innerHTML = '<div id="sv"></div>'; acts(); pickedStore();
+// Tồn kho từng quán: hết, sắp hết (dưới mức cảnh báo hoặc còn đủ bán dưới 3 ngày). Quán chưa kiểm kê thì chưa biết
+const stockOf = (rows, shops) => shops.map((s) => { const l = rows.filter((x) => x.store === s.id && x.known && ing(x.ing) && !ing(x.ing).gone && ing(x.ing).kind !== 'prep').map((x) => ({ ...x, i: ing(x.ing) })), days = (x) => x.left ?? 999, bad = l.filter((x) => x.qty <= 0 || (x.left !== null && x.left < 3) || (x.i.low && x.qty < x.i.low)).sort((x, y) => (x.qty > 0) - (y.qty > 0) || days(x) - days(y)); return { s, n: l.length, bad, out: bad.filter((x) => x.qty <= 0).length }; });
+// ---- Vận hành: Bếp đang chờ, Đã vào ca, Cần xử lý. Nằm trong Tin nhắn, ghim trên đầu; tự tải lại mỗi phút ----
+let OPS = null, OPS_AT = 0;
+const opsCan = () => can(user, 'report', 'money', 'staff');
+async function opsLoad() {
+  if (Date.now() - OPS_AT < 55000) return; OPS_AT = Date.now();
   const over = can(user, 'report', 'money'), stf = can(user, 'staff'), live = can(user, 'report', 'staff'), stk = can(user, 'stock'), vo = can(user, 'void', 'void_mark'), P = [];
   const want = (ok, p) => { if (ok) P.push(p); return ok ? P.length - 1 : -1; };
-  const iD = want(over, `/dash?store=${storeQuery()}`), iW = want(live, '/working'), iA = want(stf, '/asks'), iL = want(stf, '/leaves'), iO = want(stf, '/ot?month=' + day().slice(0, 7)), iV = want(vo, '/kho/waits'), iB = want(stk, 'biz'), iS = want(stk, '/stockdays'), iK = want(can(user, 'stock', 'purchase', 'adjust'), '/kho/todo'), iE = want(can(user, 'einv') && D.cos.length, '/einv?month=' + day().slice(0, 7));
-  show(P, (...r) => {
-    const at = (i, none) => (i < 0 ? none : r[i]), d = at(iD, null), work = at(iW, { staff: [] }).staff, shops = myStores().filter((s) => s.active && (!SH || s.id === SH)), mineS = (id) => !!byId(shops, id);
-    const sum = (l) => l.filter((x) => mineS(x.store)).reduce((t, x) => ({ n: t.n + x.n, total: t.total + netX(x), gross: t.gross + x.total }), { n: 0, total: 0, gross: 0 }), up = (x, y) => (y && x < y * 10 ? `<span class="${x >= y ? 'up' : 'dn'}">${x >= y ? '▲' : '▼'} ${numOf(Math.abs(((x - y) * 100) / y), 0)}%</span>` : '');
+  const iD = want(over, `/dash?store=${coOf() ? coStores().map((s) => s.id).join(',') || 'store-khong-co' : ''}`), iW = want(live, '/working'), iA = want(stf, '/asks'), iL = want(stf, '/leaves'), iO = want(stf, '/ot?month=' + day().slice(0, 7)), iV = want(vo, '/kho/waits'), iB = want(stk, 'biz'), iS = want(stk, '/stockdays'), iK = want(can(user, 'stock', 'purchase', 'adjust'), '/kho/todo'), iE = want(can(user, 'einv') && D.cos.length, '/einv?month=' + day().slice(0, 7));
+  let r; try { r = await Promise.all(P.map((p) => (p === 'biz' ? loadB() : get(p)))); } catch { OPS_AT = 0; return; }
+  const SH = '', at = (i, none) => (i < 0 ? none : r[i]), d = at(iD, null), shops = myStores().filter((s) => s.active && !s.depot), mineS = (id) => !!byId(shops, id); // luôn xem mọi quán của mình
     // Việc cần xử lý: gấp ở trên. Bấm một dòng để mở đúng trang, đúng quán
     const todo = [], add = (tone, t, sub, go, s = '') => { if (mayOpen(go)) todo.push({ tone, t, sub, go, s }); }, many = (l) => [...new Set(l.map((x) => x.name))].slice(0, 3).map(esc).join(', ') + (new Set(l.map((x) => x.name)).size > 3 ? '…' : '');
     if (d) for (const x of d.web.filter((x) => mineS(x.store))) add('red', L('{0} đơn web chờ nhận', x.n), esc(shopOf(x.store)), 'orders', x.store);
     if (stf) {
       const a = at(iA).rows.filter((x) => x.status === 'wait' && mineS(x.store)), l = at(iL).rows.filter((x) => otMine(x) && (!SH || x.shifts.some((s) => s.store === SH))), o = at(iO).rows.filter((x) => otWait(x) && otMine(x) && (!SH || x.store === SH));
-      if (a.length + l.length) add('amber', L('{0} đơn từ chờ duyệt', a.length + l.length), many([...a, ...l]), 'ask', SH);
+      if (a.length + l.length) add('amber', L('{0} yêu cầu chờ duyệt', a.length + l.length), many([...a, ...l]), 'ask', SH);
       if (o.length) add('amber', L('{0} lần tăng ca chờ duyệt', o.length), many(o), 'ot', SH);
     }
     const w = vo ? at(iV).rows.filter((x) => mineS(x.store)) : []; if (w.length) add('amber', L('{0} bill chờ hủy', w.length), money(w.reduce((n, x) => n + x.total, 0)), 'refunds', SH);
@@ -94,31 +97,46 @@ function vToday() {
       for (const x of d.tills.filter((x) => mineS(x.store))) add('red', L('Lệch két {0}', (x.diff > 0 ? '+' : '−') + money(Math.abs(x.diff))), `${esc(shopOf(x.store))} · ${esc(x.by)} · ${when(x.at)}`, 'tills', x.store);
       for (const g of d.gear.filter((g) => mineS(g.store))) add(g.st === 'fix' ? 'red' : 'blue', `${esc(g.name)}: ${g.st === 'fix' ? L('Đang hỏng') : L('Tới hạn bảo trì')}`, esc(shopOf(g.store)) + (g.next ? ' · ' + dm2(g.next) : ''), 'assets', g.store);
     }
-    // Tồn kho từng quán: hết, sắp hết (dưới mức cảnh báo hoặc còn đủ bán dưới 3 ngày). Quán chưa kiểm kê thì chưa biết
-    const inv = !stk ? [] : shops.map((s) => { const l = at(iS).rows.filter((x) => x.store === s.id && x.known && ing(x.ing) && !ing(x.ing).gone && ing(x.ing).kind !== 'prep').map((x) => ({ ...x, i: ing(x.ing) })), days = (x) => x.left ?? 999, bad = l.filter((x) => x.qty <= 0 || (x.left !== null && x.left < 3) || (x.i.low && x.qty < x.i.low)).sort((x, y) => (x.qty > 0) - (y.qty > 0) || days(x) - days(y)); return { s, n: l.length, bad, out: bad.filter((x) => x.qty <= 0).length }; });
+    const inv = stk ? stockOf(at(iS).rows, shops) : [];
     { const low = inv.filter((x) => x.bad.length), n = new Set(low.flatMap((x) => x.bad.map((y) => y.ing))).size; if (n) add(low.some((x) => x.out) ? 'red' : 'amber', L('{0} nguyên liệu hết hoặc sắp hết', n), low.map((x) => `${esc(x.s.name)} ${x.bad.length}`).join(' · '), 'stock', low.length > 1 ? SH : low[0].s.id); }
     if (d?.owe?.n) add('blue', L('Nợ nhà cung cấp {0}', money(d.owe.total)), L('{0} đơn chưa trả', d.owe.n), 'sowe');
     todo.sort((x, y) => ['red', 'amber', 'blue'].indexOf(x.tone) - ['red', 'amber', 'blue'].indexOf(y.tone));
-    const a = d && sum(d.today), b = d && sum(d.before), avg = (x) => (x.n ? x.total / x.n : 0);
+  OPS = { d, live, todo, shops, on: at(iW, { staff: [] }).staff.filter((x) => mineS(x.store)).sort((x, y) => shops.findIndex((s) => s.id === x.store) - shops.findIndex((s) => s.id === y.store) || x.in - y.in), red: todo.filter((x) => x.tone === 'red').length, wait: d ? d.wait.filter((x) => mineS(x.store)).reduce((n, x) => n + x.n, 0) : 0 };
+}
+function opsDraw(box) {
+  const head = `<header class="ch">${CHBACK()}<span class="av sysav">${CHAT_SVG}</span><span><b>${L('Vận hành')}</b><small>${L('Bếp, ca làm, việc cần xử lý')}</small></span></header>`;
+  if (!OPS) { box.innerHTML = head + `<div class="cm" data-th="ops"><p class="mut ctr">${L('Đang tải…')}</p></div>`; return; }
+  const { d, live, todo, shops, on } = OPS, y = $('.opsm', box)?.scrollTop || 0;
     const card = (s) => {
       const f = (l) => l.find((x) => x.store === s.id), k = d && f(d.wait), o = d && f(d.opens), old = k ? Math.floor((Date.now() - k.old) / 6e4) : 0;
-      return `<button data-sh="${esc(s.id)}" aria-pressed="${SH === s.id}"><i class="${!k ? 't-off' : old >= 15 ? 't-red' : old >= 8 ? 't-amber' : 't-on'}"></i><span><b>${esc(s.name)}</b><small>${o ? L('Mở ca {0}', timeOf(o.at)) : L('Chưa mở ca')}</small></span><span class="dyt num">${k ? L('{0} bill', k.n) : '0'}${k ? `<small class="${old >= 15 ? 'warnt' : ''}">${L('lâu nhất {0} phút', old)}</small>` : ''}</span></button>`;
+      return `<button data-sh="${esc(s.id)}"><i class="${!k ? 't-off' : old >= 15 ? 't-red' : old >= 8 ? 't-amber' : 't-on'}"></i><span><b>${esc(s.name)}</b><small>${o ? L('Mở ca {0}', timeOf(o.at)) : L('Chưa mở ca')}</small></span><span class="dyt num">${k ? L('{0} bill', k.n) : '0'}${k ? `<small class="${old >= 15 ? 'warnt' : ''}">${L('lâu nhất {0} phút', old)}</small>` : ''}</span></button>`;
     };
     // Ai đang trong ca: ảnh chấm công, giờ vào, trễ bao nhiêu. Bấm để mở trang Chấm công
-    const on = work.filter((x) => mineS(x.store)).sort((x, y) => shops.findIndex((s) => s.id === x.store) - shops.findIndex((s) => s.id === y.store) || x.in - y.in), few = ALLON ? on : on.slice(0, 10), lateBy = (x) => { if (!x.t1) return 0; const [h, m] = timeOf(x.in).split(':').map(Number), [p, q] = x.t1.split(':').map(Number), v = h * 60 + m - p * 60 - q; return v > 0 && v < 720 ? v : 0; };
+    const few = ALLON ? on : on.slice(0, 10), lateBy = (x) => { if (!x.t1) return 0; const [h, m] = timeOf(x.in).split(':').map(Number), [p, q] = x.t1.split(':').map(Number), v = h * 60 + m - p * 60 - q; return v > 0 && v < 720 ? v : 0; };
     const duty = !live ? '' : `<section><h3>${L('Đã vào ca')} · ${on.length} <i class="live"></i></h3><div class="tdl">${few.map((x) => `<button data-dy="${esc(x.store)}" ${mayOpen('clock') ? '' : 'disabled'}>${face(x.name, avUrl(x.av) || x.pic)}<span><b>${esc(x.name)}</b><small>${[shops.length > 1 ? esc(shopOf(x.store)) : '', x.shift ? esc(L(x.shift)) : ''].filter(Boolean).join(' · ') || L('Không xếp ca')}</small></span><span class="dyt num">${timeOf(x.in)}${lateBy(x) ? `<small class="warnt">${L('trễ {0} phút', lateBy(x))}</small>` : ''}</span></button>`).join('') || `<p class="tdno">${L('Chưa có ai vào ca')}</p>`}${on.length > 10 ? `<button class="tdmo" id="dymo">${ALLON ? L('Thu gọn') : L('Xem thêm {0} người', on.length - 10)}</button>` : ''}</div></section>`;
+  const seen = MORE ? todo : todo.slice(0, 5);
+  box.innerHTML = `${head}<div class="cm opsm" data-th="ops"><div class="tdR">${d ? `<section><h3>${L('Bếp đang chờ')} · ${OPS.wait}</h3><div class="tdl">${shops.map(card).join('')}</div></section>` : ''}${duty}<section><h3>${L('Cần xử lý')}${todo.length ? ` · ${todo.length}` : ''}</h3><div class="tdl">${seen.map((x, i) => `<button data-td="${i}"><i class="t-${x.tone}"></i><span><b>${x.t}</b><small>${x.sub}</small></span><svg class="chv" viewBox="0 0 8 14" aria-hidden="true"><path d="M1.500 1.500 6.500 7l-5 5.500"/></svg></button>`).join('') || `<p class="tdok">${L('Không có gì cần xử lý')}</p>`}${todo.length > 5 ? `<button class="tdmo" id="tdmo">${MORE ? L('Thu gọn') : L('Xem thêm {0} việc', todo.length - 5)}</button>` : ''}</div></section></div></div>`; $('.opsm', box).scrollTop = y;
+  const go = (t, st) => { INB.pop?.close(); if (st) SH = st; goTab(t); }, on1 = (k, f) => box.querySelectorAll(`[data-${k}]`).forEach((b) => (b.onclick = () => f(b.dataset[k])));
+  if ($('#tdmo', box)) $('#tdmo', box).onclick = () => { MORE = !MORE; opsDraw(box); }; if ($('#dymo', box)) $('#dymo', box).onclick = () => { ALLON = !ALLON; opsDraw(box); };
+  on1('sh', (k) => mayOpen('orders') && go('orders', k)); on1('dy', (k) => { WW = day(); go('clock', k); }); on1('td', (i) => { const x = todo[i]; go(x.go, x.s); });
+}
+function vToday() {
+  if (!RPU) RP = 'month'; // Dashboard mặc định xem Tháng này cho tới khi người dùng tự đổi
+  $('#v').innerHTML = '<div id="sv"></div>'; acts(); pickedStore();
+  const over = can(user, 'report', 'money'), stk = can(user, 'stock'), P = [...(over ? [`/dash?store=${storeQuery()}`] : []), ...(stk ? ['biz', '/stockdays'] : [])];
+  show(P, (...r) => {
+    const d = over ? r[0] : null, shops = myStores().filter((s) => s.active && (!SH || s.id === SH)), mineS = (id) => !!byId(shops, id);
+    const sum = (l) => l.filter((x) => mineS(x.store)).reduce((t, x) => ({ n: t.n + x.n, total: t.total + netX(x), gross: t.gross + x.total }), { n: 0, total: 0, gross: 0 }), up = (x, y) => (y && x < y * 10 ? `<span class="${x >= y ? 'up' : 'dn'}">${x >= y ? '▲' : '▼'} ${numOf(Math.abs(((x - y) * 100) / y), 0)}%</span>` : '');
+    const inv = stk ? stockOf(r.at(-1).rows, shops) : [];
+    const a = d && sum(d.today), b = d && sum(d.before), avg = (x) => (x.n ? x.total / x.n : 0);
     const leftOf = (x) => (x.qty <= 0 ? `<b class="so">${L('Hết')}</b>` : x.left !== null && x.left < 14 ? `<b class="${x.left < 3 ? 'sl' : ''}">${x.left < 1 ? L('dưới 1 ngày') : x.left < 2 ? L('còn 1 ngày') : L('còn {0} ngày', Math.floor(x.left))}</b>` : `<span>${L('còn {0}', qtyOf(x.qty, x.i).replace(/<small>.*/, ''))}</span>`);
     const stock = !stk ? '' : `<section class="rv iv"><header><h3>${L('Tồn kho')}</h3>${mayOpen('stock') ? `<button class="btn sm" data-iv="stock|">${L('Mở kho')}</button>` : ''}</header><div class="ivg">${inv.map((x) => `<div><p class="ivh"><b>${esc(x.s.name)}</b>${x.n ? (x.bad.length ? `<span>${[x.out ? `<em class="so">${L('{0} hết', x.out)}</em>` : '', x.bad.length - x.out ? `<em class="sl">${L('{0} sắp hết', x.bad.length - x.out)}</em>` : ''].filter(Boolean).join(' ')}</span>` : `<span class="onn">${L('Đủ hàng')}</span>`) : ''}</p>${x.n ? x.bad.slice(0, 5).map((y) => `<p class="ivr"><span title="${esc(y.i.name)}">${esc(y.i.name)}</span>${leftOf(y)}</p>`).join('') + (x.bad.length > 5 ? `<button class="ivm" data-iv="all|${esc(x.s.id)}">${L('Xem thêm {0} mã', x.bad.length - 5)}</button>` : '') : `<p class="mut">${L('Chưa kiểm kê lần nào, nên chưa biết còn bao nhiêu.')}</p>${mayOpen('counts') ? `<button class="ivm" data-iv="counts|${esc(x.s.id)}">${L('Kiểm kê ngay')}</button>` : ''}`}</div>`).join('')}</div></section>`;
-    const seen = MORE ? todo : todo.slice(0, 5), keep = QUIET && $('#drep'); QUIET = false;
-    $('#sv').innerHTML = `<div id="tday">${topBar()}<section class="tdh"><div><h3>${hello()}</h3><p class="mut">${dayName(day())}</p></div>${d ? `<div class="tdn tdn2"><div><span class="mut">${L('Doanh thu gộp tới giờ này')}</span><p class="tdm"><b class="num">${money(a.gross)}</b>${up(a.gross, b.gross)}</p><span class="mut num">${L('Hôm qua cùng giờ {0}', money(b.gross))} · ${L('{0} đơn', numOf(a.n))}</span></div><div><span class="mut">${L('Thực nhận tới giờ này')}</span><p class="tdm"><b class="num">${money(a.total)}</b>${up(a.total, b.total)}</p><span class="mut num">${L('Hôm qua cùng giờ {0}', money(b.total))} · ${L('{0}/đơn', money(avg(a)))}</span></div></div>` : ''}</section><div class="tdR">${d ? `<section><h3>${L('Bếp đang chờ')} · ${d.wait.filter((x) => mineS(x.store)).reduce((n, x) => n + x.n, 0)}</h3><div class="tdl">${shops.map(card).join('')}</div></section>` : ''}${duty}<section><h3>${L('Cần xử lý')}${todo.length ? ` · ${todo.length}` : ''}</h3><div class="tdl">${seen.map((x, i) => `<button data-td="${i}"><i class="t-${x.tone}"></i><span><b>${x.t}</b><small>${x.sub}</small></span><svg class="chv" viewBox="0 0 8 14" aria-hidden="true"><path d="M1.500 1.500 6.500 7l-5 5.500"/></svg></button>`).join('') || `<p class="tdok">${L('Không có gì cần xử lý')}</p>`}${todo.length > 5 ? `<button class="tdmo" id="tdmo">${MORE ? L('Thu gọn') : L('Xem thêm {0} việc', todo.length - 5)}</button>` : ''}</div></section></div>${over ? `<div class="drep" id="drep"><header><h3>${L('Báo cáo')}</h3><div class="bar flt">${periodBar()}</div></header><div id="rpick"></div><div class="rep"><div id="rv" class="cnt"><p class="mut">${L('Đang tải…')}</p></div><div id="rprod" class="cnt"></div><div id="rhour" class="cnt"></div></div></div>` : ''}${stock}</div></div>`;
+    const keep = QUIET && $('#drep'); QUIET = false;
+    $('#sv').innerHTML = `<div id="tday">${topBar()}<section class="tdh"><div><h3>${hello()}</h3><p class="mut">${dayName(day())}</p></div>${d ? `<div class="tdn tdn2"><div><span class="mut">${L('Doanh thu gộp tới giờ này')}</span><p class="tdm"><b class="num">${money(a.gross)}</b>${up(a.gross, b.gross)}</p><span class="mut num">${L('Hôm qua cùng giờ {0}', money(b.gross))} · ${L('{0} đơn', numOf(a.n))}</span></div><div><span class="mut">${L('Thực nhận tới giờ này')}</span><p class="tdm"><b class="num">${money(a.total)}</b>${up(a.total, b.total)}</p><span class="mut num">${L('Hôm qua cùng giờ {0}', money(b.total))} · ${L('{0}/đơn', money(avg(a)))}</span></div></div>` : ''}</section>${over ? `<div class="drep" id="drep"><header><h3>${L('Báo cáo')}</h3><div class="bar flt">${periodBar()}</div></header><div id="rpick"></div><div class="rep"><div id="rv" class="cnt"><p class="mut">${L('Đang tải…')}</p></div><div id="rprod" class="cnt"></div><div id="rhour" class="cnt"></div></div></div>` : ''}${stock}</div></div>`;
     if (keep && $('#drep')) $('#drep').replaceWith(keep); else if (over) { periodWire(loadDash); loadDash(); }
     
-    if ($('#tdmo')) $('#tdmo').onclick = () => { MORE = !MORE; vToday(); };
-    if ($('#dymo')) $('#dymo').onclick = () => { ALLON = !ALLON; vToday(); };
-    each('sh', (k) => { SH = SH === k ? '' : k; vToday(); });
     each('iv', (k) => { const [t, st] = k.split('|'); if (t === 'all') { const x = inv.find((y) => y.s.id === st); return popup({ title: `${L('Tồn kho')} · ${x.s.name}`, body: `<div class="ivp">${x.bad.map((y) => `<p class="ivr"><span>${esc(y.i.name)}</span>${leftOf(y)}</p>`).join('')}</div>`, buttons: [] }); } if (st) SH = st; if (t === 'stock') KS = ''; goTab(t); });
-    each('dy', (k) => { SH = k; WW = day(); goTab('clock'); });
-    wire(vToday); each('td', (i) => { const x = todo[i]; if (x.s) SH = x.s; goTab(x.go); });
+    wire(vToday);
   });
 }
 // Hệ thống còn thiếu gì: danh sách việc cần làm cho đủ dữ liệu (công thức, giá, PIN, kiểm kê…), bấm một dòng để mở trang đó

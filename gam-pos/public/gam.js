@@ -390,12 +390,15 @@ function syncAv(av) {
 }
 async function inboxPoll() {
   if (!$('#inb')) return;
-  try { INB.data = await api('GET', '/chat' + chatQ()); syncAv(INB.data.av); await sysPoll(); inboxBadge(); if (INB.pop) inboxDraw(); } catch {}
+  try { INB.data = await api('GET', '/chat' + chatQ()); syncAv(INB.data.av); await sysPoll(); if (opsOn()) await opsLoad(); inboxBadge(); if (INB.pop) inboxDraw(); } catch {}
 }
 // Số trên nút Tin nhắn: tin chưa đọc + mục đang hỏng (Hệ thống) + thông báo chưa đọc (Staff App). Còn chưa đọc thì nút nhấp nháy chậm
-function inboxBadge() { const n = (INB.data?.threads || []).reduce((a, t) => a + t.unread, 0) + (INB.sys?.red || 0) + (newsOn() ? NN : 0), e = $('#inbn'); if (e) { e.hidden = !n; e.textContent = n > 99 ? '99+' : n; } $('#inb')?.classList.toggle('new', n > 0); }
+function inboxBadge() { const n = (INB.data?.threads || []).reduce((a, t) => a + t.unread, 0) + (INB.sys?.red || 0) + (newsOn() ? NN : 0) + (opsOn() ? OPS?.red || 0 : 0), e = $('#inbn'); if (e) { e.hidden = !n; e.textContent = n > 99 ? '99+' : n; } $('#inb')?.classList.toggle('new', n > 0); }
 // Cuộc "Thông báo" ghim đầu Tin nhắn ở Staff App: tin Quản lý gửi mọi người, chỉ đọc. Dữ liệu và cách vẽ ở me.js (N, NN, drawNews)
 const newsOn = () => !INB.as && typeof drawNews === 'function';
+// Cuộc "Vận hành" ghim đầu Tin nhắn ở Admin: bếp đang chờ, ai trong ca, việc cần xử lý. Dữ liệu và cách vẽ ở biz.js (OPS, opsLoad, opsDraw). Việc gấp (đỏ) tính như tin chưa đọc
+const opsOn = () => !INB.as && typeof opsLoad === 'function' && typeof goTab === 'function' && opsCan();
+const opsItem = () => pinItem('ops', L('Vận hành'), L('Bếp, ca làm, việc cần xử lý'), OPS ? L('{0} bill chờ bếp · {1} người trong ca · {2} việc', OPS.wait, OPS.on.length, OPS.todo.length) : L('Đang tải…'), OPS?.red);
 const pinItem = (k, name, sub, last, un) => `<button class="th sys ${INB.th === k ? 'on' : ''} ${un ? 'un' : ''}" data-sys="${k}"><span class="av sysav">${CHAT_SVG}</span><span><b><span class="nm">${name}</span></b><small>${sub}</small><small class="lst">${last}</small></span><span>${un ? '<i class="dot"></i>' : ''}</span></button>`;
 // Cuộc "Hệ thống" ghim đầu Tin nhắn, chỉ quản lý (owner) trên trang quản lý: các mục Cần bổ sung / đang hỏng (cùng dữ liệu bong bóng vàng ở Dashboard); bấm một mục thì nhảy tới đúng trang. Đang hỏng (đỏ) tính như tin chưa đọc
 const sysOn = () => !INB.as && user?.role === 'owner' && typeof GAPS === 'function' && typeof goTab === 'function';
@@ -436,7 +439,7 @@ function picWire(root, now, w = 600, h = 600) {
   pf.onchange = async () => { const f = pf.files[0]; pf.value = ''; if (!f) return; try { photo = await fitPic(f, w, h); show(); } catch (e) { toast(e.message, true); } };
   return () => photo;
 }
-// Tự đổi ảnh đại diện, mở từ menu tên ở góc phải mọi app
+// Tự đổi ảnh đại diện, mở từ icon máy ảnh trên ảnh của mình
 function avatarPop() {
   const u = store.get('session')?.user || {}; const pop = popup({ title: L('Ảnh đại diện'), body: picBox(L('Ảnh của bạn'), L('Mọi người thấy ảnh này trong Tin nhắn, Danh bạ. Ảnh tự cắt ở giữa cho vừa vòng tròn.')), buttons: [{ label: L('Lưu'), cls: 'main', act: async () => {
     const p = photo(); if (p === undefined) return pop.close(); const { av } = await api('PUT', '/my/avatar', { photo: p }), s = store.get('session'); store.set('session', { ...s, user: { ...s.user, av } }); pop.close(); location.reload(); } }] });
@@ -463,11 +466,12 @@ function inboxDraw() {
   const item = (x, grouped = false) => `<button class="th ${x.th === cur ? 'on' : ''} ${x.unread ? 'un' : ''}" data-th="${esc(x.th || [INB.data?.me || user.id, x.with.id].sort().join('|'))}" data-id="${esc(x.with.id)}" data-name="${esc(x.with.name)}" data-role="${esc(x.with.role || '')}" data-store="${esc(x.with.store || '')}" data-av="${esc(x.with.av || '')}">${avatar(x.with.name, x.with.av)}<span><b><span class="nm">${esc(x.with.name)}</span></b><small>${grouped ? esc(L(roleText(x.with.role)) || '') : `${esc(x.with.store || L('Văn phòng'))}${x.with.role ? ` · ${esc(L(roleText(x.with.role)))}` : ''}`}</small>${x.last ? `<small class="lst">${x.last.uid === (INB.data?.me || user.id) ? L('Bạn') + ': ' : ''}${esc(x.last.text)}</small>` : ''}</span>${x.last ? `<span><span class="tm">${chatWhen(x.last.at)}</span>${x.unread ? '<i class="dot"></i>' : ''}</span>` : '<span></span>'}</button>`;
   const list = INB.tab === 'ppl'
     ? (() => { const g = new Map(); d.peers.forEach((x) => { const k = x.store || ''; g.set(k, [...(g.get(k) || []), x]); }); const keys = [...g.keys()].sort((a, b) => (b === '') - (a === '') || a.localeCompare(b, 'vi')); return keys.map((k) => `<h4 class="cg">${esc(k || L('Văn phòng'))}</h4>${g.get(k).map((x) => item({ with: x }, true)).join('')}`).join('') || `<p class="mut">${L('Chưa có ai')}</p>`; })() // Danh bạ gom theo quán, Văn phòng xếp đầu
-    : `${sysOn() ? sysItem() : ''}${newsOn() ? pinItem('news', L('Thông báo'), L('Quản lý gửi mọi người'), esc(N?.rows[0]?.title || L('Chưa có thông báo nào')), NN) : ''}${d.threads.map((t) => item(t)).join('')}${d.threads.length || INB.to || sysOn() || newsOn() ? '' : `<p class="mut">${L('Chưa có tin nhắn nào')}</p>`}`;
+    : `${opsOn() ? opsItem() : ''}${sysOn() ? sysItem() : ''}${newsOn() ? pinItem('news', L('Thông báo'), L('Quản lý gửi mọi người'), esc(N?.rows[0]?.title || L('Chưa có thông báo nào')), NN) : ''}${d.threads.map((t) => item(t)).join('')}${d.threads.length || INB.to || sysOn() || newsOn() || opsOn() ? '' : `<p class="mut">${L('Chưa có tin nhắn nào')}</p>`}`;
   cl.innerHTML = tabs + `<div class="cll">${list}</div>`; // tab đứng yên, chỉ danh sách cuộn
   cl.querySelectorAll('[data-ct]').forEach((b) => (b.onclick = () => { INB.tab = b.dataset.ct; inboxDraw(); }));
   cl.querySelectorAll('[data-sys]').forEach((b) => (b.onclick = () => { INB.th = b.dataset.sys; INB.to = null; INB.ref = ''; inboxDraw(); }));
   if (INB.th === 'sys') { clearInterval(INB.mt); sysDraw(p); return; }
+  if (INB.th === 'ops') { clearInterval(INB.mt); opsDraw($('.cr', p.main)); return; }
   if (INB.th === 'news') { clearInterval(INB.mt); drawNews($('.cr', p.main)); return; }
   cl.querySelectorAll('[data-th]').forEach((b) => (b.onclick = () => { INB.th = b.dataset.th; INB.to = { id: b.dataset.id, name: b.dataset.name, role: b.dataset.role, store: b.dataset.store, av: b.dataset.av }; INB.ref = ''; inboxDraw(); inboxLoad(); })); // chọn trong Danh bạ thì vẫn ở Danh bạ; gửi tin xong cuộc mới hiện bên Tin nhắn
   if (!INB.th && !INB.to) { $('.cr', p.main).innerHTML = `<p class="mut ctr">${L('Chọn một cuộc trò chuyện')}</p>`; return; }
@@ -479,7 +483,7 @@ function inboxDraw() {
   p.main.querySelectorAll('.th').forEach((b) => b.classList.toggle('on', b.dataset.th === INB.th || (!b.dataset.th && !!INB.to)));
 }
 async function inboxLoad() {
-  const p = INB.pop; if (!p || !INB.th || INB.th === 'sys' || INB.th === 'news') return; clearInterval(INB.mt);
+  const p = INB.pop; if (!p || !INB.th || ['sys', 'news', 'ops'].includes(INB.th)) return; clearInterval(INB.mt);
   const draw = async () => { if (!INB.pop || !$('.cm', INB.pop.main)) return; try { const { msgs } = await api('GET', '/chat' + chatQ('?th=' + encodeURIComponent(INB.th))); const box = $('.cm', INB.pop.main), was = box.dataset.th === INB.th ? box.dataset.n : ''; box.dataset.n = msgs.length; box.dataset.th = INB.th; if (was === String(msgs.length) && box.children.length) return; let lastDay = ''; const dayLab = (t) => { const d = new Date(t + 7 * 36e5).toISOString().slice(0, 10), today = new Date(Date.now() + 7 * 36e5).toISOString().slice(0, 10); return d === today ? L('Hôm nay') : `${d.slice(8)}/${d.slice(5, 7)}`; }; box.innerHTML = msgs.length ? msgs.map((m) => { const d = new Date(m.at + 7 * 36e5).toISOString().slice(0, 10), sep = d !== lastDay ? `<span class="day">${dayLab(m.at)}</span>` : ''; lastDay = d; return `${sep}<div class="mg ${m.uid === (INB.data?.me || user.id) ? 'me' : ''}"><p>${esc(m.text)}</p><small>${new Date(m.at + 7 * 36e5).toISOString().slice(11, 16)}</small></div>`; }).join('') : `<p class="mut ctr">${L('Bắt đầu cuộc trò chuyện')}</p>`; box.scrollTop = box.scrollHeight; const t = (INB.data?.threads || []).find((x) => x.th === INB.th); if (t && t.unread) { t.unread = 0; inboxPoll(); } } catch {} };
   await draw(); if (!matchMedia('(max-width: 700px)').matches) $('.cf textarea', p.main)?.focus(); /* điện thoại: đừng tự bật bàn phím */ INB.mt = setInterval(draw, 8000);
 }
@@ -487,7 +491,6 @@ const mePic = (u) => u.av ? avatar(u.name, u.av, "sm") : `<b class="ini" aria-hi
 const meBtn = (u, cls = '') => `<button class="btn me ${cls}" id="me" aria-haspopup="menu" aria-expanded="false" aria-label="${esc(u.name)}">${mePic(u)}<span>${esc(u.name)}</span>${ARROW}</button>`;
 // items: [[chữ, việc cần làm]]. Mục cuối (đăng xuất) có gạch ngăn phía trên.
 function dropMenu(btn, u, items) {
-  if (u.role !== 'cashier') items = [...items.slice(0, -1), [L('Đổi ảnh đại diện'), avatarPop], items.at(-1)]; // máy thu ngân dùng chung thì không có ảnh
   if ($('.drop')) return $('.drop').off();
   const d = document.createElement('div'), r = btn.getBoundingClientRect(), left = r.left + r.width / 2 < innerWidth / 2;
   d.className = 'drop'; d.style.cssText = `top:${r.bottom + 8}px;${left ? `left:${Math.max(8, r.left)}px` : `right:${Math.max(8, document.documentElement.clientWidth - r.right)}px`}`;
