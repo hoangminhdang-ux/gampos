@@ -1,0 +1,390 @@
+<!doctype html>
+<html lang="vi">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Print Bridge — Test UI</title>
+<style>
+  :root { --line:#d8dee4; --muted:#59636e; --bg:#f6f8fa; --ok:#116329; --okbg:#dafbe1; --bad:#a40e26; --badbg:#ffebe9; --warn:#7d4e00; --warnbg:#fff8c5; --blue:#0969da; --green:#1a7f37; }
+  * { box-sizing: border-box; }
+  body { font: 14px/1.45 "Segoe UI", Arial, sans-serif; margin: 0; color: #1f2328; background: var(--bg); }
+  header { background: #fff; border-bottom: 1px solid var(--line); padding: 10px 20px; display: flex; gap: 14px; align-items: center; flex-wrap: wrap; position: sticky; top: 0; z-index: 5; }
+  header h1 { font-size: 17px; margin: 0 10px 0 0; }
+  main { padding: 16px 20px 40px; display: grid; gap: 16px; grid-template-columns: repeat(2, minmax(0, 1fr)); max-width: 1500px; margin: 0 auto; }
+  section { background: #fff; border: 1px solid var(--line); border-radius: 8px; padding: 14px 16px; min-width: 0; }
+  section.wide { grid-column: 1 / -1; }
+  h2 { font-size: 15px; margin: 0 0 10px; }
+  .pill { display: inline-block; padding: 1px 9px; border-radius: 10px; font-size: 12px; background: #eaeef2; white-space: nowrap; }
+  .pill.ok, .pill.printed, .pill.sent { background: var(--okbg); color: var(--ok); }
+  .pill.bad, .pill.failed { background: var(--badbg); color: var(--bad); }
+  .pill.warn, .pill.received, .pill.printing, .pill.sending { background: var(--warnbg); color: var(--warn); }
+  .pill.none { background: none; color: #8c959f; }
+  table { border-collapse: collapse; width: 100%; }
+  th, td { border-bottom: 1px solid var(--line); padding: 6px 8px; text-align: left; vertical-align: middle; }
+  th { font-size: 12px; color: var(--muted); font-weight: 600; }
+  .scroll { overflow-x: auto; }
+  input[type=text], input[type=number], select { font: inherit; padding: 5px 8px; border: 1px solid var(--line); border-radius: 6px; width: 100%; background: #fff; }
+  label { font-size: 12px; color: var(--muted); display: block; margin-bottom: 3px; }
+  .grid { display: grid; gap: 10px; grid-template-columns: repeat(4, minmax(0, 1fr)); }
+  .row { display: flex; gap: 10px; align-items: end; flex-wrap: wrap; }
+  .row > .grow { flex: 1; min-width: 180px; }
+  button { font: inherit; padding: 6px 12px; border: 1px solid var(--line); border-radius: 6px; background: #f6f8fa; cursor: pointer; }
+  button:hover { background: #eaeef2; }
+  button.big { padding: 12px 18px; font-size: 15px; font-weight: 600; color: #fff; border: none; flex: 1; min-width: 200px; }
+  button.print { background: var(--blue); } button.print:hover { background: #0550ae; }
+  button.wa { background: var(--green); } button.wa:hover { background: #116329; }
+  button.small { padding: 2px 8px; font-size: 12px; }
+  button:disabled { opacity: .5; cursor: default; }
+  .muted { color: var(--muted); font-size: 12px; }
+  .radio { display: flex; gap: 14px; flex-wrap: wrap; }
+  .radio label { display: flex; gap: 5px; align-items: center; font-size: 14px; color: inherit; margin: 0; }
+  #log { background: #0d1117; color: #c9d1d9; font: 12px/1.5 Consolas, monospace; height: 300px; overflow: auto; padding: 8px 10px; border-radius: 6px; white-space: pre-wrap; word-break: break-word; }
+  #log .warn { color: #d29922; } #log .error { color: #ff7b72; } #log .scope { color: #79c0ff; }
+  img.thumb { height: 54px; border: 1px solid var(--line); border-radius: 3px; cursor: zoom-in; background: #fff; display: block; }
+  #preview { max-width: 100%; border: 1px solid var(--line); border-radius: 4px; background: #fff; }
+  #toast { position: fixed; right: 20px; bottom: 20px; background: #1f2328; color: #fff; padding: 10px 14px; border-radius: 8px; max-width: 460px; display: none; z-index: 20; }
+  #toast.bad { background: var(--bad); }
+  dialog { border: 1px solid var(--line); border-radius: 8px; padding: 12px; max-width: 92vw; }
+  dialog img { max-width: 86vw; max-height: 80vh; display: block; }
+  code { font: 12px Consolas, monospace; }
+  @media (max-width: 1000px) { main { grid-template-columns: 1fr; } .grid { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+</style>
+</head>
+<body>
+<header>
+  <h1>Print Bridge</h1>
+  <span>Cloud WS: <span id="h-cloud" class="pill">?</span></span>
+  <span>Máy in giả 9100: <span id="h-mock" class="pill">?</span></span>
+  <span>Chế độ in: <span id="h-mode" class="pill">?</span></span>
+  <span>Queue: <span id="h-queue" class="pill">0</span></span>
+  <span>ACK chờ gửi: <span id="h-ack" class="pill">0</span></span>
+  <span class="muted" id="h-counters"></span>
+  <a id="cloud-link" href="#" target="_blank" rel="noopener" style="margin-left:auto">Lịch sử job trên Cloud Print ↗</a>
+</header>
+
+<main>
+  <section>
+    <h2>1. Chế độ test</h2>
+    <label>Luồng máy in (<code>print_mode</code>)</label>
+    <div class="radio" id="print-modes"></div>
+    <p class="muted" style="margin:6px 0 12px"><b>real</b>: gửi TCP tới host:port của máy in APOS · <b>mock_tcp_9100</b>: gửi TCP tới máy in giả trên 127.0.0.1, lưu <code>.raw</code> · <b>dry_run</b>: không mở socket, chỉ lưu <code>.bin</code></p>
+    <label>Luồng WhatsApp (<code>whatsapp_mode</code>)</label>
+    <div class="radio" id="wa-modes"></div>
+    <p class="muted" style="margin:6px 0 12px"><b>real</b>: gửi thật vào tab Chrome WhatsApp Web · <b>dry_run</b>: chỉ tạo <code>label.png</code> và ACK, không đụng tới Chrome</p>
+    <div class="row">
+      <div class="grow">
+        <label>Ghi đè nhanh <code>whatsapp_channel</code> (để trống = dùng channel của job, rồi tới mặc định của máy in)</label>
+        <input type="text" id="override" placeholder="Tên chat/kênh WhatsApp, khớp chính xác">
+      </div>
+      <button id="save-override">Lưu channel</button>
+      <button id="check-wa">Kiểm tra tab Chrome</button>
+    </div>
+    <p class="muted" id="wa-status" style="margin:8px 0 0"></p>
+  </section>
+
+  <section>
+    <h2>2. Bắn job mẫu — hai nút độc lập</h2>
+    <div class="row">
+      <div class="grow" style="flex:2">
+        <label>Tem mẫu</label>
+        <select id="fixture"></select>
+      </div>
+      <div class="grow">
+        <label>Máy in</label>
+        <select id="printer-select"></select>
+      </div>
+    </div>
+    <div class="radio" style="margin:10px 0">
+      <label><input type="checkbox" id="fixed-key"> Dùng <code>idempotency_key</code> cố định (bấm lần 2 để test chống in trùng)</label>
+      <label><input type="checkbox" id="redeliver"> Ép cloud đẩy lại job trùng xuống bridge</label>
+    </div>
+    <div class="row">
+      <button class="big print" id="btn-print">🖨️ In máy in thật<br><span style="font-weight:400;font-size:12px">target: "printer" — chỉ TCP 9100</span></button>
+      <button class="big wa" id="btn-wa">💬 Gửi WhatsApp<br><span style="font-weight:400;font-size:12px">target: "whatsapp" — chỉ ảnh tem</span></button>
+    </div>
+    <p class="muted" style="margin:10px 0 6px">Xem trước tem theo kích thước máy in đang chọn:</p>
+    <img id="preview" alt="Xem trước tem">
+  </section>
+
+  <section class="wide">
+    <h2>3. Máy in</h2>
+    <div class="scroll">
+      <table>
+        <thead><tr><th>id</th><th>Tên</th><th>Host:port</th><th>Protocol</th><th>Tem (mm) / dpi</th><th>WhatsApp mặc định</th><th>Bật</th><th></th></tr></thead>
+        <tbody id="printers"></tbody>
+      </table>
+    </div>
+    <h2 style="margin-top:16px" id="form-title">Thêm máy in</h2>
+    <form id="printer-form">
+      <div class="grid">
+        <div><label>id</label><input type="text" name="id" required placeholder="apos-bar-02"></div>
+        <div><label>name</label><input type="text" name="name" required placeholder="APOS quầy bar 2"></div>
+        <div><label>host (IP máy in trong LAN/Wi-Fi)</label><input type="text" name="host" required placeholder="192.168.1.50"></div>
+        <div><label>port</label><input type="number" name="port" value="9100" min="1" max="65535"></div>
+        <div><label>protocol</label><select name="protocol"><option>tspl</option><option>zpl</option><option>raw</option></select></div>
+        <div><label>Tem rộng (mm)</label><input type="number" name="width" value="50" min="10" max="200" step="0.1"></div>
+        <div><label>Tem cao (mm)</label><input type="number" name="height" value="30" min="10" max="300" step="0.1"></div>
+        <div><label>dpi</label><select name="dpi"><option>203</option><option>300</option></select></div>
+        <div style="grid-column: span 2"><label>default_whatsapp_channel</label><input type="text" name="default_whatsapp_channel" placeholder="Tên chat/kênh WhatsApp"></div>
+        <div><label>brand</label><input type="text" name="brand" value="apos"></div>
+        <div style="display:flex;gap:8px;align-items:end">
+          <button type="submit" id="form-submit">Thêm</button>
+          <button type="button" id="form-cancel" hidden>Hủy sửa</button>
+        </div>
+      </div>
+    </form>
+  </section>
+
+  <section class="wide">
+    <h2>4. Job bridge đã nhận</h2>
+    <div class="scroll">
+      <table>
+        <thead><tr><th>Tem</th><th>Nhận lúc</th><th>Đơn / món</th><th>target</th><th>printer_status</th><th>whatsapp_status</th><th>Chi tiết</th><th>Trùng</th><th></th></tr></thead>
+        <tbody id="jobs"></tbody>
+      </table>
+    </div>
+  </section>
+
+  <section class="wide">
+    <h2>5. Log realtime <button class="small" id="clear-log">Xóa màn hình</button></h2>
+    <div id="log"></div>
+  </section>
+</main>
+
+<div id="toast"></div>
+<dialog id="zoom"><img alt="Tem"><form method="dialog" style="margin-top:8px;text-align:right"><button>Đóng</button></form></dialog>
+
+<script>
+const $ = (id) => document.getElementById(id);
+const el = (tag, props = {}, ...children) => {
+  const n = Object.assign(document.createElement(tag), props);
+  for (const c of children) n.append(c);
+  return n;
+};
+const pill = (text, cls = '') => el('span', { className: 'pill ' + cls, textContent: text ?? '—' });
+const statusPill = (s) => pill(s, s === null ? 'none' : s);
+
+let toastTimer;
+function toast(msg, bad = false) {
+  const t = $('toast');
+  t.textContent = msg; t.className = bad ? 'bad' : ''; t.style.display = 'block';
+  clearTimeout(toastTimer); toastTimer = setTimeout(() => (t.style.display = 'none'), bad ? 7000 : 3500);
+}
+
+async function api(method, url, body) {
+  const res = await fetch(url, { method, headers: body ? { 'content-type': 'application/json' } : {}, body: body ? JSON.stringify(body) : undefined });
+  const data = await res.json().catch(() => ({}));
+  if (!res.ok) throw new Error((data.details || [data.message || data.error || res.status]).join('; '));
+  return data;
+}
+
+let meta = { print_modes: [], whatsapp_modes: [] };
+let printers = [];
+let editingId = null;
+let overrideDirty = false;
+
+function radios(container, name, values, current, onChange) {
+  container.replaceChildren(...values.map((v) => {
+    const input = el('input', { type: 'radio', name, value: v, checked: v === current });
+    input.addEventListener('change', () => onChange(v));
+    return el('label', {}, input, v);
+  }));
+}
+
+async function loadSettings() {
+  const { settings } = await api('GET', '/settings');
+  radios($('print-modes'), 'pm', meta.print_modes, settings.print_mode, (v) => saveSettings({ print_mode: v }));
+  radios($('wa-modes'), 'wm', meta.whatsapp_modes, settings.whatsapp_mode, (v) => saveSettings({ whatsapp_mode: v }));
+  if (!overrideDirty) $('override').value = settings.whatsapp_channel_override;
+}
+
+async function saveSettings(patch) {
+  try { await api('PUT', '/settings', patch); toast('Đã lưu, có hiệu lực ngay (không cần restart)'); }
+  catch (e) { toast(e.message, true); }
+  loadSettings(); tick();
+}
+
+$('override').addEventListener('input', () => (overrideDirty = true));
+$('save-override').addEventListener('click', async () => {
+  overrideDirty = false;
+  await saveSettings({ whatsapp_channel_override: $('override').value });
+});
+
+$('check-wa').addEventListener('click', async () => {
+  const s = await api('GET', '/whatsapp/status');
+  $('wa-status').textContent = s.whatsapp_tab
+    ? `✅ Thấy tab WhatsApp Web: ${s.tabs.join(' | ')}`
+    : `⚠️ ${s.hint}`;
+});
+
+async function loadPrinters() {
+  printers = (await api('GET', '/printers')).printers;
+  $('printers').replaceChildren(...printers.map((p) => {
+    const toggle = el('input', { type: 'checkbox', checked: p.enabled, title: 'Enable/Disable' });
+    toggle.addEventListener('change', () => act(() => api('PUT', `/printers/${p.id}`, { enabled: toggle.checked }), `${p.id}: ${toggle.checked ? 'bật' : 'tắt'}`));
+    const btn = (text, fn) => { const b = el('button', { className: 'small', textContent: text, type: 'button' }); b.addEventListener('click', fn); return b; };
+    return el('tr', {},
+      el('td', {}, el('code', { textContent: p.id })),
+      el('td', { textContent: p.name }),
+      el('td', { textContent: `${p.host}:${p.port}` }),
+      el('td', { textContent: p.protocol }),
+      el('td', { textContent: `${p.label_size_mm.width}×${p.label_size_mm.height} / ${p.dpi}` }),
+      el('td', { textContent: p.default_whatsapp_channel || '—' }),
+      el('td', {}, toggle),
+      el('td', { style: 'white-space:nowrap' },
+        btn('Test kết nối', async () => {
+          try { const r = await api('POST', `/printers/${p.id}/test`); toast(r.ok ? `OK (${r.mode}${r.host ? ` → ${r.host}:${r.port}, ${r.latency_ms}ms` : ''})` : `Lỗi ${r.host}:${r.port}: ${r.error}`, !r.ok); }
+          catch (e) { toast(e.message, true); }
+        }), ' ',
+        btn('Sửa', () => startEdit(p)), ' ',
+        btn('Xóa', () => { if (confirm(`Xóa máy in ${p.id}?`)) act(() => api('DELETE', `/printers/${p.id}`), `Đã xóa ${p.id}`); })),
+    );
+  }));
+  const sel = $('printer-select');
+  const prev = sel.value;
+  sel.replaceChildren(...printers.map((p) => el('option', { value: p.id, textContent: `${p.name} (${p.id})${p.enabled ? '' : ' — đang tắt'}` })));
+  if (printers.some((p) => p.id === prev)) sel.value = prev;
+  updatePreview();
+}
+
+async function act(fn, okMsg) {
+  try { await fn(); toast(okMsg); } catch (e) { toast(e.message, true); }
+  loadPrinters();
+}
+
+const form = $('printer-form');
+function startEdit(p) {
+  editingId = p.id;
+  form.id.value = p.id; form.id.readOnly = true;
+  form.name.value = p.name; form.host.value = p.host; form.port.value = p.port;
+  form.protocol.value = p.protocol; form.width.value = p.label_size_mm.width; form.height.value = p.label_size_mm.height;
+  form.dpi.value = p.dpi; form.default_whatsapp_channel.value = p.default_whatsapp_channel; form.brand.value = p.brand;
+  $('form-title').textContent = `Sửa máy in ${p.id}`; $('form-submit').textContent = 'Lưu'; $('form-cancel').hidden = false;
+  form.scrollIntoView({ behavior: 'smooth', block: 'center' });
+}
+function resetForm() {
+  editingId = null; form.reset(); form.id.readOnly = false;
+  $('form-title').textContent = 'Thêm máy in'; $('form-submit').textContent = 'Thêm'; $('form-cancel').hidden = true;
+}
+$('form-cancel').addEventListener('click', resetForm);
+form.addEventListener('submit', async (ev) => {
+  ev.preventDefault();
+  const body = {
+    id: form.id.value, name: form.name.value, brand: form.brand.value, transport: 'tcp',
+    host: form.host.value, port: Number(form.port.value), protocol: form.protocol.value,
+    label_size_mm: { width: Number(form.width.value), height: Number(form.height.value) },
+    dpi: Number(form.dpi.value), default_whatsapp_channel: form.default_whatsapp_channel.value,
+  };
+  try {
+    if (editingId) await api('PUT', `/printers/${editingId}`, body);
+    else await api('POST', '/printers', { ...body, enabled: true });
+    toast(editingId ? 'Đã lưu máy in' : 'Đã thêm máy in');
+    resetForm();
+  } catch (e) { toast(e.message, true); }
+  loadPrinters();
+});
+
+async function loadFixtures() {
+  const { fixtures } = await api('GET', '/fixtures');
+  $('fixture').replaceChildren(...fixtures.map((f) => el('option', { value: f.index, textContent: f.title })));
+}
+function updatePreview() {
+  const id = $('printer-select').value;
+  if (id) $('preview').src = `/printers/${encodeURIComponent(id)}/preview.png?fixture=${$('fixture').value || 0}&t=${Date.now()}`;
+}
+$('fixture').addEventListener('change', updatePreview);
+$('printer-select').addEventListener('change', updatePreview);
+
+// Hai nut doc lap: moi nut chi gui dung mot target.
+async function sendSample(target) {
+  try {
+    const r = await api('POST', '/test/send', {
+      fixture: Number($('fixture').value), target, printer_id: $('printer-select').value,
+      fixed_key: $('fixed-key').checked, redeliver: $('redeliver').checked,
+    });
+    toast(r.duplicate ? `Cloud báo TRÙNG idempotency_key, không tạo job mới (${r.job.idempotency_key})` : `Đã tạo job ${target} trên Cloud Print`);
+  } catch (e) { toast(e.message, true); }
+  setTimeout(loadJobs, 300);
+}
+$('btn-print').addEventListener('click', () => sendSample('printer'));
+$('btn-wa').addEventListener('click', () => sendSample('whatsapp'));
+
+function detailText(d) {
+  if (!d) return '';
+  if (d.error) return '❌ ' + d.error;
+  if (d.channel) return `${d.mode} → "${d.channel}" (${d.channel_source})`;
+  if (d.mode) return `${d.mode} · ${d.protocol} · ${d.bytes} byte${d.host ? ` → ${d.host}:${d.port}` : ''}`;
+  return JSON.stringify(d);
+}
+
+async function loadJobs() {
+  const { jobs } = await api('GET', '/jobs?limit=50');
+  $('jobs').replaceChildren(...jobs.map((j) => {
+    const img = el('img', { className: 'thumb', src: j.label_url + '?t=' + encodeURIComponent(j.updated_at), alt: 'tem', loading: 'lazy' });
+    img.addEventListener('click', () => { $('zoom').querySelector('img').src = img.src; $('zoom').showModal(); });
+    img.addEventListener('error', () => (img.style.visibility = 'hidden'));
+    const reprint = el('button', { className: 'small', textContent: 'Reprint', type: 'button' });
+    reprint.addEventListener('click', async () => {
+      try { await api('POST', `/jobs/${j.job_id}/reprint`); toast(`Đã tạo job mới (${j.target}) từ job cũ`); } catch (e) { toast(e.message, true); }
+      setTimeout(loadJobs, 300);
+    });
+    return el('tr', {},
+      el('td', {}, img),
+      el('td', { textContent: new Date(j.received_at).toLocaleTimeString('vi-VN') }),
+      el('td', {}, el('b', { textContent: j.payload.order_code || j.order_id || '' }), el('br'), `${j.payload.item_name || ''} · ${j.payload.label_index}/${j.payload.label_total}`),
+      el('td', {}, el('b', { textContent: j.target })),
+      el('td', {}, statusPill(j.printer_status)),
+      el('td', {}, statusPill(j.whatsapp_status)),
+      el('td', { className: 'muted', textContent: detailText(j.detail), title: j.idempotency_key }),
+      el('td', { textContent: j.duplicates ? `${j.duplicates}× bỏ qua` : '' }),
+      el('td', {}, reprint),
+    );
+  }));
+}
+
+async function tick() {
+  try {
+    const h = await api('GET', '/health');
+    const c = $('h-cloud'); c.textContent = h.cloud.connected ? 'đã kết nối' : 'mất kết nối'; c.className = 'pill ' + (h.cloud.connected ? 'ok' : 'bad');
+    const m = $('h-mock'); m.textContent = h.mock_printer.listening ? `nghe :${h.mock_printer.port} · nhận ${h.mock_printer.received}` : (h.mock_printer.error || 'tắt'); m.className = 'pill ' + (h.mock_printer.listening ? 'ok' : 'bad');
+    const pm = $('h-mode'); pm.textContent = h.settings.print_mode; pm.className = 'pill ' + (h.settings.print_mode === 'real' ? 'warn' : '');
+    const q = Object.entries(h.queues); $('h-queue').textContent = q.length ? q.map(([k, v]) => `${k}: ${v}`).join(', ') : 'trống';
+    $('h-ack').textContent = h.cloud.acks_pending; $('h-ack').className = 'pill ' + (h.cloud.acks_pending ? 'warn' : '');
+    $('h-counters').textContent = `TCP gửi: ${h.counters.tcp_sends} · dry_run: ${h.counters.dry_run_files} · WhatsApp gửi: ${h.counters.whatsapp_sends} (+${h.counters.whatsapp_dry_runs} dry) · trùng bỏ qua: ${h.counters.duplicates_dropped}`;
+    $('cloud-link').href = h.cloud.url;
+    if (h.config.error) toast('printers.json lỗi, đang giữ cấu hình cũ: ' + h.config.error, true);
+    if (h.config.loaded_at !== tick.loadedAt) { tick.loadedAt = h.config.loaded_at; loadSettings(); loadPrinters(); }
+  } catch (e) {
+    $('h-cloud').textContent = 'bridge không phản hồi'; $('h-cloud').className = 'pill bad';
+  }
+}
+
+function startLog() {
+  const box = $('log');
+  const es = new EventSource('/events');
+  es.onmessage = (ev) => {
+    const e = JSON.parse(ev.data);
+    const stick = box.scrollTop + box.clientHeight >= box.scrollHeight - 20;
+    box.append(el('div', { className: e.level },
+      new Date(e.at).toLocaleTimeString('vi-VN') + ' ',
+      el('span', { className: 'scope', textContent: `[${e.scope}] ` }),
+      e.message + (e.data ? ' ' + JSON.stringify(e.data) : '')));
+    while (box.childElementCount > 500) box.firstChild.remove();
+    if (stick) box.scrollTop = box.scrollHeight;
+  };
+  es.onopen = () => box.replaceChildren(); // ket noi lai se nhan lai 200 dong gan nhat
+}
+$('clear-log').addEventListener('click', () => $('log').replaceChildren());
+
+(async () => {
+  meta = await api('GET', '/meta');
+  await Promise.all([loadFixtures(), loadPrinters(), loadSettings()]);
+  updatePreview();
+  startLog();
+  tick(); loadJobs();
+  setInterval(tick, 2000);
+  setInterval(loadJobs, 2000);
+})();
+</script>
+</body>
+</html>

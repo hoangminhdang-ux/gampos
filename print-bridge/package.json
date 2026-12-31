@@ -1,0 +1,22 @@
+{
+  "name": "gam-pos-printer-bridge",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "description": "Print Bridge (webserver cuc bo) + mock Cloud Print de test tem dan ly APOS va WhatsApp",
+  "engines": { "node": ">=22" },
+  "scripts": {
+    "start": "node scripts/dev.mjs",
+    "cloud": "node mock-cloud-print/server.js",
+    "gampos": "node mock-gampos/server.js",
+    "bridge":"node bridge/server.js",
+    "send": "node scripts/send-job.mjs",
+    "test": "node --test"
+  },
+  "dependencies": {
+    "@napi-rs/canvas": "^0.1.65",
+    "express": "^5.1.0",
+    "playwright-core": "^1.49.0",
+    "ws": "^8.18.0"
+  }
+}

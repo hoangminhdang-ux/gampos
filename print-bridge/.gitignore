@@ -1,0 +1,17 @@
+node_modules/
+data/
+.env
+printers.json
+
+# Android
+android/.gradle/
+android/build/
+android/app/build/
+android/local.properties
+*.apk
+*.jks
+*.keystore
+
+# Windows
+windows/dist/
+*.exe
