@@ -284,3 +284,4 @@
 -- 2026-12-30: đọc MePOS 29-30/12 (371 bill); bỏ 74 bill MePOS trùng GAMPOS ở NGT 29/12 vào trash. Bookmark trước 000001b7-000007e6-00005151-dcf4392efb88f798a17f4a459071712f
 -- 2026-12-31 bản 34dc93de: nút Màn hình khách dưới tên người dùng ở Cashier và Admin (không đổi database)
 -- 2026-12-31 bản b01ff53f: Màn hình khách hiện đủ món (lớp .cb trùng tên), mã QR vừa màn hình thấp (không đổi database)
+-- 2026-12-31 bản ad683dca: Màn hình khách trình bày như phiếu thanh toán (không đổi database)

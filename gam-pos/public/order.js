@@ -493,7 +493,7 @@ function pickClient() {
 // ---- Màn hình khách: gửi bill đang làm sang màn hình quay về phía khách ----
 const wire = 'BroadcastChannel' in window ? new BroadcastChannel('gam-screen') : null; // cửa sổ thứ hai trên cùng máy
 let told = '', tellT, waitT, paying = false, doneTill = 0; // paying: đang mở Thanh toán. doneTill: giữ lời cảm ơn tới lúc này
-const billNow = () => ({ lines: cart.map((l) => ({ q: amount(l, L('giờ')), n: l.name + (l.size ? ` (${l.size.name})` : ''), t: [...l.addons.map((a) => a.name), l.note].filter(Boolean).join(', '), s: Math.round(l.unit * l.qty) })), items: count(cart), sub: gross(), cuts: (promo()?.cuts || []).map((c) => ({ n: c.name, off: c.off })), total: sum() });
+const billNow = () => ({ lines: cart.map((l) => ({ q: amount(l, L('giờ')), n: l.name + (l.size ? ` (${l.size.name})` : ''), t: [...l.addons.map((a) => a.name), l.note].filter(Boolean).join(', '), u: Math.round(l.unit), s: Math.round(l.unit * l.qty) })), by: shiftNow?.by || user.name, way: [L(nameOf(type)), tbl && L('Bàn {0}', tbl)].filter(Boolean).join(' · '), items: count(cart), sub: gross(), cuts: (promo()?.cuts || []).map((c) => ({ n: c.name, off: c.off })), total: sum() });
 function tell(s) {
   const t = here + JSON.stringify(s); if (t === told) return; told = t; wire?.postMessage({ store: here, s });
   clearTimeout(tellT); tellT = setTimeout(() => api('PUT', '/screen', { store: here, data: s }).catch(() => { told = ''; }), 120);
