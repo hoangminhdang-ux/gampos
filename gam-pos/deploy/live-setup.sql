@@ -285,3 +285,4 @@
 -- 2026-12-31 bản 34dc93de: nút Màn hình khách dưới tên người dùng ở Cashier và Admin (không đổi database)
 -- 2026-12-31 bản b01ff53f: Màn hình khách hiện đủ món (lớp .cb trùng tên), mã QR vừa màn hình thấp (không đổi database)
 -- 2026-12-31 bản ad683dca: Màn hình khách trình bày như phiếu thanh toán (không đổi database)
+-- 31/12/2026: bản e789535c (web 7b2648ba): rà ngôn ngữ, tin nhắn điện thoại, đơn Mobile, thông tin dưới bill. Không đổi database
