@@ -312,9 +312,9 @@ const goTo = (h) => { if (ICON) { setAddr(h); location.reload(); } else location
 // Bấm tên thương hiệu trên thanh trên cùng: về Trang chủ
 const homeTitle = (el, before = () => {}) => { if (!el) return; el.classList.add('home'); el.title = L('Trang chủ'); el.onclick = () => { before(); goTo(''); }; };
 // Chụp ảnh lúc chấm công: mở camera trước. Không mở được thì vẫn chấm công, quản lý thấy là không có ảnh.
-function selfie(pop, changed, must = false) {
+function selfie(pop, changed) {
   const v = $('.cam', pop.main), say = $('.cams', pop.main); let stream, on = false;
-  const no = () => { if (on) return; v.hidden = true; say.className = 'cams err'; say.textContent = must ? L('Không mở được camera. Cho phép trình duyệt dùng camera trong cài đặt điện thoại rồi thử lại.') : L('Không mở được camera. Vẫn chấm công được, quản lý sẽ thấy là không có ảnh.'); changed(false); };
+  const no = () => { if (on) return; v.hidden = true; say.className = 'cams err'; say.textContent = L('Không mở được camera. Vẫn chấm công được, quản lý sẽ thấy là không có ảnh.'); changed(false); };
   const late = setTimeout(no, 15000), off = () => { clearTimeout(late); stream?.getTracks().forEach((t) => t.stop()); };
   (async () => {
     try {
@@ -327,10 +327,10 @@ function selfie(pop, changed, must = false) {
   const at = (n, q) => { const c = document.createElement('canvas'), m = Math.min(v.videoWidth, v.videoHeight); c.width = c.height = n; c.getContext('2d').drawImage(v, (v.videoWidth - m) / 2, (v.videoHeight - m) / 2, m, m, 0, 0, n, n); return c.toDataURL('image/jpeg', q); };
   return { off, snap: () => (on && v.videoWidth ? { img: at(400, 0.72), small: at(88, 0.7) } : {}) };
 }
-// Bước cuối của chấm công, chung cho Cashier (sau khi nhập PIN) và Staff App: ca hôm nay, camera, giờ OT, nút check in / out. s: trạng thái từ máy chủ, send(d): gửi lên. must: bắt buộc có ảnh
-function clockStep(pop, name, s, cas, send, { must = false, place = '', done } = {}) {
+// Bước cuối của chấm công, sau khi nhập PIN trên máy thu ngân: ca hôm nay, camera, giờ OT, nút check in / out. s: trạng thái từ máy chủ, send(d): gửi lên
+function clockStep(pop, name, s, cas, send) {
   const what = s.open ? 'check out' : 'check in'; let ot = s.plan || 0; // phút OT nhân viên tự nhập, mỗi lần bấm một giờ. Có OT thì chọn lý do, Quản lý duyệt sau. Ca hỗ trợ đã xếp thì điền sẵn
-  pop.set(`<p class="c"><b>${esc(name)}</b> · ${s.open ? L('Vào ca lúc {0}', timeOf(s.open)) : L('Chưa vào ca')}</p><p class="c mut">${s.shift ? `${shiftPill(s.shift.name, cas)} <span class="nw">${s.shift.t1}–${s.shift.t2}</span>` : L('Hôm nay chưa được xếp ca')}${place ? ' · ' + esc(place) : ''}</p><video class="cam" playsinline muted hidden></video><p class="cams mut">${L('Đang mở camera…')}</p>`);
+  pop.set(`<p class="c"><b>${esc(name)}</b> · ${s.open ? L('Vào ca lúc {0}', timeOf(s.open)) : L('Chưa vào ca')}</p><p class="c mut">${s.shift ? `${shiftPill(s.shift.name, cas)} <span class="nw">${s.shift.t1}–${s.shift.t2}</span>` : L('Hôm nay chưa được xếp ca')}</p><video class="cam" playsinline muted hidden></video><p class="cams mut">${L('Đang mở camera…')}</p>`);
   if (s.open && s.hourly) {
     pop.main.insertAdjacentHTML('beforeend', `<p class="lab c">${L('Giờ OT hôm nay')}</p>${hourBox()}${s.extra >= 15 ? `<p class="c mut">${L('Bạn đã làm thêm {0} ngoài ca', hm(s.extra))}</p>` : ''}<div id="otw">${chips(L('Lý do tăng ca'), 'why', (s.ot_whys || []).map((w) => [w, L(w)]), [s.why], 1)}</div>`);
     hourTaps(pop.main, ot, (n) => { ot = n; $('#otw', pop.main).hidden = !n; }); chipTaps(pop.main);
@@ -339,14 +339,12 @@ function clockStep(pop, name, s, cas, send, { must = false, place = '', done } =
     const why = ot ? picked(pop.main, 'why')[0] : undefined; if (ot && s.ot_whys?.length && !why) throw new Error(L('Chọn lý do tăng ca'));
     const shot = cam.snap(), r = await send({ act: s.open ? 'out' : 'in', ot, why, ...shot }); cam.off();
     pop.set(`${shot.img ? `<img class="cam" alt="" src="${shot.img}">` : ''}<p class="c"><b>${esc(name)}</b></p><p class="big">${timeOf(r.out || r.in)}</p><p class="c">${r.out ? L('Đã ra ca · {0}', hm(r.reg)) + (r.claim ? ' · OT ' + oh(r.claim) : '') : L('Đã vào ca')}</p>${r.wait ? `<p class="c mut">${L('OT đang chờ Quản lý duyệt.')}</p>` : ''}`);
-    pop.buttons([{ label: L('Xong'), cls: 'main', act: () => pop.close() }]); done?.(r);
+    pop.buttons([{ label: L('Xong'), cls: 'main', act: () => pop.close() }]);
   };
   pop.buttons([]);
-  const cam = selfie(pop, (ok) => pop.buttons(ok || !must ? [{ label: ok ? L('Chụp và {0}', what) : L('{0} không có ảnh', what[0].toUpperCase() + what.slice(1)), cls: ok ? 'main' : '', act }] : []), must);
+  const cam = selfie(pop, (ok) => pop.buttons([{ label: ok ? L('Chụp và {0}', what) : L('{0} không có ảnh', what[0].toUpperCase() + what.slice(1)), cls: ok ? 'main' : '', act }]));
   return cam;
 }
-// Vị trí điện thoại lúc này: { lat, lng, acc (sai số, mét) }
-const whereAmI = () => new Promise((ok, no) => { if (!navigator.geolocation) return no(new Error(L('Máy này không có định vị'))); navigator.geolocation.getCurrentPosition((p) => ok({ lat: p.coords.latitude, lng: p.coords.longitude, acc: Math.round(p.coords.accuracy) }), (e) => no(new Error(e.code === 1 ? L('Chưa cho phép xem vị trí. Mở cài đặt trình duyệt, cho phép Vị trí rồi thử lại.') : L('Chưa lấy được vị trí, thử lại giúp nhé'))), { enableHighAccuracy: true, timeout: 20000, maximumAge: 15000 }); });
 const spaceLinks = (u, here, before = () => {}) => [...(u.role !== 'store' && spacesFor(u).length > 1 ? [[L('Trang chủ'), () => { before(); goTo(''); }, 1]] : []), ...[['cashier', 'Cashier'], ['waiter', 'Waiter App'], ['kitchen', L('Bếp')], ['admin', 'Admin'], ['me', 'Staff App']].filter(([k]) => k !== here && spacesFor(u).includes(k)).map(([k, t]) => [t, () => { before(); goTo('#' + k); }])];
 // Chrome cho biết vị trí màn hình thứ hai thì mở thẳng ở đó, không thì người dùng tự kéo cửa sổ sang
 async function secondWindow() {
@@ -391,15 +389,20 @@ function syncAv(av) {
 }
 async function inboxPoll() {
   if (!$('#inb')) return;
-  try { INB.data = await api('GET', '/chat' + chatQ()); syncAv(INB.data.av); await sysPoll(); const n = INB.data.threads.reduce((a, t) => a + t.unread, 0) + (INB.sys?.red || 0), e = $('#inbn'); if (e) { e.hidden = !n; e.textContent = n > 99 ? '99+' : n; } $('#inb')?.classList.toggle('new', n > 0); /* có tin chưa đọc: nút nhấp nháy chậm tới khi đọc hết */ if (INB.pop) inboxDraw(); } catch {}
+  try { INB.data = await api('GET', '/chat' + chatQ()); syncAv(INB.data.av); await sysPoll(); inboxBadge(); if (INB.pop) inboxDraw(); } catch {}
 }
+// Số trên nút Tin nhắn: tin chưa đọc + mục đang hỏng (Hệ thống) + thông báo chưa đọc (Staff App). Còn chưa đọc thì nút nhấp nháy chậm
+function inboxBadge() { const n = (INB.data?.threads || []).reduce((a, t) => a + t.unread, 0) + (INB.sys?.red || 0) + (newsOn() ? NN : 0), e = $('#inbn'); if (e) { e.hidden = !n; e.textContent = n > 99 ? '99+' : n; } $('#inb')?.classList.toggle('new', n > 0); }
+// Cuộc "Thông báo" ghim đầu Tin nhắn ở Staff App: tin Quản lý gửi mọi người, chỉ đọc. Dữ liệu và cách vẽ ở me.js (N, NN, drawNews)
+const newsOn = () => !INB.as && typeof drawNews === 'function';
+const pinItem = (k, name, sub, last, un) => `<button class="th sys ${INB.th === k ? 'on' : ''} ${un ? 'un' : ''}" data-sys="${k}"><span class="av sysav">${CHAT_SVG}</span><span><b><span class="nm">${name}</span></b><small>${sub}</small><small class="lst">${last}</small></span><span>${un ? '<i class="dot"></i>' : ''}</span></button>`;
 // Cuộc "Hệ thống" ghim đầu Tin nhắn, chỉ quản lý (owner) trên trang quản lý: các mục Cần bổ sung / đang hỏng (cùng dữ liệu bong bóng vàng ở Dashboard); bấm một mục thì nhảy tới đúng trang. Đang hỏng (đỏ) tính như tin chưa đọc
 const sysOn = () => !INB.as && user?.role === 'owner' && typeof GAPS === 'function' && typeof goTab === 'function';
 async function sysPoll() {
   if (!sysOn()) { INB.sys = null; return; } if (INB.sys && Date.now() - INB.sys.at < 3e5) return;
   try { const { gaps } = await api('GET', '/gaps'); INB.sys = { gaps, at: Date.now(), red: gaps.filter((g) => g.red).length }; } catch { INB.sys = INB.sys || { gaps: [], at: Date.now(), red: 0 }; }
 }
-const sysItem = () => { const g = INB.sys?.gaps || [], red = INB.sys?.red || 0; return `<button class="th sys ${INB.th === 'sys' ? 'on' : ''} ${red ? 'un' : ''}" data-sys="1"><span class="av sysav">${CHAT_SVG}</span><span><b><span class="nm">${L('Hệ thống')}</span></b><small>${L('Thông báo cho quản lý')}</small><small class="lst">${g.length ? (red ? L('{0} đang hỏng · {1} cần bổ sung', red, g.length - red) : L('{0} việc cần bổ sung', g.length)) : L('Hệ thống chạy đủ')}</small></span><span>${red ? '<i class="dot"></i>' : ''}</span></button>`; };
+const sysItem = () => { const g = INB.sys?.gaps || [], red = INB.sys?.red || 0; return pinItem('sys', L('Hệ thống'), L('Thông báo cho quản lý'), g.length ? (red ? L('{0} đang hỏng · {1} cần bổ sung', red, g.length - red) : L('{0} việc cần bổ sung', g.length)) : L('Hệ thống chạy đủ'), red); };
 const CHBACK = () => `<button type="button" class="chb" data-chb aria-label="${L('Quay lại')}"><svg viewBox="0 0 10 18" aria-hidden="true"><path d="M8.500 1.500 1.500 9l7 7.500"/></svg></button>`;
 const chBack = () => { clearInterval(INB.mt); INB.th = ''; INB.to = null; INB.ref = ''; inboxDraw(); };
 function sysDraw(p) {
@@ -456,11 +459,12 @@ function inboxDraw() {
   const item = (x, grouped = false) => `<button class="th ${x.th === cur ? 'on' : ''} ${x.unread ? 'un' : ''}" data-th="${esc(x.th || [INB.data?.me || user.id, x.with.id].sort().join('|'))}" data-id="${esc(x.with.id)}" data-name="${esc(x.with.name)}" data-role="${esc(x.with.role || '')}" data-store="${esc(x.with.store || '')}" data-av="${esc(x.with.av || '')}">${avatar(x.with.name, x.with.av)}<span><b><span class="nm">${esc(x.with.name)}</span></b><small>${grouped ? esc(L(roleText(x.with.role)) || '') : `${esc(x.with.store || L('Văn phòng'))}${x.with.role ? ` · ${esc(L(roleText(x.with.role)))}` : ''}`}</small>${x.last ? `<small class="lst">${x.last.uid === (INB.data?.me || user.id) ? L('Bạn') + ': ' : ''}${esc(x.last.text)}</small>` : ''}</span>${x.last ? `<span><span class="tm">${chatWhen(x.last.at)}</span>${x.unread ? '<i class="dot"></i>' : ''}</span>` : '<span></span>'}</button>`;
   const list = INB.tab === 'ppl'
     ? (() => { const g = new Map(); d.peers.forEach((x) => { const k = x.store || ''; g.set(k, [...(g.get(k) || []), x]); }); const keys = [...g.keys()].sort((a, b) => (b === '') - (a === '') || a.localeCompare(b, 'vi')); return keys.map((k) => `<h4 class="cg">${esc(k || L('Văn phòng'))}</h4>${g.get(k).map((x) => item({ with: x }, true)).join('')}`).join('') || `<p class="mut">${L('Chưa có ai')}</p>`; })() // Danh bạ gom theo quán, Văn phòng xếp đầu
-    : `${sysOn() ? sysItem() : ''}${d.threads.map((t) => item(t)).join('')}${d.threads.length || INB.to || sysOn() ? '' : `<p class="mut">${L('Chưa có tin nhắn nào')}</p>`}`;
+    : `${sysOn() ? sysItem() : ''}${newsOn() ? pinItem('news', L('Thông báo'), L('Quản lý gửi mọi người'), esc(N?.rows[0]?.title || L('Chưa có thông báo nào')), NN) : ''}${d.threads.map((t) => item(t)).join('')}${d.threads.length || INB.to || sysOn() || newsOn() ? '' : `<p class="mut">${L('Chưa có tin nhắn nào')}</p>`}`;
   cl.innerHTML = tabs + `<div class="cll">${list}</div>`; // tab đứng yên, chỉ danh sách cuộn
   cl.querySelectorAll('[data-ct]').forEach((b) => (b.onclick = () => { INB.tab = b.dataset.ct; inboxDraw(); }));
-  cl.querySelectorAll('[data-sys]').forEach((b) => (b.onclick = () => { INB.th = 'sys'; INB.to = null; INB.ref = ''; inboxDraw(); }));
+  cl.querySelectorAll('[data-sys]').forEach((b) => (b.onclick = () => { INB.th = b.dataset.sys; INB.to = null; INB.ref = ''; inboxDraw(); }));
   if (INB.th === 'sys') { clearInterval(INB.mt); sysDraw(p); return; }
+  if (INB.th === 'news') { clearInterval(INB.mt); drawNews($('.cr', p.main)); return; }
   cl.querySelectorAll('[data-th]').forEach((b) => (b.onclick = () => { INB.th = b.dataset.th; INB.to = { id: b.dataset.id, name: b.dataset.name, role: b.dataset.role, store: b.dataset.store, av: b.dataset.av }; INB.ref = ''; inboxDraw(); inboxLoad(); })); // chọn trong Danh bạ thì vẫn ở Danh bạ; gửi tin xong cuộc mới hiện bên Tin nhắn
   if (!INB.th && !INB.to) { $('.cr', p.main).innerHTML = `<p class="mut ctr">${L('Chọn một cuộc trò chuyện')}</p>`; return; }
   if (!$('.cm', p.main) || $('.cm', p.main).dataset.th !== INB.th) { $('.cr', p.main).innerHTML = `<header class="ch"></header><div class="cm"></div><form class="cf"><textarea rows="1" placeholder="${L('Nhắn tin…')}" aria-label="${L('Tin nhắn')}"></textarea><button class="snd" type="submit" aria-label="${L('Gửi')}" title="${L('Gửi')}"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 12l16-8-5 16-3-6z"/><path d="M12 14l8-10"/></svg></button></form>`; $('.cm', p.main).dataset.th = INB.th; if (!INB.th) $('.cm', p.main).innerHTML = `<p class="mut ctr">${L('Bắt đầu cuộc trò chuyện')}</p>`; }
@@ -471,7 +475,7 @@ function inboxDraw() {
   p.main.querySelectorAll('.th').forEach((b) => b.classList.toggle('on', b.dataset.th === INB.th || (!b.dataset.th && !!INB.to)));
 }
 async function inboxLoad() {
-  const p = INB.pop; if (!p || !INB.th || INB.th === 'sys') return; clearInterval(INB.mt);
+  const p = INB.pop; if (!p || !INB.th || INB.th === 'sys' || INB.th === 'news') return; clearInterval(INB.mt);
   const draw = async () => { if (!INB.pop || !$('.cm', INB.pop.main)) return; try { const { msgs } = await api('GET', '/chat' + chatQ('?th=' + encodeURIComponent(INB.th))); const box = $('.cm', INB.pop.main), was = box.dataset.th === INB.th ? box.dataset.n : ''; box.dataset.n = msgs.length; box.dataset.th = INB.th; if (was === String(msgs.length) && box.children.length) return; let lastDay = ''; const dayLab = (t) => { const d = new Date(t + 7 * 36e5).toISOString().slice(0, 10), today = new Date(Date.now() + 7 * 36e5).toISOString().slice(0, 10); return d === today ? L('Hôm nay') : `${d.slice(8)}/${d.slice(5, 7)}`; }; box.innerHTML = msgs.length ? msgs.map((m) => { const d = new Date(m.at + 7 * 36e5).toISOString().slice(0, 10), sep = d !== lastDay ? `<span class="day">${dayLab(m.at)}</span>` : ''; lastDay = d; return `${sep}<div class="mg ${m.uid === (INB.data?.me || user.id) ? 'me' : ''}"><p>${esc(m.text)}</p><small>${new Date(m.at + 7 * 36e5).toISOString().slice(11, 16)}</small></div>`; }).join('') : `<p class="mut ctr">${L('Bắt đầu cuộc trò chuyện')}</p>`; box.scrollTop = box.scrollHeight; const t = (INB.data?.threads || []).find((x) => x.th === INB.th); if (t && t.unread) { t.unread = 0; inboxPoll(); } } catch {} };
   await draw(); if (!matchMedia('(max-width: 700px)').matches) $('.cf textarea', p.main)?.focus(); /* điện thoại: đừng tự bật bàn phím */ INB.mt = setInterval(draw, 8000);
 }

@@ -262,7 +262,7 @@ function vClock() {
       const shift = [esc(shopOf(r.store)), r.shift ? shiftPill(r.shift, shiftsOf(r.store)) : L('Không xếp ca'), r.shift ? `${r.t1}–${r.t2}` : ''];
       if (r.gone) return { attr: `data-ab="${esc(r.day + '|' + r.uid)}"`, c: ['', esc(r.name), ...shift, '', '', '', '', '', pill(L('Vắng'), 'bad')] };
       const [t, c] = clockTag(r);
-      return { attr: `data-ck="${esc(r.id)}"`, c: [mugs(r), esc(r.name) + (r.plan_ot ? `<em class="otg">${L('Tăng ca')}</em>` : ''), ...shift, timeOf(r.t_in), r.t_out ? timeOf(r.t_out) : '…', r.late ? L('{0} phút', r.late) : '', r.ot ? oh(r.ot) : '', [RATE[r.rate] ? L(RATE[r.rate]) : '', r.note ? esc(r.note) : '', r.edited ? L('sửa bởi {0}', esc(r.edited)) : '', r.geo_in != null || r.geo_out != null ? L('điện thoại, cách quán {0} m', Math.max(r.geo_in ?? 0, r.geo_out ?? 0)) : '', ...noPic(r).map((x) => `<span class="warnt">${x}</span>`)].filter(Boolean).join(' · '), pill(t, 'num ' + c)] };
+      return { attr: `data-ck="${esc(r.id)}"`, c: [mugs(r), esc(r.name) + (r.plan_ot ? `<em class="otg">${L('Tăng ca')}</em>` : ''), ...shift, timeOf(r.t_in), r.t_out ? timeOf(r.t_out) : '…', r.late ? L('{0} phút', r.late) : '', r.ot ? oh(r.ot) : '', [RATE[r.rate] ? L(RATE[r.rate]) : '', r.note ? esc(r.note) : '', r.edited ? L('sửa bởi {0}', esc(r.edited)) : '', ...noPic(r).map((x) => `<span class="warnt">${x}</span>`)].filter(Boolean).join(' · '), pill(t, 'num ' + c)] };
     })]), L('Tuần này chưa có ai chấm công'))}`;
     weekNav(vClock); boxClick(vClock);
     $('#n').onclick = () => editClock();

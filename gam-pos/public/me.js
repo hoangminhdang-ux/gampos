@@ -5,37 +5,18 @@ const dm = (d) => d.slice(8) + '/' + d.slice(5, 7);
 const week = (d) => new Date(d + 'T00:00:00Z').toLocaleDateString(LANG === 'en' ? 'en-GB' : 'vi-VN', { weekday: 'short', timeZone: 'UTC' });
 const mins = (s) => { const f = (t) => +t.slice(0, 2) * 60 + +t.slice(3), n = f(s.t2) - f(s.t1); return n > 0 ? n : n + 1440; };
 const CODE = { OFF: 'Off tuần', P: 'Phép năm', NL: 'Nghỉ lễ', K: 'Vắng', T2: 'Đi trễ', C2: 'Thiếu check in/out' };
-const TABS = () => [['in', L('Chấm công')], ['work', L('Bảng công')], ...(user.store ? [['plan', L('Lịch ca')]] : []), ['pay', L('Thu nhập')], ['ask', L('Đơn từ')], ['rate', L('Đánh giá') + `<i class="cnt num" id="rn" ${RN ? '' : 'hidden'}>${RN || ''}</i>`], ['news', L('Thông báo') + `<i class="cnt num" id="nn" ${NN ? '' : 'hidden'}>${NN || ''}</i>`]];
+const TABS = () => [['work', L('Bảng công')], ...(user.store ? [['plan', L('Lịch ca')]] : []), ['pay', L('Thu nhập')], ['ask', L('Đơn từ')], ['rate', L('Đánh giá') + `<i class="cnt num" id="rn" ${RN ? '' : 'hidden'}>${RN || ''}</i>`]];
 let NN = 0, N, A, RN = 0, R; // NN: số thông báo chưa đọc, N: thông báo, A: đơn từ, R: đánh giá tháng này, RN: đánh giá chưa phản hồi
 const wideMe = matchMedia('(min-width: 761px)'); // máy tính và iPad: lịch dạng bảng như Admin. Điện thoại: mỗi ngày một dòng
+// Hình của từng mục ở menu trái, cùng kiểu với Admin
+const MICO = { work: '<rect x="4" y="5" width="16" height="16" rx="2.5"/><path d="M8 3v4M16 3v4M4 10h16M8.500 15.500l2.500 2.500 4.500-4.500"/>', plan: '<circle cx="12" cy="12" r="8.500"/><path d="M12 7v5l3.500 2"/>', pay: '<rect x="3" y="6" width="18" height="13" rx="2.500"/><path d="M3 10h18M15 15h3"/>', ask: '<path d="M6 3h8l4 4v14H6zM14 3v4h4M9 12h6M9 16h6"/>', rate: '<path d="M12 3.500l2.600 5.400 5.900.8-4.300 4.100 1 5.900-5.200-2.800-5.200 2.800 1-5.900L3.500 9.700l5.900-.8z"/>' };
 function shell() {
   setAddr('#me/' + TB);
   frame('Staff App', TABS(), TB, (k) => { TB = k; shell(); open(); }, (e) => dropMenu(e.currentTarget, user, [...spaceLinks(user, 'me'), [L('Đăng xuất'), logout]]));
-  $('#v').classList.add('wide', 'my');
+  $('#v').classList.add('wide', 'my'); $('.adm').classList.add('ico');
+  document.querySelectorAll('.side [data-tab]').forEach((b) => b.insertAdjacentHTML('afterbegin', `<svg class="mi" viewBox="0 0 24 24" aria-hidden="true">${MICO[b.dataset.tab]}</svg>`));
 }
-const open = () => (TB === 'in' ? clockIn() : TB === 'news' ? news() : TB === 'ask' ? asks() : TB === 'rate' ? rate() : TB === 'plan' ? (M ? (draw(), load()) : load()) : month());
-// ---- Chấm công bằng điện thoại: phải đứng ở quán và có ảnh. Máy thu ngân vẫn chấm được như trước ----
-let C, CT = 0;
-async function clockIn() {
-  if (C) drawIn(); else $('#v').innerHTML = `<p class="mut">${L('Đang tải…')}</p>`;
-  try { C = await api('GET', '/my/clock'); if (TB === 'in') drawIn(); } catch (e) { if (TB === 'in' && !C) $('#v').innerHTML = `<p class="err">${esc(e.message)}</p>`; }
-}
-function drawIn() {
-  const s = C, run = () => hm(Math.max(0, Math.floor((Date.now() - s.open) / 6e4)));
-  $('#v').innerHTML = `<section class="ckin"><div class="ckav">${avatar(user.name, user.av)}</div><h2>${L('Chào {0}', esc(user.name))}</h2><p class="mut">${dayName(day())}</p><p>${s.shift ? `${shiftPill(s.shift.name, s.shifts)} <span class="nw">${s.shift.t1}–${s.shift.t2}</span>` : `<span class="mut">${L('Hôm nay chưa được xếp ca')}</span>`}</p>
-    ${s.open ? `<p class="ckon">${L('Vào ca lúc {0}', timeOf(s.open))} · <b class="num" id="ckt">${run()}</b></p>` : ''}
-    <button class="btn main ckb ${s.open ? 'out' : ''}" id="ck" ${s.on ? '' : 'disabled'}>${s.open ? 'Check out' : 'Check in'}</button>
-    <p class="mut">${s.on ? L('Đứng ở quán rồi bấm. App xem vị trí và chụp một ảnh.') : L('Quán chưa bật chấm công bằng điện thoại, chấm trên máy thu ngân nhé')}</p></section>
-    ${s.list.length ? `<h3>${L('Hôm nay')}</h3><div class="days">${s.list.map((r) => `<div class="wrow arow"><span><b>${r.shift ? esc(r.shift) : L('Không xếp ca')}</b><br><span class="mut">${esc(r.place || '')}</span></span><b class="num">${timeOf(r.t_in)} – ${r.t_out ? timeOf(r.t_out) : '…'}</b></div>`).join('')}</div>` : ''}`;
-  clearInterval(CT); if (s.open) CT = setInterval(() => { const e = $('#ckt'); if (e) e.textContent = run(); else clearInterval(CT); }, 15000);
-  $('#ck').onclick = async () => {
-    let cam; const pop = popup({ title: s.open ? 'Check out' : 'Check in', body: `<p class="c mut">${L('Đang xem vị trí…')}</p>`, onClose: () => cam?.off() });
-    try {
-      const p = await whereAmI(), { place } = await api('POST', '/my/clock', { act: 'at', ...p }), now = await api('GET', '/my/clock'); if (!pop.el.open) return;
-      cam = clockStep(pop, user.name, now, now.shifts, (d) => api('POST', '/my/clock', { ...d, ...p }), { must: true, place, done: () => { P = null; clockIn(); } });
-    } catch (e) { pop.set(`<p class="err c">${esc(e.message)}</p>`); pop.buttons([{ label: L('Thử lại'), cls: 'main', act: () => { pop.close(); $('#ck').click(); } }]); }
-  };
-}
+const open = () => (TB === 'ask' ? asks() : TB === 'rate' ? rate() : TB === 'plan' ? (M ? (draw(), load()) : load()) : month());
 // ---- Bảng công và Thu nhập: theo tháng, cùng một lần tải ----
 const moText = (m) => L('Tháng {0}', m.slice(5) + '/' + m.slice(0, 4)), moAdd = (m, n) => { const d = new Date(m + '-01T00:00:00Z'); d.setUTCMonth(d.getUTCMonth() + n); return d.toISOString().slice(0, 7); };
 async function month() {
@@ -148,8 +129,8 @@ const go = (n) => { W = addDay(W, n); M = null; load(); scrollTo(0, 0); };
 // ---- Thông báo của Quản lý: lễ, Tết, lịch nghỉ và các tin khác, có thể kèm ảnh hoặc PDF ----
 const when = (t) => new Date(t + 7 * 36e5).toISOString().replace(/^(\d+)-(\d+)-(\d+)T(\d+:\d+).*/, '$4 · $3/$2/$1');
 const kb = (n) => (n > 1e6 ? (n / 1e6).toFixed(1).replace('.', ',') + ' MB' : Math.max(1, Math.round(n / 1e3)) + ' KB');
-const setNN = (n) => { NN = n; const b = $('#nn'); if (b) { b.hidden = !n; b.textContent = n || ''; } };
-const unread = () => Promise.all([api('GET', '/notices').then((d) => { N = d; setNN(d.unread); if (TB === 'news') drawNews(); }), api('GET', '/scores/my').then((d) => { R = d; setRN(d.rows.filter((r) => r.st === 'new').length); if (TB === 'rate') drawRate(); })]).catch((e) => console.warn('notices', e));
+const setNN = (n) => { NN = n; inboxBadge(); };
+const unread = () => Promise.all([api('GET', '/notices').then((d) => { N = d; setNN(d.unread); if (INB.pop) inboxDraw(); }), api('GET', '/scores/my').then((d) => { R = d; setRN(d.rows.filter((r) => r.st === 'new').length); if (TB === 'rate') drawRate(); })]).catch((e) => console.warn('notices', e));
 const setRN = (n) => { RN = n; const b = $('#rn'); if (b) { b.hidden = !n; b.textContent = n || ''; } };
 // Máy nhận thông báo đẩy tự hỏi lại tiêu đề, nên cần phiên đăng nhập. Chỉ cất trong máy này
 const keepToken = () => { try { const s = store.get('session'); if (s?.token && 'caches' in window) caches.open('gam-me').then((c) => c.put('/me-token', new Response(JSON.stringify({ token: s.token, en: LANG === 'en' })))); } catch {} };
@@ -167,11 +148,10 @@ const bellBox = () => {
   if (IOS && !navigator.standalone) return `<div class="nbox"><p>${L('Trên iPhone, iPad: bấm nút Chia sẻ, chọn Thêm vào Màn hình chính, mở app từ biểu tượng đó rồi bật thông báo.')}</p></div>`;
   return '';
 };
-function news() { if (N) drawNews(); else { $('#v').innerHTML = `<p class="mut">${L('Đang tải…')}</p>`; } unread(); }
-function drawNews() {
-  const l = N.rows;
-  $('#v').innerHTML = `${bellBox()}<div class="nlist">${l.length ? l.map((n) => `<article class="note ${n.read ? '' : 'new'}"><header><b>${esc(n.title)}</b>${n.read ? '' : `<em class="nnew">${L('Mới')}</em>`}</header><p class="mut">${when(n.at)}${n.by ? ' · ' + esc(n.by) : ''}</p>${n.body ? `<p class="nbody">${esc(n.body)}</p>` : ''}${n.file_name ? `<button class="btn nfile" data-nf="${esc(n.id)}">📎 ${esc(n.file_name)} <span class="mut">${kb(n.file_size)}</span></button>` : ''}</article>`).join('') : `<p class="mut">${L('Chưa có thông báo nào')}</p>`}</div>`;
-  if ($('#bell')) $('#bell').onclick = async (e) => { e.target.disabled = true; try { await bellOn(); toast(L('Đã bật thông báo')); } catch (x) { toast(x.message, true); } drawNews(); };
+function drawNews(box) {
+  const l = N?.rows || [], html = `<header class="ch">${CHBACK()}<span class="av sysav">${CHAT_SVG}</span><span><b>${L('Thông báo')}</b><small>${L('Quản lý gửi mọi người')}</small></span></header><div class="cm nws" data-th="news">${bellBox()}<div class="nlist">${l.length ? l.map((n) => `<article class="note ${n.read ? '' : 'new'}"><header><b>${esc(n.title)}</b>${n.read ? '' : `<em class="nnew">${L('Mới')}</em>`}</header><p class="mut">${when(n.at)}${n.by ? ' · ' + esc(n.by) : ''}</p>${n.body ? `<p class="nbody">${esc(n.body)}</p>` : ''}${n.file_name ? `<button class="btn nfile" data-nf="${esc(n.id)}">📎 ${esc(n.file_name)} <span class="mut">${kb(n.file_size)}</span></button>` : ''}</article>`).join('') : `<p class="mut">${L('Chưa có thông báo nào')}</p>`}</div></div>`;
+  if (box.news === html && $('.nws', box)) return; box.news = html; box.innerHTML = html;
+  if ($('#bell')) $('#bell').onclick = async (e) => { e.target.disabled = true; try { await bellOn(); toast(L('Đã bật thông báo')); } catch (x) { toast(x.message, true); } box.news = ''; drawNews(box); };
   document.querySelectorAll('[data-nf]').forEach((b) => (b.onclick = () => openFile(b.dataset.nf, b)));
   const fresh = l.filter((n) => !n.read); if (fresh.length) { fresh.forEach((n) => { n.read = true; api('PUT', '/notices/' + n.id).catch(() => {}); }); setNN(0); }
 }
@@ -223,9 +203,9 @@ function drawRate() {
 }
 (() => {
   const s = store.get('session'); user = s?.user; if (!user || !spacesFor(user).includes('me')) return goTo('');
-  W = day(); MO = day().slice(0, 7); TB = addr().split('/')[1]; if (!TABS().some(([k]) => k === TB)) TB = TABS()[0][0]; shell(); open(); wideMe.onchange = () => { if (TB === 'plan' && M) draw(); };
+  W = day(); MO = day().slice(0, 7); TB = addr().split('/')[1]; const toNews = TB === 'news'; if (!TABS().some(([k]) => k === TB)) TB = TABS()[0][0]; shell(); open(); if (toNews) inboxOpen('news'); wideMe.onchange = () => { if (TB === 'plan' && M) draw(); };
   // Người khác đăng ký thì thấy ngay, trừ lúc đang mở danh sách chọn
-  const again = () => { if (!document.hidden && document.activeElement?.tagName !== 'SELECT' && !document.querySelector('dialog[open]')) { unread(); if (TB === 'plan') load(); else if (TB === 'work' || TB === 'pay') month(); else if (TB === 'in') clockIn(); } };
+  const again = () => { if (!document.hidden && document.activeElement?.tagName !== 'SELECT' && !document.querySelector('dialog[open]')) { unread(); if (TB === 'plan') load(); else if (TB === 'work' || TB === 'pay') month();; } };
   unread(); keepToken();
   document.addEventListener('visibilitychange', again); setInterval(again, 20000);
 })();

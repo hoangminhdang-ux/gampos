@@ -51,29 +51,11 @@ const saveShot = (DB, cid, kind, d, now) => (d.img ? [DB.prepare(`INSERT OR REPL
 
 // Danh sách lý do đặt sẵn ở Admin › Thiết lập
 const whysOf = async (DB, k, or) => ((await DB.prepare('SELECT v FROM settings WHERE k = ?').bind(k).first())?.v || or).split(',').map((w) => w.trim()).filter(Boolean);
-// Chấm bằng điện thoại: quán gần nhất đã đặt vị trí, phải trong 200 m (cộng sai số GPS, tối đa 150 m)
-const NEAR = 200;
-export const geoOf = (v) => { const m = /^\s*(-?\d{1,2}(?:\.\d+)?)\s*,\s*(-?\d{1,3}(?:\.\d+)?)\s*$/.exec(String(v || '')); return m && Math.abs(+m[1]) <= 90 && Math.abs(+m[2]) <= 180 ? [+m[1], +m[2]] : null; };
-const metres = ([a, b], [c, d]) => { const r = Math.PI / 180, x = Math.sin((c - a) * r / 2) ** 2 + Math.cos(a * r) * Math.cos(c * r) * Math.sin((d - b) * r / 2) ** 2; return Math.round(12742000 * Math.asin(Math.sqrt(x))); };
-async function storeNear(DB, d, h) {
-  const p = Number.isFinite(d.lat) && Number.isFinite(d.lng) ? geoOf(`${d.lat.toFixed(7)},${d.lng.toFixed(7)}`) : null; if (!p) throw h.bad('Chưa lấy được vị trí, thử lại giúp nhé');
-  const l = (await DB.prepare("SELECT id, name, geo FROM stores WHERE active = 1 AND geo <> ''").all()).results.map((s) => ({ id: s.id, name: s.name, far: metres(p, geoOf(s.geo)) })).sort((a, b) => a.far - b.far);
-  if (!l.length) throw new h.Stop(409, 'Quán chưa bật chấm công bằng điện thoại, chấm trên máy thu ngân nhé');
-  if (!(d.acc >= 0 && d.acc <= 500)) throw new h.Stop(409, 'Vị trí chưa đủ chính xác. Bật Vị trí chính xác cho trình duyệt rồi thử lại');
-  if (l[0].far - Math.min(d.acc, 150) > NEAR) throw new h.Stop(409, 'Bạn chưa ở quán. Đến quán rồi chấm công nhé');
-  return l[0];
-}
-// self: nhân viên đã đăng nhập Staff App nên không hỏi PIN, đổi lại phải đứng ở quán và có ảnh
-export async function punch(env, d, h, self = null) {
-  if (self) d = { ...d, id: self.id };
+export async function punch(env, d, h) {
   const u = await env.DB.prepare('SELECT * FROM users WHERE id = ? AND active = 1').bind(String(d.id)).first();
   if (!u) throw h.bad('Tài khoản không tồn tại');
   if (u.role === TILL) throw h.bad('Tài khoản thu ngân không check in');
-  if (!self) await h.checkPin(env, u, d.pin, true);
-  const spot = self && d.act ? await storeNear(env.DB, d, h) : null;
-  if (d.act === 'at') return { place: spot?.name || '' };
-  if (self && d.act && !d.img) throw h.bad('Cần ảnh để chấm công. Cho phép trình duyệt dùng camera rồi thử lại');
-  if (spot) d = { ...d, store: spot.id };
+  await h.checkPin(env, u, d.pin, true);
   if (d.img && !(isShot(d.img, 2e5) && isShot(d.small, 2e4))) throw h.bad('Ảnh không hợp lệ, chụp lại giúp nhé');
   const now = Date.now(), day = h.dayOf(now);
   const open = await env.DB.prepare('SELECT * FROM clock WHERE uid = ? AND t_out IS NULL AND t_in > ? ORDER BY t_in DESC LIMIT 1').bind(u.id, now - 16 * 36e5).first();
@@ -81,7 +63,6 @@ export async function punch(env, d, h, self = null) {
     const s = await shiftOf(env, u.id, day, now), here = await env.DB.prepare('SELECT id FROM stores WHERE id = ?').bind(String(d.store || '')).first(), fest = await env.DB.prepare('SELECT 1 FROM holidays WHERE day = ?').bind(day).first();
     const cid = crypto.randomUUID(), [r] = await env.DB.batch([env.DB.prepare('INSERT INTO clock (id, uid, day, t_in, shift, t1, t2, store, rate, photo_in, plan_ot) SELECT ?1, ?2, ?3, ?4, ?5, ?6, ?7, ?9, ?10, ?11, ?12 WHERE NOT EXISTS (SELECT 1 FROM clock WHERE uid = ?2 AND t_out IS NULL AND t_in > ?8)').bind(cid, u.id, day, now, s?.name || null, s?.t1 || null, s?.t2 || null, now - 16 * 36e5, here?.id || s?.store || u.store, fest ? 300 : 100, d.img ? 1 : 0, s?.ot ? 1 : 0), ...saveShot(env.DB, cid, 'in', d, now), oldShots(env.DB)]);
     if (!r.meta.changes) throw new h.Stop(409, 'Bạn đang trong ca rồi');
-    if (spot) await env.DB.prepare('UPDATE clock SET geo_in = ? WHERE id = ?').bind(spot.far, cid).run();
     return { in: now, shift: s };
   }
   // Công tính tới lúc này, kể cả các lần vào ca trước trong ngày
@@ -99,7 +80,6 @@ export async function punch(env, d, h, self = null) {
   }
   if (d.act === 'out') {
     if (!open) throw new h.Stop(409, 'Bạn chưa vào ca');
-    if (spot) await env.DB.prepare('UPDATE clock SET geo_out = ? WHERE id = ? AND t_out IS NULL').bind(spot.far, open.id).run();
     const claim = hourly ? d.ot ?? 0 : 0;
     if (!Number.isInteger(claim) || claim < 0 || claim > 960 || claim % 60) throw h.bad('Giờ OT không hợp lệ');
     // OT nhân viên tự nhập luôn chờ Quản lý duyệt. Đã duyệt trước lúc còn trong ca thì giữ, miễn là không quá số đã duyệt và giờ máy ghi
@@ -186,26 +166,16 @@ export async function staffRoute(key, b, c, u, url, h) {
     // ---- Lịch của tôi: thấy lịch của cả quán, chỉ đăng ký được cho chính mình ----
     case 'GET /my': {
       // /my/month: bảng công và thu nhập của chính mình, cùng cách tính với trang Lương của Admin
-      if (b === 'clock') { // trạng thái chấm công hôm nay của mình, cho mục Chấm công ở Staff App
-        const s = await punch(env, {}, h, u), l = (await DB.prepare('SELECT c.t_in, c.t_out, c.shift, c.t1, c.t2, s.name place FROM clock c LEFT JOIN stores s ON s.id = c.store WHERE c.uid = ? AND (c.day = ? OR c.t_out IS NULL AND c.t_in > ?) ORDER BY c.t_in').bind(u.id, h.dayOf(Date.now()), Date.now() - 16 * 36e5).all()).results;
-        return json({ ...s, list: l, shifts: (await DB.prepare('SELECT name, icon FROM shifts WHERE gone = 0 ORDER BY store = ? DESC').bind(u.store || '').all()).results, on: !!(await DB.prepare("SELECT 1 FROM stores WHERE active = 1 AND geo <> ''").first()) });
-      }
       if (b === 'month') {
         const { work, ot_hour, rows } = await payroll(url.searchParams.get('month'), u.id), now = Date.now(), names = Object.fromEntries((await DB.prepare('SELECT id, name FROM stores').all()).results.map((x) => [x.id, x.name]));
         if (!rows.length) throw new Stop(403, 'Vai trò của bạn không có quyền này');
-        return json({ ot_hour, ot_whys: await otWhys(), shifts: (await DB.prepare('SELECT name, icon FROM shifts WHERE gone = 0 ORDER BY store = ? DESC').bind(u.store || '').all()).results, pay: { ...rows[0], list: rows[0].list.map(({ why, amount }) => ({ why, amount })) }, work: work.map((w) => ({ day: w.day, t_in: w.t_in, t_out: w.t_out, shift: w.shift, t1: w.t1, t2: w.t2, place: names[w.store] || '', reg: w.reg, ot: w.ot, claim: w.claim, why: w.ot_why, by: w.ot_by, extra: w.extra, id: w.id, late: w.late, rate: w.rate, open: !w.t_out && now - w.t_in < 16 * 36e5 })).sort((x, y) => y.t_in - x.t_in) });
+        return json({ ot_hour, ot_whys: await otWhys(), shifts: (await DB.prepare('SELECT name, icon FROM shifts WHERE gone = 0 ORDER BY store = ? DESC').bind(u.store || '').all()).results, pay: { ...rows[0], list: rows[0].list.map(({ why, amount }) => ({ why, amount })), ...(rows[0].paid ? { parts: [], total: rows[0].paid.net, list: [...(rows[0].paid && !rows[0].ot && rows[0].ot_pay ? [{ why: 'Tiền tăng ca', amount: rows[0].ot_pay }] : []), { why: 'Bảo hiểm, thuế và khoản trừ', amount: rows[0].paid.net - rows[0].paid.gross }] } : {}) }, work: work.map((w) => ({ day: w.day, t_in: w.t_in, t_out: w.t_out, shift: w.shift, t1: w.t1, t2: w.t2, place: names[w.store] || '', reg: w.reg, ot: w.ot, claim: w.claim, why: w.ot_why, by: w.ot_by, extra: w.extra, id: w.id, late: w.late, rate: w.rate, open: !w.t_out && now - w.t_in < 16 * 36e5 })).sort((x, y) => y.t_in - x.t_in) });
       }
       const q = range(), shop = await DB.prepare('SELECT id, name, same_max FROM stores WHERE id = ?').bind(u.store || '').first();
       if (!shop || u.role === TILL) throw new Stop(403, 'Tài khoản chưa thuộc cửa hàng nào, nhờ Quản lý kiểm tra');
       const [plan, marks, wishes, shifts, fest, shops, all, load] = await DB.batch([DB.prepare(PLAN + ' WHERE r.uid = ? AND r.day BETWEEN ? AND ? ORDER BY r.day, t1').bind(u.id, ...q), DB.prepare('SELECT day, code FROM marks WHERE uid = ? AND day BETWEEN ? AND ?').bind(u.id, ...q), DB.prepare('SELECT day, shift FROM wishes WHERE uid = ? AND day BETWEEN ? AND ?').bind(u.id, ...q), DB.prepare('SELECT id, name, t1, t2, need, icon FROM shifts WHERE store = ? AND gone = 0 ORDER BY t1').bind(shop.id), DB.prepare('SELECT * FROM holidays WHERE day BETWEEN ? AND ?').bind(...q), DB.prepare('SELECT id, name FROM stores'), DB.prepare(`SELECT t.day, t.shift, t.ok, p.name, t.uid = ?4 me FROM (${TAKEN}) t JOIN users p ON p.id = t.uid JOIN shifts s ON s.id = t.shift WHERE t.day BETWEEN ?1 AND ?2 AND s.store = ?3 AND p.active = 1 ORDER BY t.ok DESC, t.at`).bind(...q, shop.id, u.id), DB.prepare(`SELECT t.day, s.name FROM (${TAKEN}) t JOIN shifts s ON s.id = t.shift WHERE t.uid = ?1 AND t.day BETWEEN ?2 AND ?3`).bind(u.id, weekOf(q[0])[0], weekOf(q[1])[1])]);
       const place = Object.fromEntries(shops.results.map((x) => [x.id, x.name]));
       return json({ store: shop, off_whys: await offWhys(), leaves: (await DB.prepare('SELECT day, why, status FROM leaves WHERE uid = ? AND day BETWEEN ? AND ?').bind(u.id, ...q).all()).results, shifts: shifts.results, marks: marks.results, wishes: wishes.results, holidays: fest.results, all: all.results, load: load.results, roster: plan.results.map((x) => ({ day: x.day, name: x.name || 'Giờ khác', t1: x.t1, t2: x.t2, place: place[x.store] || '', ot: x.ot })) });
-    }
-    // /my/clock {act: at|in|out, lat, lng, acc, img, small, ot, why}: chấm công bằng điện thoại của mình
-    case 'POST /my': {
-      if (b !== 'clock') return null;
-      const d = await body(); if (!['at', 'in', 'out'].includes(d.act)) throw bad('Dữ liệu không hợp lệ');
-      return json(await punch(env, d, h, u));
     }
     case 'PUT /my': {
       // /my/ot: đăng ký tăng ca cho một lần chấm công của mình, ot = 0 là bỏ đăng ký. Quản lý duyệt rồi thì không đổi được nữa
