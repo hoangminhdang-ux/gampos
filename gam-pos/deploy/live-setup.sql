@@ -300,3 +300,4 @@
 --   data: phí quản lý PlatformY from 2027-01; Linh Mai, Hà Phương payco=company-gam; vai trò store: perms từ [orders,report,money,count,receive,waste,togo,void_mark] + 12 menus → [count,receive,togo,void_mark,waste], menus NULL
 --   code: Nhân sự › Lương (GET /paylog), VAT phí app theo vat_plan, điểm 0..200, quản lý có pay_hist từ 2026-12 vào bảng lương/P&L
 -- 31/12/2026 16:20: build 1688e4c3 (Vận hành trong Tin nhắn, header Staff App, Yêu cầu, bỏ dòng Đổi ảnh đại diện). Không đổi database.
+-- 31/12/2026 16:35: build 8df15309 (bảng khuyến mãi theo loại, mua X tặng Y, combo, thứ trong tuần). Không đổi database.

@@ -382,3 +382,6 @@ h2.sec.hf{display:flex;align-items:center;justify-content:space-between;gap:12px
 @media(max-width:760px){.adm.pg .big1{display:none}.adm.pg .tab1{display:inline}.phd h2.one1 .hn{display:none}} /* Admin: chỉ ghi mục lớn đang mở; tên quán và chữ Admin nằm ở đầu menu. Mục không có trang con thì khỏi ghi hai lần */
 /* Vận hành trong Tin nhắn: ba khối xếp dọc */
 .opsm .tdR{grid-template-columns:minmax(0,1fr);gap:12px;margin:0;border:0;border-radius:0;background:none;overflow:visible}.opsm .tdR section{border:1px solid var(--line);border-radius:16px;background:var(--card)}
+/* Bảng khuyến mãi: mỗi loại một bảng, cột rộng bằng nhau; mức giảm nổi màu, kênh bán có chấm màu */
+.pl.cut{background:#ffe8d9;color:#b3400a;font-size:14px}.tgs{display:flex;flex-wrap:wrap;gap:5px}.chb{display:inline-flex;align-items:center;gap:6px;padding:2px 9px 2px 8px;border:1px solid var(--line);border-radius:999px;background:#fff;font-size:13px;font-weight:500;white-space:nowrap}.chb i{width:8px;height:8px;border-radius:50%}
+@media(min-width:1000px){.pmg table{table-layout:fixed}.pmg th:nth-child(1){width:17%}.pmg th:nth-child(2){width:15%}.pmg th:nth-child(3){width:15%}.pmg th:nth-child(4){width:21%}.pmg th:nth-child(5){width:9%}.pmg th:nth-child(6){width:13%}.pmg th:nth-child(7){width:10%}}

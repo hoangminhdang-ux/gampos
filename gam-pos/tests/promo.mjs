@@ -1,0 +1,22 @@
+// Kiểm khuyến mãi: mua X tặng Y, combo, thứ trong tuần, không giảm chồng
+import P from '../public/promo.js';
+const { bestPromo } = P, at = Date.UTC(2026, 11, 31, 3), K = { on: true, sources: ['dine_in'], items: [], cats: [], stores: [], hand: false, min: 0, cap: 0 };
+const L = (item, cat, qty, base, top = 0) => ({ item, cat, qty, base, sum: (base + top) * qty });
+const off = (ps, lines, x = {}) => bestPromo(ps, { store: 's', ch: 'dine_in', at, pick: '', lines, ...x })?.off || 0;
+let bad = 0; const eq = (n, a, b) => { if (a !== b) { bad++; console.log('SAI', n, a, '≠', b); } };
+const b21 = { ...K, id: 'a', name: '2+1', kind: 'bxgy', buy: 2, get: 1, value: 100, cats: ['t'] }, half = { ...b21, id: 'h', buy: 1, value: 50 }, cb = { ...K, id: 'c', name: 'cb', kind: 'combo', value: 59000, cats: ['t', 'b'] };
+eq('2 phần chưa đủ', off([b21], [L(1, 't', 2, 40000)]), 0);
+eq('3 phần tặng 1', off([b21], [L(1, 't', 3, 40000, 5000)]), 40000);
+eq('tặng phần rẻ', off([b21], [L(1, 't', 2, 50000), L(2, 't', 1, 30000)]), 30000);
+eq('7 phần tặng 2', off([b21], [L(1, 't', 7, 40000)]), 80000);
+eq('món thứ 2 nửa giá', off([half], [L(1, 't', 1, 50000), L(2, 't', 1, 31000)]), 15500);
+eq('nhóm khác', off([b21], [L(1, 'x', 3, 40000)]), 0);
+eq('combo', off([cb], [L(1, 't', 1, 45000), L(2, 'b', 1, 30000)]), 16000);
+eq('combo 2 bộ', off([cb], [L(1, 't', 2, 45000), L(2, 'b', 3, 30000)]), 32000);
+eq('combo không lợi', off([cb], [L(1, 't', 1, 30000), L(2, 'b', 1, 20000)]), 0);
+eq('món đã giảm không vào bộ', off([b21, { ...K, id: 'p', name: 'p', kind: 'itempct', value: 10, items: [1] }], [L(1, 't', 3, 40000)]), 12000);
+eq('cộng giảm trên đơn', off([b21, { ...K, id: 'o', name: 'o', kind: 'percent', value: 10 }], [L(1, 't', 3, 40000)]), 48000);
+eq('sai thứ', off([{ ...b21, days: [1] }], [L(1, 't', 3, 40000)]), 0); eq('đúng thứ', off([{ ...b21, days: [4] }], [L(1, 't', 3, 40000)]), 40000);
+eq('hai bộ giành nhau', off([b21, cb], [L(1, 't', 3, 45000), L(2, 'b', 1, 30000)]), 45000);
+eq('không giảm', off([b21], [L(1, 't', 3, 40000)], { pick: 'none' }), 0);
+console.log(bad ? bad + ' lỗi' : 'khuyến mãi: đúng hết'); process.exit(bad ? 1 : 0);
