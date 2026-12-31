@@ -122,17 +122,6 @@ function drawMenu() {
 const inCart = () => document.querySelectorAll('[data-n]').forEach((e) => { const n = cart.reduce((t, l) => t + (l.id === e.dataset.n ? l.qty : 0), 0); e.textContent = n ? String(n).replace('.', ',') : ''; });
 // Điện thoại chỉ hiện một trong hai: chọn món hoặc giỏ hàng. Tablet luôn hiện cả hai.
 const cartView = (on) => $('.work').classList.toggle('incart', on);
-// Chrome cho biết vị trí màn hình thứ hai thì mở thẳng ở đó, không thì người dùng tự kéo cửa sổ sang
-async function secondWindow() {
-  let at = '';
-  try { const d = await window.getScreenDetails(), s = d.screens.find((x) => x !== d.currentScreen); if (s) at = `popup,left=${s.availLeft},top=${s.availTop},width=${s.availWidth},height=${s.availHeight}`; } catch {}
-  if (!window.open(location.pathname + '#screen', 'gam-screen', at)) toast(L('Trình duyệt đang chặn cửa sổ mới. Cho phép rồi bấm lại.'), true);
-}
-// Màn hình khách. Máy tính: mở cửa sổ thứ hai để kéo sang màn hình phía khách. Máy tính bảng: chính máy đó thành màn hình khách.
-function openScreen() {
-  if (!ICON && (/Windows NT/.test(navigator.userAgent) || matchMedia('(pointer: fine)').matches)) return secondWindow(); // máy POS Windows cảm ứng cũng là máy tính
-  const pop = popup({ title: L('Màn hình khách'), body: `<p>${L('Máy này sẽ chỉ hiện bill và mã QR cho khách xem. Bán hàng trên một máy khác.')}</p><p>${L('Muốn thoát thì giữ tay trên logo 2 giây.')}</p>`, buttons: [{ label: L('Huỷ'), act: () => pop.close() }, { label: L('Dùng máy này'), cls: 'main', act: () => { keepOrder(); goTo('screen'); } }] });
-}
 // Chốt két: đếm tiền trước, đếm xong máy mới cho biết khớp hay lệch. Lấy tiền từ két thì ghi lại để lúc chốt không bị lệch.
 Object.assign(EN, { 'Số lượng': 'Quantity', 'Bớt': 'Less', 'Chốt két': 'Close cash drawer', 'Lấy tiền từ két': 'Take cash from drawer', 'Lấy để làm gì': 'What for', 'Ai lấy': 'Taken by', 'Đã ghi {0}': 'Recorded {0}', 'Còn đơn chưa gửi lên. Chờ có mạng rồi mới chốt két.': 'Some orders are not sent yet. Wait for the connection before closing the drawer.', 'Đếm hết tiền mặt trong két rồi nhập vào đây.': 'Count all the cash in the drawer and enter it here.', 'Lần chốt trước để lại {0}, {1}': 'Left in the drawer last time: {0}, {1}', 'Tiền đầu ca (đ)': 'Opening cash (đ)', 'Tiền đếm được (đ)': 'Cash counted (đ)', 'Để lại cho ca sau (đ)': 'Leave for the next shift (đ)', 'Người chốt': 'Closed by', 'Khớp': 'It matches', 'Thiếu {0}': 'Short by {0}', 'Dư {0}': 'Over by {0}', 'Tiền đầu ca': 'Opening cash', 'Bán tiền mặt': 'Cash sales', 'Hoàn tiền mặt': 'Cash refunds', 'Chi từ két': 'Paid from drawer', 'Phải có': 'Expected', 'Đếm được': 'Counted', 'Để lại': 'Left in drawer', 'Mang về': 'Taken out', 'Số tiền': 'Amount', 'Chưa chốt được, kiểm tra mạng.': 'Could not close. Check the connection.', 'Xong': 'Done', 'Nhập tiền đếm được': 'Enter the cash counted', 'Tiền để lại nhiều hơn tiền đếm được': 'You cannot leave more than you counted', 'Nhập số tiền': 'Enter an amount', 'Đã chốt két rồi': 'This drawer is already closed', 'Mở ca': 'Open shift', 'Kết ca': 'Close shift', 'Người mở ca': 'Opened by', 'Để sau': 'Later', 'Đã mở ca': 'Shift opened', 'Két thiếu {0}': 'Drawer short by {0}', 'Két dư {0}': 'Drawer over by {0}', 'Ca trước để lại': 'Left by last shift', 'Đã ghi lại chênh lệch này cho ca trước, không tính vào ca của bạn.': 'This difference is recorded against the last shift, not yours.', 'Ca của {0} bắt đầu lúc {1}.': 'Shift of {0} started at {1}.', 'Ca của {0}, mở lúc {1}, đầu ca {2}': 'Shift of {0}, opened at {1}, opening cash {2}', 'In báo cáo ca': 'Print shift report', 'Mở ca mới': 'Open new shift', 'Đã gửi lệnh in': 'Sent to printer', 'Kiểm tra ca': 'Check shift', 'Đếm két': 'Count drawer', 'Xem lại đơn và các khoản chi. Thiếu khoản lấy tiền từ két nào thì ghi bổ sung trước khi đếm.': 'Check the orders and payouts. Record any missing cash taken from the drawer before counting.', 'Ca trước: {0} kết lúc {1}': 'Last shift: closed by {0} at {1}', 'Két phải có {0}': 'Drawer should have {0}', 'Chọn người': 'Choose a person', 'Đang trong ca từ {0}': 'On shift since {0}' });
 // Chọn tên người làm (mở ca, kết ca, lấy tiền từ két) từ danh sách nhân viên của quán: người đang trong ca lên đầu, quản lý ở cuối
@@ -180,6 +169,7 @@ async function countTill() {
 const reloadMenu = async () => { const b = $('#rl'); b?.classList.add('spin'); try { await load(); if (!online) throw new Error(L('Đang mất mạng, vẫn dùng menu cũ')); draw(); toast(L('Đã cập nhật menu')); } catch (e) { toast(e.message, true); } finally { $('#rl')?.classList.remove('spin'); } };
 // Menu của người bán. Máy tính bảng bấm vào tên, điện thoại bấm ☰.
 const menu = (e) => dropMenu(e.currentTarget, user, [
+  ...(WAITER ? [] : screenLink(user, keepOrder)),
   ...(!WAITER && stores.find((x) => x.id === here)?.bank_url && matchMedia('(max-width: 640px)').matches ? [[L('Ngân hàng'), () => open(stores.find((x) => x.id === here).bank_url, 'gam-bank')]] : []),
   
   ...(tablesHere() && !WAITER ? [[MODE === 'table' ? L('Chuyển sang gọi tại quầy') : L('Chuyển sang gọi tại bàn'), switchMode]] : []),

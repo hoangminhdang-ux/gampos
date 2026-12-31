@@ -160,7 +160,7 @@ function draw() {
   TABS[tab][2]();
   drawTodo(); if (Date.now() - TODO_AT > 20000) loadTodo();
 }
-const account = (e) => dropMenu(e.currentTarget, user, [...spaceLinks(user, 'admin'), [L('Đăng xuất'), logout]]);
+const account = (e) => dropMenu(e.currentTarget, user, [...screenLink(user), ...spaceLinks(user, 'admin'), [L('Đăng xuất'), logout]]);
 // Dãy tab dài hơn màn hình thì kéo tab đang chọn vào giữa
 new MutationObserver(() => document.querySelectorAll('#v .seg .on:not([data-in])').forEach((b) => { const n = b.parentNode; document.querySelectorAll('[data-in]').forEach((x) => n.contains(x) && x.removeAttribute('data-in')); b.dataset.in = ''; if (n.scrollWidth > n.clientWidth) n.scrollLeft = b.offsetLeft - n.offsetLeft - (n.clientWidth - b.offsetWidth) / 2; })).observe($('#app'), { childList: true, subtree: true, attributes: true, attributeFilter: ['class'] });
 // byId nằm ở gam.js

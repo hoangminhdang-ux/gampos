@@ -312,6 +312,19 @@ const goTo = (h) => { if (ICON) { setAddr(h); location.reload(); } else location
 // Bấm tên thương hiệu trên thanh trên cùng: về Trang chủ
 const homeTitle = (el, before = () => {}) => { if (!el) return; el.classList.add('home'); el.title = L('Trang chủ'); el.onclick = () => { before(); goTo(''); }; };
 const spaceLinks = (u, here, before = () => {}) => [[L('Trang chủ'), () => { before(); goTo(''); }, 1], ...[['cashier', 'Cashier'], ['waiter', 'Waiter App'], ['kitchen', L('Bếp')], ['admin', 'Admin'], ['me', 'Staff App']].filter(([k]) => k !== here && spacesFor(u).includes(k)).map(([k, t]) => [t, () => { before(); goTo('#' + k); }])];
+// Chrome cho biết vị trí màn hình thứ hai thì mở thẳng ở đó, không thì người dùng tự kéo cửa sổ sang
+async function secondWindow() {
+  let at = '';
+  try { const d = await window.getScreenDetails(), s = d.screens.find((x) => x !== d.currentScreen); if (s) at = `popup,left=${s.availLeft},top=${s.availTop},width=${s.availWidth},height=${s.availHeight}`; } catch {}
+  if (!window.open(location.pathname + '#screen', 'gam-screen', at)) toast(L('Trình duyệt đang chặn cửa sổ mới. Cho phép rồi bấm lại.'), true);
+}
+// Màn hình khách. Máy tính: mở cửa sổ thứ hai để kéo sang màn hình phía khách. Máy tính bảng: chính máy đó thành màn hình khách.
+function openScreen(before = () => {}) {
+  if (!ICON && (/Windows NT/.test(navigator.userAgent) || matchMedia('(pointer: fine)').matches)) return secondWindow(); // máy POS Windows cảm ứng cũng là máy tính
+  const pop = popup({ title: L('Màn hình khách'), body: `<p>${L('Máy này sẽ chỉ hiện bill và mã QR cho khách xem. Bán hàng trên một máy khác.')}</p><p>${L('Muốn thoát thì giữ tay trên logo 2 giây.')}</p>`, buttons: [{ label: L('Huỷ'), act: () => pop.close() }, { label: L('Dùng máy này'), cls: 'main', act: () => { before(); goTo('screen'); } }] });
+}
+// Mục Màn hình khách ngay dưới tên, dùng chung cho menu Cashier và Admin
+const screenLink = (u, before) => (spacesFor(u).includes('screen') ? [[L('Màn hình khách'), () => openScreen(before)]] : []);
 if (ICON) document.addEventListener('click', (e) => { const a = e.target.closest('a[href^="#"]'); if (a) { e.preventDefault(); goTo(a.getAttribute('href')); } });
 // Ô tìm kiếm dùng chung: có chữ thì hiện nút × để xoá, xoá xong vẫn gõ tiếp được
 const findBox = (id, label, hint, v = '', cls = '') => `<span class="fbox ${cls}"><input class="in" type="search" id="${id}" aria-label="${label}" placeholder="${hint}" value="${esc(v)}" autocomplete="off" enterkeyhint="search"><button type="button" class="fx" aria-label="${L('Xoá chữ đang tìm')}"><svg viewBox="0 0 22 22" aria-hidden="true"><circle cx="11" cy="11" r="11"/><path d="M7.500 7.500l7 7M14.500 7.500l-7 7"/></svg></button></span>`;

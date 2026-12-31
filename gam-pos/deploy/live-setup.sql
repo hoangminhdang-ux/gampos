@@ -282,3 +282,4 @@
 -- 2026-12-30 build 0c2a8d36: price per purchase unit, production slips, recipe unit fix, supplier search; migration 0107; 418 suppliers imported by the deploy page.
 -- 2026-12-30 bản e33638fa / 0108_kho2: Kho theo bộ tài liệu GAM (giá bình quân, chuyển kho hai bước, đếm và nhận hàng ở quán, duyệt từng dòng, phiếu kho, khoá kỳ, xuất bán 3 tầng, HĐĐT gom cuối ngày). Bookmark trước 000001b7-000008de-00005151-135d6e238ccb2f4a34b22030b8bf9dc1. Cron */5 * * * * đặt bằng API schedules. Tên kho: Gam Coffee - Stock HCM
 -- 2026-12-30: đọc MePOS 29-30/12 (371 bill); bỏ 74 bill MePOS trùng GAMPOS ở NGT 29/12 vào trash. Bookmark trước 000001b7-000007e6-00005151-dcf4392efb88f798a17f4a459071712f
+-- 2026-12-31 bản 34dc93de: nút Màn hình khách dưới tên người dùng ở Cashier và Admin (không đổi database)
