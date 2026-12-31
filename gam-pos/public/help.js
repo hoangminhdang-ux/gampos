@@ -101,6 +101,6 @@ const HELP = [
   { id: 'screen', g: 'app', tabs: [], t: { vi: 'Màn hình khách', en: 'Customer display' }, k: 'màn hình khách qr thanh toán',
     b: { vi: '<p><b>/#screen</b> trên màn hình quay về khách: hiện món đang gọi, tổng tiền, mã QR chuyển khoản và QR bill điện tử.</p>', en: '<p><b>/#screen</b> on a customer-facing display: current items, total, transfer QR and e-bill QR.</p>' } },
   { id: 'me', g: 'app', tabs: [], t: { vi: 'Staff App', en: 'Staff App' }, k: 'staff app lịch ca bảng công thu nhập đăng ký ca đơn từ',
-    b: { vi: '<p>Nhân viên mở <b>/#me</b> trên điện thoại: lịch ca của mình, đăng ký ca, bảng công và thu nhập tháng, gửi đơn từ (nghỉ phép, quên chấm). Thông báo của Quản lý nằm trong <b>Tin nhắn</b>.</p>', en: '<p>Staff open <b>/#me</b> on their phone: own roster, shift requests, monthly attendance and earnings, requests (leave, missed clock). Notices from managers are in <b>Messages</b>.</p>' } },
+    b: { vi: '<p>Nhân viên mở <b>/#me</b> trên điện thoại: tổng quan hôm nay, lịch ca của mình, đăng ký ca, bảng công và thu nhập tháng, gửi đơn từ (nghỉ phép, quên chấm). Thông báo của Quản lý nằm trong <b>Tin nhắn</b>.</p>', en: '<p>Staff open <b>/#me</b> on their phone: today at a glance, own roster, shift requests, monthly attendance and earnings, requests (leave, missed clock). Notices from managers are in <b>Messages</b>.</p>' } },
 ];
 if (typeof module === 'object') module.exports = { HELP, HELP_G };

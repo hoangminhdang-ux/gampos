@@ -291,3 +291,4 @@
 -- 31/12/2026 bản 77595703: migration 0109 (users.av), 0110 (stores.geo, clock.geo_in/geo_out). Chấm công trên Staff App (vị trí + ảnh), nhân viên quán vào thẳng Staff App, ảnh đại diện, sửa Staff App trắng trang (trùng tên wide). Bookmark trước 000001c3-0000047a-00005152-08fa2e5d943aca2003b94c24c654a3f7
 -- 31/12/2026: nạp bảng lương T12/2026 vào pay_hist (GAM 15 dòng, PlatformY 7 dòng); thêm user tắt nv-thieu-thi-thao-nhi (NGT). Thương và Dương Thị Hồng Nhạn trong GAMPOS thuộc company-gam nhưng file lương ở PlatformY: chờ Minh quyết
 -- 31/12/2026 bản fd5b3b36 (không đổi database): bỏ chấm công trên Staff App (chỉ còn máy Cashier; cột stores.geo, clock.geo_* để trống), Thông báo nằm trong Tin nhắn, menu trái có icon, Thu nhập hiện thực lãnh khi đã có bảng lương
+-- 31/12/2026 bản 21f26bd7 (không đổi database): Staff App trang Tổng quan (#me/home), icon máy ảnh đổi ảnh đại diện, tên app ở thanh trên và đầu menu trên điện thoại

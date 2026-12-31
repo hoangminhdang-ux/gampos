@@ -5,18 +5,35 @@ const dm = (d) => d.slice(8) + '/' + d.slice(5, 7);
 const week = (d) => new Date(d + 'T00:00:00Z').toLocaleDateString(LANG === 'en' ? 'en-GB' : 'vi-VN', { weekday: 'short', timeZone: 'UTC' });
 const mins = (s) => { const f = (t) => +t.slice(0, 2) * 60 + +t.slice(3), n = f(s.t2) - f(s.t1); return n > 0 ? n : n + 1440; };
 const CODE = { OFF: 'Off tuần', P: 'Phép năm', NL: 'Nghỉ lễ', K: 'Vắng', T2: 'Đi trễ', C2: 'Thiếu check in/out' };
-const TABS = () => [['work', L('Bảng công')], ...(user.store ? [['plan', L('Lịch ca')]] : []), ['pay', L('Thu nhập')], ['ask', L('Đơn từ')], ['rate', L('Đánh giá') + `<i class="cnt num" id="rn" ${RN ? '' : 'hidden'}>${RN || ''}</i>`]];
+const TABS = () => [['home', L('Tổng quan ')], ['work', L('Bảng công')], ...(user.store ? [['plan', L('Lịch ca')]] : []), ['pay', L('Thu nhập')], ['ask', L('Đơn từ')], ['rate', L('Đánh giá') + `<i class="cnt num" id="rn" ${RN ? '' : 'hidden'}>${RN || ''}</i>`]];
 let NN = 0, N, A, RN = 0, R; // NN: số thông báo chưa đọc, N: thông báo, A: đơn từ, R: đánh giá tháng này, RN: đánh giá chưa phản hồi
 const wideMe = matchMedia('(min-width: 761px)'); // máy tính và iPad: lịch dạng bảng như Admin. Điện thoại: mỗi ngày một dòng
 // Hình của từng mục ở menu trái, cùng kiểu với Admin
-const MICO = { work: '<rect x="4" y="5" width="16" height="16" rx="2.5"/><path d="M8 3v4M16 3v4M4 10h16M8.500 15.500l2.500 2.500 4.500-4.500"/>', plan: '<circle cx="12" cy="12" r="8.500"/><path d="M12 7v5l3.500 2"/>', pay: '<rect x="3" y="6" width="18" height="13" rx="2.500"/><path d="M3 10h18M15 15h3"/>', ask: '<path d="M6 3h8l4 4v14H6zM14 3v4h4M9 12h6M9 16h6"/>', rate: '<path d="M12 3.500l2.600 5.400 5.900.8-4.300 4.100 1 5.900-5.200-2.800-5.200 2.800 1-5.900L3.500 9.700l5.900-.8z"/>' };
+const MICO = { home: '<rect x="4" y="4" width="6.500" height="6.500" rx="1.200"/><rect x="13.500" y="4" width="6.500" height="6.500" rx="1.200"/><rect x="4" y="13.500" width="6.500" height="6.500" rx="1.200"/><rect x="13.500" y="13.500" width="6.500" height="6.500" rx="1.200"/>', work: '<rect x="4" y="5" width="16" height="16" rx="2.5"/><path d="M8 3v4M16 3v4M4 10h16M8.500 15.500l2.500 2.500 4.500-4.500"/>', plan: '<circle cx="12" cy="12" r="8.500"/><path d="M12 7v5l3.500 2"/>', pay: '<rect x="3" y="6" width="18" height="13" rx="2.500"/><path d="M3 10h18M15 15h3"/>', ask: '<path d="M6 3h8l4 4v14H6zM14 3v4h4M9 12h6M9 16h6"/>', rate: '<path d="M12 3.500l2.600 5.400 5.900.8-4.300 4.100 1 5.900-5.200-2.800-5.200 2.800 1-5.900L3.500 9.700l5.900-.8z"/>' };
 function shell() {
   setAddr('#me/' + TB);
   frame('Staff App', TABS(), TB, (k) => { TB = k; shell(); open(); }, (e) => dropMenu(e.currentTarget, user, [...spaceLinks(user, 'me'), [L('Đăng xuất'), logout]]));
   $('#v').classList.add('wide', 'my'); $('.adm').classList.add('ico');
   document.querySelectorAll('.side [data-tab]').forEach((b) => b.insertAdjacentHTML('afterbegin', `<svg class="mi" viewBox="0 0 24 24" aria-hidden="true">${MICO[b.dataset.tab]}</svg>`));
 }
-const open = () => (TB === 'ask' ? asks() : TB === 'rate' ? rate() : TB === 'plan' ? (M ? (draw(), load()) : load()) : month());
+const open = () => (TB === 'home' ? home1() : TB === 'ask' ? asks() : TB === 'rate' ? rate() : TB === 'plan' ? (M ? (draw(), load()) : load()) : month());
+// ---- Tổng quan: ca hôm nay, ca tới, giờ công và thu nhập tháng này, thông báo chưa đọc. Bấm vào đâu thì mở trang đó ----
+let HM; // { p: công và lương tháng này, m: lịch 7 ngày từ hôm nay }
+async function home1() {
+  if (HM) drawHome(); else $('#v').innerHTML = `<p class="mut">${L('Đang tải…')}</p>`;
+  try { const [p, m] = await Promise.all([api('GET', '/my/month?month=' + day().slice(0, 7)), user.store ? api('GET', `/my?from=${day()}&to=${addDay(day(), 6)}`) : null]); HM = { p, m }; if (TB === 'home') drawHome(); }
+  catch (e) { if (TB === 'home' && !HM) $('#v').innerHTML = `<p class="err">${esc(e.message)}</p>`; }
+}
+function drawHome() {
+  const { p, m } = HM, t = day(), l = m?.roster || [], on = p.work.find((r) => r.open), done = p.work.filter((r) => r.day === t && r.t_out), today = l.filter((x) => x.day === t), next = l.find((x) => x.day > t), news = (N?.rows || []).filter((n) => !n.read);
+  const ca = (x) => `${shiftPill(x.name, p.shifts)} <span class="nw">${x.t1}–${x.t2}</span>${x.place && x.place !== m.store.name ? ' · ' + esc(x.place) : ''}${x.ot ? ` <em class="otg">${L('Tăng ca')}</em>` : ''}`;
+  const now = on ? `<span class="hon">${L('Vào ca lúc {0}', timeOf(on.t_in))}</span>` : done.length ? `<span class="mut">${L('Đã ra ca {0}', timeOf(done[0].t_out))}</span>` : '';
+  const row = (k, name, html, right = '') => `<button class="wrow hrw" data-go="${k}"><span><span class="mut">${name}</span><br>${html}</span><span class="mut">${right}<b class="har">›</b></span></button>`;
+  $('#v').innerHTML = `<div class="hhi">${myAv(user)}<span><b>${L('Chào {0}', esc(user.name))}</b><small class="mut">${dayName(t)}${m ? ' · ' + esc(m.store.name) : ''}</small></span></div>
+    <div class="hgr"><div class="days">${m ? row('plan', L('Ca hôm nay'), (today.map(ca).join('<br>') || L('Không có ca')) + (now ? '<br>' + now : '')) + row('plan', L('Ca tiếp theo'), next ? `${dayName(next.day)}<br>${ca(next)}` : L('Chưa có ca nào được xếp')) : ''}${row('news', L('Thông báo'), news.length ? `<b class="hnw">${esc(news[0].title)}</b>` : L('Không có tin mới'), news.length ? `<i class="cnt num">${news.length}</i>` : '')}</div>
+    <div><button class="inc hinc" data-go="pay"><span>${L('Tạm tính tháng này')}</span><b class="num">${money(p.pay.total)}</b></button><button class="stats hst" data-go="work">${stat(L('Ca chính'), hm(p.pay.reg))}${stat(L('Tăng ca'), oh(p.pay.ot))}${stat(L('Ngày công'), new Set(p.work.map((r) => r.day)).size)}</button></div></div>`;
+  document.querySelectorAll('[data-go]').forEach((b) => (b.onclick = () => { const k = b.dataset.go; if (k === 'news') return inboxOpen('news'); TB = k; if (k === 'work' || k === 'pay') MO = day().slice(0, 7); shell(); open(); scrollTo(0, 0); }));
+}
 // ---- Bảng công và Thu nhập: theo tháng, cùng một lần tải ----
 const moText = (m) => L('Tháng {0}', m.slice(5) + '/' + m.slice(0, 4)), moAdd = (m, n) => { const d = new Date(m + '-01T00:00:00Z'); d.setUTCMonth(d.getUTCMonth() + n); return d.toISOString().slice(0, 7); };
 async function month() {
@@ -129,7 +146,7 @@ const go = (n) => { W = addDay(W, n); M = null; load(); scrollTo(0, 0); };
 // ---- Thông báo của Quản lý: lễ, Tết, lịch nghỉ và các tin khác, có thể kèm ảnh hoặc PDF ----
 const when = (t) => new Date(t + 7 * 36e5).toISOString().replace(/^(\d+)-(\d+)-(\d+)T(\d+:\d+).*/, '$4 · $3/$2/$1');
 const kb = (n) => (n > 1e6 ? (n / 1e6).toFixed(1).replace('.', ',') + ' MB' : Math.max(1, Math.round(n / 1e3)) + ' KB');
-const setNN = (n) => { NN = n; inboxBadge(); };
+const setNN = (n) => { NN = n; inboxBadge(); if (TB === 'home' && HM) drawHome(); };
 const unread = () => Promise.all([api('GET', '/notices').then((d) => { N = d; setNN(d.unread); if (INB.pop) inboxDraw(); }), api('GET', '/scores/my').then((d) => { R = d; setRN(d.rows.filter((r) => r.st === 'new').length); if (TB === 'rate') drawRate(); })]).catch((e) => console.warn('notices', e));
 const setRN = (n) => { RN = n; const b = $('#rn'); if (b) { b.hidden = !n; b.textContent = n || ''; } };
 // Máy nhận thông báo đẩy tự hỏi lại tiêu đề, nên cần phiên đăng nhập. Chỉ cất trong máy này
@@ -205,7 +222,7 @@ function drawRate() {
   const s = store.get('session'); user = s?.user; if (!user || !spacesFor(user).includes('me')) return goTo('');
   W = day(); MO = day().slice(0, 7); TB = addr().split('/')[1]; const toNews = TB === 'news'; if (!TABS().some(([k]) => k === TB)) TB = TABS()[0][0]; shell(); open(); if (toNews) inboxOpen('news'); wideMe.onchange = () => { if (TB === 'plan' && M) draw(); };
   // Người khác đăng ký thì thấy ngay, trừ lúc đang mở danh sách chọn
-  const again = () => { if (!document.hidden && document.activeElement?.tagName !== 'SELECT' && !document.querySelector('dialog[open]')) { unread(); if (TB === 'plan') load(); else if (TB === 'work' || TB === 'pay') month();; } };
+  const again = () => { if (!document.hidden && document.activeElement?.tagName !== 'SELECT' && !document.querySelector('dialog[open]')) { unread(); if (TB === 'plan') load(); else if (TB === 'work' || TB === 'pay') month(); else if (TB === 'home') home1();; } };
   unread(); keepToken();
   document.addEventListener('visibilitychange', again); setInterval(again, 20000);
 })();
