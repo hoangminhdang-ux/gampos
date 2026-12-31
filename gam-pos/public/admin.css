@@ -181,7 +181,7 @@ a.btn{display:grid;place-items:center;text-decoration:none}
 .side nav .on .mi,.side nav .grp.opn .mi{opacity:1}
 .subs{margin-left:29px}
 
-/* Ảnh quán cho app khách: ảnh bìa ngang và lưới bộ ảnh */
+/* Ảnh quán cho User App: ảnh bìa ngang và lưới bộ ảnh */
 .spc>button{width:176px;height:77px}
 .spg{display:grid;grid-template-columns:repeat(auto-fill,minmax(92px,1fr));gap:8px;margin:0 0 16px}
 .spg>span,.spg>button{position:relative;aspect-ratio:4/3;border-radius:10px;overflow:hidden;background:#f7f6f4}

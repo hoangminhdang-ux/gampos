@@ -301,3 +301,4 @@
 --   code: Nhân sự › Lương (GET /paylog), VAT phí app theo vat_plan, điểm 0..200, quản lý có pay_hist từ 2026-12 vào bảng lương/P&L
 -- 31/12/2026 16:20: build 1688e4c3 (Vận hành trong Tin nhắn, header Staff App, Yêu cầu, bỏ dòng Đổi ảnh đại diện). Không đổi database.
 -- 31/12/2026 16:35: build 8df15309 (bảng khuyến mãi theo loại, mua X tặng Y, combo, thứ trong tuần). Không đổi database.
+-- 31/12/2026 16:55: build 7a9f545f, web fade9539 (User App, F&B, lọc kênh thả xuống, gamcoffee.com tính mua tặng/combo). Không đổi database.

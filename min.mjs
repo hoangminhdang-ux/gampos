@@ -11,3 +11,5 @@ for(const f of fs.readdirSync(P)){let b=fs.readFileSync(P+f);
  else if(/manifest$/.test(f))b=JSON.stringify(JSON.parse(b));
  fs.writeFileSync(O+f,b)}
 es.buildSync({entryPoints:['/root/cf/gam-pos/src/main.js'],bundle:true,minify:true,charset:'utf8',format:'esm',external:['cloudflare:*','node:*'],outfile:O+'worker.js'});
+// gamcoffee.com dùng chung promo.js, lang.js, gam.js: luôn dựng lại cùng lúc để hai bên không lệch cách tính tiền
+await import("/root/cf/gam-web/build.mjs");

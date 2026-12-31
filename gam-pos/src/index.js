@@ -15,7 +15,7 @@ import { grabRoute, appHook } from './grab.js';
 import { voucherRoute, voucherLoad } from './voucher.js';
 import { einvRoute, einvPay, einvQueue, einvCancel, einvOf, einvTick, einvSave, einvPublic, parseBuyer, EvErr, EINV_DUE, upsertBuyer } from './einv.js';
 
-const CFG = { brand_sold: '{}', vat_plan: '[{"from":"2025-07-01","rate":8},{"from":"2027-01-01","rate":10}]', shop: 'GAMPOS', hello: 'Chúc bạn một ca làm thật vui! Chấm công, xem lịch ca và phục vụ khách, tất cả ở đây.', ot_pay: '30000', xfer_markup: '3', cut_max: '50', partner_cats: '', cit_rate: '20', whys: 'Sắp hết hạn, Món bị lỗi, Chăm sóc khách, Khách quen', ot_whys: 'Đông khách, Thay người nghỉ, Đóng cửa trễ, Chuẩn bị hàng', off_whys: 'Bị ốm, Việc gia đình, Lịch học, Việc cá nhân', exp_whys: 'Tiền thuê, Tiền điện, Tiền nước, Internet, Sửa chữa, Quảng cáo, Vật dụng, Phí quản lý, Khác', till_peek: '1', app_off: '1', web_pct: '0', web_cap: '0' }; // web_pct: chương trình có sẵn cho khách tự đặt trên app khách, % giảm cả đơn (0 là tắt), web_cap: giảm tối đa // app_off 1: thu ngân được nhập số giảm app (Grab, ShopeeFood, Be) báo trên từng đơn // till_peek 1: thu ngân xem được số két phải có trước khi đếm, 0: đếm mù
+const CFG = { brand_sold: '{}', vat_plan: '[{"from":"2025-07-01","rate":8},{"from":"2027-01-01","rate":10}]', shop: 'GAMPOS', hello: 'Chúc bạn một ca làm thật vui! Chấm công, xem lịch ca và phục vụ khách, tất cả ở đây.', ot_pay: '30000', xfer_markup: '3', cut_max: '50', partner_cats: '', cit_rate: '20', whys: 'Sắp hết hạn, Món bị lỗi, Chăm sóc khách, Khách quen', ot_whys: 'Đông khách, Thay người nghỉ, Đóng cửa trễ, Chuẩn bị hàng', off_whys: 'Bị ốm, Việc gia đình, Lịch học, Việc cá nhân', exp_whys: 'Tiền thuê, Tiền điện, Tiền nước, Internet, Sửa chữa, Quảng cáo, Vật dụng, Phí quản lý, Khác', till_peek: '1', app_off: '1', web_pct: '0', web_cap: '0' }; // web_pct: chương trình có sẵn cho khách tự đặt trên User App, % giảm cả đơn (0 là tắt), web_cap: giảm tối đa // app_off 1: thu ngân được nhập số giảm app (Grab, ShopeeFood, Be) báo trên từng đơn // till_peek 1: thu ngân xem được số két phải có trước khi đếm, 0: đếm mù
 const dayOf = (ms) => new Date(ms + 7 * 3600000).toISOString().slice(0, 10); // giờ Việt Nam
 
 class Stop extends Error { constructor(status, msg, extra) { super(msg); this.status = status; this.extra = extra; } }
@@ -274,7 +274,7 @@ async function createOrder(env, u, b) {
   const ids = JSON.stringify([...new Set(want.map((l) => l.item))]);
   const [items, tops, promos, svcs, webRow] = await env.DB.batch([env.DB.prepare('SELECT * FROM items WHERE id IN (SELECT value FROM json_each(?))').bind(ids), env.DB.prepare('SELECT * FROM tops'), env.DB.prepare('SELECT data FROM promos WHERE gone = 0'), env.DB.prepare('SELECT id, service, ptype FROM cats'), env.DB.prepare('SELECT 1 FROM web_orders WHERE id = ?').bind(oid)]);
   const ptcats = {}; for (const c of svcs.results) (ptcats[c.ptype || (c.service ? 'space' : 'food')] ||= []).push(c.id); // nhóm theo loại sản phẩm cho khuyến mãi "cả đơn"
-  const isWeb = !!webRow.results.length; // đơn khách tự đặt trên app khách: được hưởng chương trình kênh 'web'
+  const isWeb = !!webRow.results.length; // đơn khách tự đặt trên User App: được hưởng chương trình kênh 'web'
   const allTops = tops.results.flatMap((t) => JSON.parse(t.list));
   // Combo: chép danh sách món con vào dòng để bill, bếp, lịch sử hiện được
   const parts = items.results.flatMap((it) => JSON.parse(it.combo || '[]')), sub = parts.length ? (await env.DB.prepare('SELECT id, name, sizes FROM items WHERE id IN (SELECT value FROM json_each(?))').bind(JSON.stringify(parts.map((p) => p.item))).all()).results : [];
@@ -793,7 +793,7 @@ async function route(req, env, url, log = {}) {
       await DB.batch([addTills(DB), DB.prepare('UPDATE users SET name = ?2 WHERE role = ?3 AND store = ?1 AND name = ?4').bind(sid, 'Cashier ' + name, TILL, 'Cashier ' + was), DB.prepare("UPDATE users SET company = CASE WHEN role = ?3 OR company = '' THEN ?2 WHEN instr(',' || company || ',', ',' || ?2 || ',') > 0 THEN company ELSE company || ',' || ?2 END WHERE store = ?1").bind(sid, company, TILL)]);
       return json({ ok: true });
     }
-    case 'PUT /storepics': { // ảnh bìa và bộ ảnh (tối đa 8) của quán cho app khách. gallery: [{ k }] giữ ảnh cũ, [{ data }] ảnh mới, theo thứ tự hiện
+    case 'PUT /storepics': { // ảnh bìa và bộ ảnh (tối đa 8) của quán cho User App. gallery: [{ k }] giữ ảnh cũ, [{ data }] ảnh mới, theo thứ tự hiện
       const d = await body(), sid = id(b), st = await DB.prepare('SELECT pics FROM stores WHERE id = ?').bind(sid).first(); if (!st) throw new Stop(404, 'Không tìm thấy cửa hàng');
       const old = JSON.parse(st.pics || '{}'), now = Date.now(), rows = [], cover = picOf(d.cover), g = Array.isArray(d.gallery) ? d.gallery.slice(0, 8) : old.g || [];
       let c = old.c || 0; if (cover !== null) { rows.push(...picRows(DB, 'sc:' + sid, cover, null).filter(Boolean)); c = cover ? now : 0; }

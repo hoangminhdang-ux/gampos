@@ -93,7 +93,7 @@ input[type=date],input[type=time],input[type=month]{-webkit-appearance:none;appe
 .sfold summary { cursor: pointer; list-style: revert; } .sfold summary h4 { display: inline; }
 .pf{position:relative}.pfb{display:flex;align-items:center;gap:10px;width:100%;min-height:52px;padding:6px 12px 6px 6px;border:0;border-radius:12px;background:rgb(233,233,238);text-align:left}.pfb .face,.pfl .face{width:38px;height:38px;font-size:15px}.pfb .g,.pfl .g{display:flex;flex-direction:column;flex:1;min-width:0;font-weight:600}.pfb small,.pfl small{font-size:13px;font-weight:500}.pfb>.g.mut{padding-left:6px;font-weight:500}.pfa{width:9px;height:9px;margin-right:4px;border:solid var(--mut);border-width:0 2px 2px 0;transform:rotate(45deg) translateY(-3px)}.pfb[aria-expanded=true] .pfa{transform:rotate(225deg)}.pfl{margin-top:6px;max-height:264px;overflow:auto;padding:6px;border-radius:14px;background:var(--card);box-shadow:0 12px 36px #0000002e,0 0 0 1px #0000000f}.pfl button{display:flex;align-items:center;gap:10px;width:100%;min-height:52px;padding:6px 8px;border-radius:10px;text-align:left}.pfl button[aria-selected=true]{background:var(--bg)}.pfl button:active{background:var(--bg)}@media(hover:hover){.pfl button:hover{background:var(--bg)}}
 .stab { margin-bottom: 14px; }
-/* Danh sách chọn nổi (dropdown, chọn nhanh): dùng chung cho Admin, Cashier và app khách */
+/* Danh sách chọn nổi (dropdown, chọn nhanh): dùng chung cho Admin, Cashier và User App */
 .dsel{display:flex;flex-direction:column;overflow:hidden;padding:6px}
 .dsel .dsq{flex:none;min-height:40px;margin:0 0 6px;padding:0 12px;border:1px solid var(--line);border-radius:10px;background:var(--bg)}
 .dsel .dso{display:grid;overflow:auto;overscroll-behavior:contain;scrollbar-width:thin}
@@ -117,7 +117,7 @@ input[type=date],input[type=time],input[type=month]{-webkit-appearance:none;appe
 html:has(dialog[open]),html:has(.drw:not(.pin)),html:has(.dropbg){overflow:hidden}
 .pop main,.drw aside,.dsel .dso{overscroll-behavior:contain}
 
-/* Hình mức đá, mức ngọt (picOf): Cashier và app khách */
+/* Hình mức đá, mức ngọt (picOf): Cashier và User App */
 svg .gl{stroke:#7d8a99;fill:#fff}svg .ic{stroke:#2f86d6;fill:#bfe0ff}svg .ht{stroke:#cf4a2c}svg .no{stroke:#d23b30;stroke-width:2.600}svg .dr{stroke:#d08a12}svg .dr.full{fill:#f6b52e}
 .dropbg.dim{background:#00000059}
 

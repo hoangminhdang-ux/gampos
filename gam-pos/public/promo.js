@@ -12,13 +12,13 @@
 // Món có bán ở quán này, kênh này không. sold là {} thì bán khắp nơi (Master).
 const soldIn = (sold, store, ch) => !sold || !Object.keys(sold).length || !!sold[store]?.some((c) => c === '*' || c === ch);
 function promoTime(at) { const s = new Date(at + 7 * 3600000).toISOString(); return [s.slice(0, 10), s.slice(11, 16)]; }
-// Chương trình có sẵn "Khách tự đặt": giảm % cho đơn khách tự gọi trên app khách, đặt ở Marketing (web_pct, web_cap trong settings). 0 là tắt
-const webPromo = (cfg) => { const v = Number(cfg?.web_pct) || 0; return v > 0 && v <= 100 ? { id: 'web', name: 'Khách tự đặt', on: true, sources: ['web'], kind: 'percent', value: v, cap: Number(cfg.web_cap) || 0, min: 0, cats: [], items: [], hand: false, stores: [] } : null; };
+// Chương trình có sẵn "User App": giảm % cho đơn khách tự gọi trên User App, đặt ở Marketing (web_pct, web_cap trong settings). 0 là tắt
+const webPromo = (cfg) => { const v = Number(cfg?.web_pct) || 0; return v > 0 && v <= 100 ? { id: 'web', name: 'User App', on: true, sources: ['web'], kind: 'percent', value: v, cap: Number(cfg.web_cap) || 0, min: 0, cats: [], items: [], hand: false, stores: [] } : null; };
 const withWeb = (promos, cfg) => { const w = webPromo(cfg); return w ? [...promos, w] : promos; };
 // Chương trình có chạy ở quán này, kênh này, lúc này không
 function promoRuns(p, o) {
   const [day, hm] = promoTime(o.at);
-  if (!p.on || !o.ch || !(p.sources.includes(o.ch) || (o.web && p.sources.includes('web'))) || (p.from && day < p.from) || (p.to && day > p.to)) return false; // 'web': đơn khách tự đặt trên app khách, dù kênh là tại quán hay mang đi
+  if (!p.on || !o.ch || !(p.sources.includes(o.ch) || (o.web && p.sources.includes('web'))) || (p.from && day < p.from) || (p.to && day > p.to)) return false; // 'web': đơn khách tự đặt trên User App, dù kênh là tại quán hay mang đi
   if (p.stores?.length && !p.stores.includes(o.store)) return false;
   if (p.days?.length && !p.days.includes(new Date(o.at + 7 * 3600000).getUTCDay())) return false;
   return !(p.t1 && p.t2 && !(p.t1 <= p.t2 ? hm >= p.t1 && hm < p.t2 : hm >= p.t1 || hm < p.t2));

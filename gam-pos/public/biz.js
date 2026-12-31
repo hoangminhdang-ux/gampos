@@ -160,7 +160,7 @@ const GAPS = () => ({
   bankurl: ['{0} công ty chưa có link ngân hàng', 'Nút Ngân hàng trên Cashier không hiện, thu ngân không mở được e-banking để kiểm tiền vào. Vào Thiết lập › Công ty › Link ngân hàng.'],
   tax: ['{0} công ty bật hoá đơn điện tử nhưng thiếu MST / tên trên hoá đơn', 'Hoá đơn sẽ bị từ chối. Vào Thiết lập › Công ty › Thông tin.'],
   shift: ['{0} cửa hàng chưa định nghĩa ca', 'Chưa xếp lịch, chấm công không biết trễ sớm. Vào Nhân sự › Ca của quán.'],
-  itemprice: ['{0} món đang bán chưa có giá', 'Cashier sẽ bán 0đ. Vào Sản phẩm › Đồ ăn & uống.'],
+  itemprice: ['{0} món đang bán chưa có giá', 'Cashier sẽ bán 0đ. Vào Sản phẩm › F&B.'],
   support: ['GAMPOS chưa cấu hình email hỗ trợ', 'Nút Gửi yêu cầu hỗ trợ đang ẩn ở mọi quán. Điền ở {2}.'],
 });
 // Tự cập nhật mỗi phút khi trang đang mở, không vẽ lại lúc đang mở popup
@@ -439,12 +439,12 @@ function vPnl() {
     const L1 = [
       // Mỗi nhóm là một dòng tổng (Doanh thu gộp, Doanh thu thuần, CM1, CM2, EBITDA) có nút gập; các khoản cấu thành nằm ngay dưới, mặc định gập
       ['gross', L('Doanh thu gộp'), (x) => x.gross, 'sum', 1],
-      ...(rows.some((x) => x.bk) ? [['gfood', L('Đồ ăn, uống'), (x) => x.gross - x.bk, 'sub', 1], ['gbook', L('Đặt phòng, cho thuê'), (x) => x.bk, 'sub', 1]] : []),
+      ...(rows.some((x) => x.bk) ? [['gfood', L('F&B'), (x) => x.gross - x.bk, 'sub', 1], ['gbook', L('Đặt phòng, cho thuê'), (x) => x.bk, 'sub', 1]] : []),
       ['rev', L('Doanh thu thuần'), (x) => x.net - x.vat, 'sum', 1],
       ['off', L('Giảm giá'), cost('off'), 'sub'],
-      ...(rows.some((x) => x.bk) ? [['ofood', L('Đồ ăn, uống'), (x) => -(x.off - x.bk_off), 'in'], ['obook', L('Đặt phòng, cho thuê'), (x) => -x.bk_off, 'in']] : []),
+      ...(rows.some((x) => x.bk) ? [['ofood', L('F&B'), (x) => -(x.off - x.bk_off), 'in'], ['obook', L('Đặt phòng, cho thuê'), (x) => -x.bk_off, 'in']] : []),
       ['vat', L('Thuế VAT'), cost('vat'), 'sub'],
-      ...(rows.some((x) => x.bk) ? [['vfood', L('Đồ ăn, uống'), (x) => -(x.vat - x.bk_vat), 'in'], ['vbook', L('Đặt phòng, cho thuê'), (x) => -x.bk_vat, 'in']] : []),
+      ...(rows.some((x) => x.bk) ? [['vfood', L('F&B'), (x) => -(x.vat - x.bk_vat), 'in'], ['vbook', L('Đặt phòng, cho thuê'), (x) => -x.bk_vat, 'in']] : []),
       ['cm1', nm('Lãi gộp', 'Contribution Margin 1'), (x) => (x.food == null ? null : x.net - x.food - x.vat - x.pack), 'sum', 1],
       ['cogs', L('Giá vốn'), (x) => (x.food == null ? null : -(x.food + x.pack)), 'sub'],
       ['food', L('Nguyên liệu'), cost('food'), 'in'],
