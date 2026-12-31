@@ -283,3 +283,4 @@ body.pinned .mlist section:first-child{padding-top:4px}
 /* Sức chứa phòng, số thiết bị: dòng nhỏ dưới tên */
 .cap{display:flex;align-items:center;gap:4px;color:var(--mut,#667)}.cap svg{width:14px;height:14px;fill:none;stroke:currentColor;stroke-width:1.6}
 .shut.soft{background:#f1f0ee;color:#555}
+.payb.hold{margin:0;padding:0;box-shadow:none}.payb.hold img{-webkit-touch-callout:default}
