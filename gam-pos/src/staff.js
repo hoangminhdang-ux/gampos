@@ -137,8 +137,8 @@ export async function staffRoute(key, b, c, u, url, h) {
     return o;
   };
   const own = async (uid) => { if (mine && !inMine(await DB.prepare('SELECT store, company FROM users WHERE id = ?').bind(uid).first())) throw new Stop(403, 'Bạn chỉ quản lý nhân viên của cửa hàng hoặc công ty mình'); };
-  // Điểm tháng: 100 cộng các điểm chưa bị bỏ, kẹp trong 100..200
-  const scoreOf = (rows) => Math.max(100, Math.min(200, 100 + rows.filter((r) => r.st !== 'void').reduce((n, r) => n + r.pts, 0)));
+  // Điểm tháng: 100 cộng các điểm chưa bị bỏ, kẹp trong 0..200
+  const scoreOf = (rows) => Math.max(0, Math.min(200, 100 + rows.filter((r) => r.st !== 'void').reduce((n, r) => n + r.pts, 0)));
   // File đính kèm (ảnh hoặc PDF, tối đa 1,5 MB) gửi dạng base64, dùng cho thông báo và đơn từ
   const fileOf = (f) => { if (!f) return null; if (typeof f.data !== 'string' || !/^[A-Za-z0-9+/=]+$/.test(f.data)) throw bad('File không hợp lệ'); const size = Math.floor(f.data.length * 3 / 4); if (size > 1.5e6) throw bad('File tối đa 1,5 MB'); const type = String(f.type || ''); if (!/^(image\/(png|jpeg|webp|gif)|application\/pdf)$/.test(type)) throw bad('Chỉ gửi được ảnh hoặc file PDF'); return { name: str(f.name, 120, 'Tên file'), type, size, data: f.data }; };
   const store = async (v) => { if (v && !(await DB.prepare('SELECT 1 FROM stores WHERE id = ?').bind(id(v)).first())) throw bad('Quán không tồn tại'); return v || ''; };
@@ -147,7 +147,7 @@ export async function staffRoute(key, b, c, u, url, h) {
   const payroll = async (m, uid = '', est = false) => {
     if (!MONTH.test(m)) throw bad('Tháng không hợp lệ');
       const today = new Date(Date.now() + 7 * 36e5).toISOString().slice(0, 10), upto = m + '-31' < today ? m + '-31' : today, ro = est ? (await DB.prepare("SELECT r.uid, r.day, r.store, COALESCE(NULLIF(r.t1, ''), s.t1) t1, COALESCE(NULLIF(r.t2, ''), s.t2) t2 FROM roster r LEFT JOIN shifts s ON s.id = r.shift WHERE r.day BETWEEN ?1 AND ?2").bind(m + '-01', upto).all()).results : [];
-      const [users, rows, adj, ot, marks, hist] = await DB.batch([DB.prepare("SELECT u.id, u.name, u.active, u.store, u.company, u.payco, u.since, u.pay_type, u.role, COALESCE(r.name, 'Quản lý') role_name, r.pay_trial, r.pay_official FROM users u LEFT JOIN roles r ON r.id = u.role WHERE u.role <> 'cashier' AND (r.id IS NOT NULL OR ?2 <> '') AND (?2 = '' OR u.id = ?2) AND (?1 = '' OR u.store = ?1 OR EXISTS (SELECT 1 FROM companies cc WHERE instr(',' || u.company || ',', ',' || cc.id || ',') > 0 AND instr(',' || ?1 || ',', ',' || cc.id || ',') > 0)) ORDER BY u.name").bind(uid ? '' : mine, uid), DB.prepare("SELECT * FROM clock WHERE day BETWEEN ?1 AND ?2 AND (?3 = '' OR uid = ?3)").bind(m + '-01', m + '-31', uid), DB.prepare('SELECT * FROM adj WHERE month = ?').bind(m), DB.prepare("SELECT v FROM settings WHERE k = 'ot_pay'"), DB.prepare('SELECT uid, day, code FROM marks WHERE day BETWEEN ? AND ?').bind(m + '-01', m + '-31'), DB.prepare('SELECT * FROM pay_hist WHERE month = ?').bind(m)]);
+      const [users, rows, adj, ot, marks, hist] = await DB.batch([DB.prepare("SELECT u.id, u.name, u.active, u.store, u.company, u.payco, u.since, u.pay_type, u.role, COALESCE(r.name, 'Quản lý') role_name, r.pay_trial, r.pay_official FROM users u LEFT JOIN roles r ON r.id = u.role WHERE u.role <> 'cashier' AND (r.id IS NOT NULL OR ?2 <> '' OR EXISTS (SELECT 1 FROM pay_hist ph WHERE ph.uid = u.id AND ph.month = ?3 AND ph.month >= '2026-12')) AND (?2 = '' OR u.id = ?2) AND (?1 = '' OR u.store = ?1 OR EXISTS (SELECT 1 FROM companies cc WHERE instr(',' || u.company || ',', ',' || cc.id || ',') > 0 AND instr(',' || ?1 || ',', ',' || cc.id || ',') > 0)) ORDER BY u.name").bind(uid ? '' : mine, uid, m), DB.prepare("SELECT * FROM clock WHERE day BETWEEN ?1 AND ?2 AND (?3 = '' OR uid = ?3)").bind(m + '-01', m + '-31', uid), DB.prepare('SELECT * FROM adj WHERE month = ?').bind(m), DB.prepare("SELECT v FROM settings WHERE k = 'ot_pay'"), DB.prepare('SELECT uid, day, code FROM marks WHERE day BETWEEN ? AND ?').bind(m + '-01', m + '-31'), DB.prepare('SELECT * FROM pay_hist WHERE month = ?').bind(m)]);
       const work = workAll(rows.results), rate = Number(ot.results[0]?.v ?? h.OT_PAY), paidOf = (id) => hist.results.find((p) => p.uid === id); // bảng lương kế toán đã trả: có thì thay cho số tính từ chấm công
       const guess = (x) => ro.filter((r) => r.uid === x.id && r.t1 && r.t2).map((r) => { const a = Date.parse(`${r.day}T${r.t1}:00+07:00`); let z = Date.parse(`${r.day}T${r.t2}:00+07:00`); if (z <= a) z += 864e5; return { uid: x.id, day: r.day, store: r.store, t_in: a, t_out: z, reg: Math.min(DAY_MIN, Math.floor((z - a) / 60000)), extra: 0, late: 0, ot: 0, rate: 100, plus: 0 }; }); // ca đã xếp coi như làm đủ
       return { ot_hour: rate, work, rows: users.results.filter((x) => x.active || work.some((w) => w.uid === x.id) || paidOf(x.id)).map((x) => {
@@ -425,7 +425,28 @@ export async function staffRoute(key, b, c, u, url, h) {
     }
     case 'GET /salary': {
       need(u, 'pay');
-      const { work, ...all } = await payroll(url.searchParams.get('month'), '', url.searchParams.get('est') === '1'); return json(all);
+      const { work, ...all } = await payroll(url.searchParams.get('month'), '', url.searchParams.get('est') === '1'); if (!boss(u)) all.rows = all.rows.filter((x) => x.role !== 'owner'); return json(all); // lương quản lý chỉ quản lý xem
+    }
+    // Nhân sự › Lương: giờ và tiền tách công thường, tăng ca, lễ tết. ?from=2026-01&to=2026-12 (tối đa 12 tháng), &uid= một người thì kèm từng lần vào ca khi xem một tháng
+    case 'GET /paylog': {
+      need(u, 'pay');
+      const f = url.searchParams.get('from'), t = url.searchParams.get('to'), one = url.searchParams.get('uid') || ''; if (!MONTH.test(f) || !MONTH.test(t) || f > t) throw bad('Tháng không hợp lệ');
+      const ms = []; for (let m = f; m <= t; ) { ms.push(m); const d = new Date(m + '-01T00:00:00Z'); d.setUTCMonth(d.getUTCMonth() + 1); m = d.toISOString().slice(0, 7); } if (ms.length > 12) throw bad('Khoảng ngày không hợp lệ');
+      if (one) { await own(id(one)); if (!boss(u) && (await DB.prepare('SELECT role FROM users WHERE id = ?').bind(one).first())?.role === 'owner') throw new Stop(403, 'Vai trò của bạn không có quyền này'); }
+      const rows = [], days = [], R = Math.round;
+      for (const m of ms) {
+        const { work, ot_hour, rows: l } = await payroll(m, one);
+        for (const x of l) {
+          if (!boss(u) && x.role === 'owner') continue;
+          const w = work.filter((c) => c.uid === x.id), rt = ratesOf(x), hour = x.pay_type === 'hour', kd = (d) => rt[official(x, d) ? 'official' : 'trial'];
+          let hm = 0, hb = 0; for (const c of w) if (c.rate > 100) { hm += c.reg; hb += (c.reg / 60) * kd(c.day); }
+          const nl = x.days.NL || 0, off = nl + (x.days.P || 0), nlPay = off ? (x.leave * nl) / off : 0, paid = x.paid;
+          if (!w.length && !paid && !x.total && !(one && ms.length === 1)) continue;
+          rows.push({ m, id: x.id, name: x.name, role: x.role, role_name: x.role_name, store: x.store, company: x.company, reg: Math.max(0, x.reg - hm), ot: x.ot, hol: hm + nl * DAY_MIN, reg_pay: paid ? x.base : R(x.base - (hour ? hb : 0) + x.leave - nlPay), ot_pay: x.ot_pay, hol_pay: paid ? 0 : R(x.special + (hour ? hb : 0) + nlPay), adj: x.adj, total: paid ? paid.gross : x.total, net: paid ? paid.net : null });
+          if (one && ms.length === 1) for (const c of w) { const o = (c.t_out && c.ot) || 0, h1 = c.rate > 100, k = c.rate / 100, rg = c.reg + (c.plus || 0); days.push({ day: c.day, shift: c.shift, store: c.store, t_in: c.t_in, t_out: c.t_out, reg: h1 ? 0 : rg, ot: o, hol: h1 ? rg : 0, pay: hour ? R((rg / 60) * kd(c.day) * k + (o / 60) * ot_hour * k) : 0 }); }
+        }
+      }
+      return json({ rows, days: days.sort((a, b) => a.t_in - b.t_in) });
     }
     case 'PUT /adj': {
       need(u, 'pay');
@@ -488,7 +509,7 @@ export async function staffRoute(key, b, c, u, url, h) {
     }
     case 'DELETE /mypush': { const d = await body(); await DB.prepare('DELETE FROM staff_push WHERE endpoint = ? AND uid = ?').bind(String(d.endpoint || ''), u.id).run(); return json({ ok: true }); }
     // ---- Đơn từ: đi trễ, về sớm, quên chấm công. Phép năm: số ngày được nghỉ, đã dùng (ký hiệu P trong năm) ----
-    // ---- Đánh giá nhân viên: 100 điểm đầu mỗi tháng, khen +10, nhắc nhở -20, trong khoảng 100..200 ----
+    // ---- Đánh giá nhân viên: 100 điểm đầu mỗi tháng, khen +10, nhắc nhở -20, trong khoảng 0..200 ----
     case 'GET /scores': {
       const m = MONTH.test(url.searchParams.get('m') || '') ? url.searchParams.get('m') : h.dayOf(Date.now()).slice(0, 7);
       if (b === 'my') { const { results } = await DB.prepare('SELECT * FROM scores WHERE uid = ? AND month = ? ORDER BY at DESC').bind(u.id, m).all(); return json({ month: m, score: scoreOf(results), rows: results }); }

@@ -352,7 +352,7 @@ function vRate() {
     const RST = { new: ['Chờ nhân viên', 'wait'], ok: ['Đã chấp nhận', 'ok'], appeal: ['Khiếu nại', 'wait'], kept: ['Giữ nguyên', 'bad'], void: ['Đã bỏ', ''] }, kindOf = (r) => (r.kind === 'praise' ? `<span class="ots ok">${L('Khen thưởng +10')}</span>` : `<span class="ots bad">${L('Nhắc nhở −20')}</span>`);
     acts();
     $('#sv').innerHTML = `<div class="bar wrapb fbar">${storeSeg()}<span class="seg"><button class="btn sm" id="rmp">‹</button><b class="mo">${esc(rmText(month))}</b><button class="btn sm" id="rmn">›</button></span></div>
-      <p class="mut">${L('Đầu tháng mỗi người 100 điểm. Khen thưởng +10, nhắc nhở −20, tối đa 200, tối thiểu 100. Nhân viên thấy ngay trên Staff App và có thể khiếu nại.')}</p>
+      <p class="mut">${L('Đầu tháng mỗi người 100 điểm. Khen thưởng +10, nhắc nhở −20, tối đa 200, tối thiểu 0. Nhân viên thấy ngay trên Staff App và có thể khiếu nại.')}</p>
       ${appeals.length ? `<h3>${L('Khiếu nại chờ xét')}</h3>${grid([[L('Nhân viên'), 'k'], [L('Đánh giá'), ''], [L('Lý do'), 'w'], [L('Khiếu nại'), 'w'], ['', 'a']], appeals.map((r) => ({ c: [esc(r.name), kindOf(r), esc(r.note), esc(r.appeal || ''), `<span class="ota"><button class="btn sm" data-rk="${esc(r.id)}">${L('Không duyệt')}</button><button class="btn sm main" data-rv="${esc(r.id)}">${L('Duyệt, bỏ điểm')}</button></span>`] })))}` : ''}
       <h3>${L('Điểm tháng')}</h3>${grid([[L('Nhân viên'), 'k'], [L('Cửa hàng'), ''], [L('Khen'), 'n'], [L('Nhắc'), 'n'], [L('Điểm'), 'n v'], ['', 'a']], ppl.map((p) => ({ c: [esc(p.name), esc(shopOf(p.store) || ''), String(all.filter((r) => r.uid === p.id && r.kind === 'praise' && r.st !== 'void').length), String(all.filter((r) => r.uid === p.id && r.kind === 'warn' && r.st !== 'void').length), `<b>${p.score}</b>`, `<span class="ota"><button class="btn sm" data-rw="${esc(p.id)}">${L('Nhắc nhở')}</button><button class="btn sm main" data-rp="${esc(p.id)}">${L('Khen thưởng')}</button></span>`] })), L('Chưa có nhân viên'))}
       <h3>${L('Đã ghi trong tháng')}</h3>${grid([[L('Nhân viên'), 'k'], [L('Đánh giá'), ''], [L('Lý do'), 'w'], [L('Lúc'), 'nw'], [L('Người ghi'), 'lo'], [L('Trạng thái'), 'v']], all.map((r) => ({ off: r.st === 'void', c: [esc(r.name), kindOf(r), esc(r.note) + (r.appeal ? `<br><span class="mut">${L('Khiếu nại')}: ${esc(r.appeal)}</span>` : ''), when(r.at), esc(r.by || ''), `<span class="ots ${RST[r.st][1]}">${L(RST[r.st][0])}</span>`] })), L('Tháng này chưa ghi đánh giá nào'))}`;
@@ -403,6 +403,41 @@ function vPay() {
     boxClick(vPay); $('[name=mo]').onchange = (e) => { if (e.target.value) { MO = e.target.value; vPay(); } };
     $('#csv').onclick = () => saveCsv('gam-luong-' + MO, [[L('Tên'), L('Công ty'), L('Cửa hàng'), L('Vai trò'), L('Vị trí'), L('Cách trả lương'), L('Mức lương'), L('Giờ công'), L('Giờ OT'), L('Lương chính'), L('Nghỉ phép, nghỉ lễ có lương'), L('Ngày nghỉ, ngày lễ'), L('Tiền OT'), L('Thưởng, phạt'), L('Thực nhận')], ...rows.map((r) => [r.name, coNames(r), shopOf(r.store), L(r.role_name), posOf(r), r.pay_type === 'month' ? L('Theo tháng') : L('Theo giờ'), r.pay, (r.reg / 60).toFixed(2), (r.ot / 60).toFixed(2), r.base, r.leave, r.special, r.ot_pay, r.adj, part(r)])]);
     document.querySelectorAll('[data-u]').forEach((b) => (b.onclick = () => payDetail(byId(rows, b.dataset.u), ot_hour)));
+  });
+}
+// ---- Nhân sự › Lương: Tổng hợp (mỗi người một dòng) và Chi tiết (một người: từng ngày trong tháng, hoặc từng tháng trong năm). Tách công thường, tăng ca, lễ tết ----
+let HP = { view: 'sum', span: 'm', y: '', uid: '' };
+const HCOLS = () => [[L('Giờ thường'), 'n'], [L('Giờ tăng ca'), 'n'], [L('Giờ lễ, tết'), 'n'], [L('Tiền công thường'), 'n'], [L('Tiền tăng ca'), 'n'], [L('Tiền lễ, tết'), 'n'], [L('Thưởng, phạt '), 'n lo'], [L('Thực lãnh'), 'n'], [L('Tổng thu nhập'), 'n v b']];
+const HADD = (l) => l.reduce((t, r) => { for (const k of ['reg', 'ot', 'hol', 'reg_pay', 'ot_pay', 'hol_pay', 'adj', 'total', 'net']) t[k] = (t[k] || 0) + (r[k] || 0); t.part = t.part || r.net === null; return t; }, {});
+const HCELL = (r) => [r.reg ? hm(r.reg) : '', r.ot ? oh(r.ot) : '', r.hol ? hm(r.hol) : '', r.reg_pay ? money(r.reg_pay) : '', r.ot_pay ? money(r.ot_pay) : '', r.hol_pay ? money(r.hol_pay) : '', r.adj ? (r.adj > 0 ? '+' : '−') + money(Math.abs(r.adj)) : '', r.net ? money(r.net) + (r.part ? '*' : '') : '', money(r.total)];
+function vHpay() {
+  const now = day().slice(0, 7); MO ||= now; HP.y ||= now.slice(0, 4); pickedStore();
+  const yr = HP.span === 'y', one = HP.view === 'one', to = yr ? (HP.y + '-12' < now ? HP.y + '-12' : now) : MO, from = yr ? HP.y + '-01' : MO, mt = (m) => m.slice(5) + '/' + m.slice(0, 4);
+  const staff = D.staff.filter((s) => !isTill(s) && inCo(s) && atStore(s) && (s.active || s.id === HP.uid)).sort((a, b) => a.name.localeCompare(b.name, 'vi')); if (one && !staff.some((s) => s.id === HP.uid)) HP.uid = staff[0]?.id || '';
+  if (one && !HP.uid) { $('#sv').innerHTML = topBar() + `<div class="empty">${L('Chưa có nhân viên')}</div>`; return; }
+  into(`/paylog?from=${from}&to=${to}${one ? '&uid=' + HP.uid : ''}`, ({ rows: all, days }) => {
+    const rows = one ? all : all.filter(atStore).filter(inCo), seg = (k, l) => `<nav class="seg">${l.map(([v, t]) => `<button data-${k}="${v}" class="${v === HP[k === 'hv' ? 'view' : 'span'] ? 'on' : ''}">${t}</button>`).join('')}</nav>`;
+    const bar = topBar(`${seg('hv', [['sum', L('Tổng hợp')], ['one', L('Chi tiết')]])}${seg('hs', [['m', L('Tháng ')], ['y', L('Năm')]])}${yr ? select(L('Năm'), 'hy', [0, 1].map((i) => String(+now.slice(0, 4) - i)).concat(+now.slice(0, 4) - 2 >= 2026 ? [String(+now.slice(0, 4) - 2)] : []).map((y) => [y, y]), HP.y) : monthSel('mo', MO)}${one ? select(L('Nhân viên'), 'hu', staff.map((s) => [s.id, s.name]), HP.uid) : ''}`);
+    let html, csv, sumRow = (t, n = 1) => ({ c: [`<b>${t}</b>`, ...Array(n - 1).fill(''), ...HCELL(HADD(rows)).map((x) => (x ? `<b>${x}</b>` : ''))] });
+    const paid = rows.some((r) => r.net !== null), note = `<p class="mut">${paid ? L('Tháng đã có bảng lương kế toán thì tiền lấy theo bảng đó (lễ tết nằm trong công thường); giờ lấy từ chấm công trên GAMPOS.') + ' ' : ''}${rows.some((r) => r.net === null) ? L('Tháng chưa có bảng lương kế toán: chưa tính thuế và bảo hiểm.') : ''}</p>`;
+    if (!one) {
+      const by = Object.values(Object.groupBy(rows, (r) => r.id)).map((l) => ({ ...l[0], ...HADD(l) })).filter((r) => r.total || r.reg || r.ot).sort((a, b) => a.name.localeCompare(b.name, 'vi'));
+      csv = [[L('Nhân viên'), L('Cửa hàng'), ...HCOLS().map((c) => c[0].trim())], ...by.map((r) => [r.name, placeOf(r), ...['reg', 'ot', 'hol'].map((k) => (r[k] / 60).toFixed(2)), r.reg_pay, r.ot_pay, r.hol_pay, r.adj, r.net || '', r.total])];
+      html = grid([[L('Nhân viên'), 'k'], [L('Cửa hàng '), 'lo'], ...HCOLS()], by.length ? [...by.map((r) => ({ attr: `data-hu="${esc(r.id)}"`, c: [esc(r.name), esc(placeOf(r)), ...HCELL(r)] })), sumRow(L('Tổng'), 2)] : [], L('Chưa có công nào'), 'nopg');
+    } else if (yr) {
+      csv = [[L('Tháng '), ...HCOLS().map((c) => c[0].trim())], ...rows.map((r) => [mt(r.m), ...['reg', 'ot', 'hol'].map((k) => (r[k] / 60).toFixed(2)), r.reg_pay, r.ot_pay, r.hol_pay, r.adj, r.net || '', r.total])];
+      html = grid([[L('Tháng '), 'k'], ...HCOLS()], rows.length ? [...rows.map((r) => ({ attr: `data-hm="${r.m}"`, c: [mt(r.m), ...HCELL(r)] })), sumRow(L('Tổng'))] : [], L('Chưa có công nào'), 'nopg');
+    } else {
+      const s = HADD(rows), k = (t, v, m) => `<div class="kpi"><span>${t}</span><b>${v}</b><small>${m}</small></div>`;
+      csv = [[L('Ngày'), L('Ca'), L('Cửa hàng'), L('Vào'), L('Ra'), L('Giờ thường'), L('Giờ tăng ca'), L('Giờ lễ, tết'), L('Tiền')], ...days.map((r) => [r.day, r.shift || '', shopOf(r.store), timeOf(r.t_in), r.t_out ? timeOf(r.t_out) : '', ...['reg', 'ot', 'hol'].map((x) => (r[x] / 60).toFixed(2)), r.pay])];
+      html = `<div class="kpis svk">${k(L('Công thường'), hm(s.reg || 0), money(s.reg_pay || 0))}${k(L('Tăng ca'), oh(s.ot || 0), money(s.ot_pay || 0))}${k(L('Lễ, tết'), hm(s.hol || 0), money(s.hol_pay || 0))}${k(L('Tổng thu nhập'), money(s.total || 0), s.net ? L('Thực lãnh {0}', money(s.net)) : '')}</div>${grid([[L('Ngày '), 'k'], [L('Ca '), ''], [L('Cửa hàng '), 'lo'], [L('Vào'), 'n'], [L('Ra'), 'n'], [L('Giờ thường'), 'n'], [L('Giờ tăng ca'), 'n'], [L('Giờ lễ, tết'), 'n'], [L('Tiền'), 'n v']], days.map((r) => ({ c: [dayName(r.day), r.shift ? shiftPill(r.shift, shiftsOf(r.store)) : L('Không xếp ca'), esc(shopOf(r.store)), timeOf(r.t_in), r.t_out ? timeOf(r.t_out) : '…', r.reg ? hm(r.reg) : '', r.ot ? oh(r.ot) : '', r.hol ? hm(r.hol) : '', r.pay ? money(r.pay) : ''] })), L('Tháng này chưa có chấm công từng ngày trên GAMPOS'), 'nopg')}`;
+    }
+    acts(['csv', L('Tải ra Excel (CSV)')]);
+    $('#sv').innerHTML = bar + html + note; boxClick(vHpay);
+    const on = (q, ev, f) => document.querySelectorAll(q).forEach((b) => (b[ev] = () => { f(b); vHpay(); }));
+    on('[data-hv]', 'onclick', (b) => (HP.view = b.dataset.hv)); on('[data-hs]', 'onclick', (b) => (HP.span = b.dataset.hs)); on('[name=mo]', 'onchange', (b) => b.value && (MO = b.value)); on('[name=hy]', 'onchange', (b) => (HP.y = b.value)); on('[name=hu]', 'onchange', (b) => (HP.uid = b.value));
+    on('[data-hu]', 'onclick', (b) => { HP.uid = b.dataset.hu; HP.view = 'one'; }); on('[data-hm]', 'onclick', (b) => { MO = b.dataset.hm; HP.span = 'm'; });
+    $('#csv').onclick = () => saveCsv('gam-luong-' + (one ? plain(byId(D.staff, HP.uid)?.name || '').replace(/ /g, '-') + '-' : '') + (yr ? HP.y : MO), csv);
   });
 }
 function payDetail(r, rate) {

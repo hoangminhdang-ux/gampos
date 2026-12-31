@@ -217,14 +217,17 @@ const KHO_ACTS = {
   },
 };
 // Hoa hồng app của một bill: % kênh (riêng quán hoặc chung) + % thêm của các chương trình khuyến mãi app đang chạy ở kênh/quán/ngày đó. Tải thiết lập một lần, tính nhiều bill
+const vatFee = (v, plan, day) => (v && plan.some((p) => p.rate === v) ? plan.filter((p) => p.from <= day).sort((a, b) => (a.from < b.from ? 1 : -1))[0]?.rate ?? v : v);
 async function feeCalc(DB) {
-  const [st, ch, pr] = await DB.batch([DB.prepare('SELECT id, fees FROM stores'), DB.prepare('SELECT id, fee, fvat FROM channels'), DB.prepare('SELECT data FROM promos WHERE gone = 0')]);
+  const [st, ch, pr, vp] = await DB.batch([DB.prepare('SELECT id, fees FROM stores'), DB.prepare('SELECT id, fee, fvat FROM channels'), DB.prepare('SELECT data FROM promos WHERE gone = 0'), DB.prepare("SELECT v FROM settings WHERE k = 'vat_plan'")]);
   const fees = new Map(st.results.map((s) => [s.id, JSON.parse(s.fees || '{}')])), base = new Map(ch.results.map((c) => [c.id, c.fee || 0]));
-  const promos = pr.results.map((p) => JSON.parse(p.data)).filter((p) => p.on !== false && p.fee > 0), fvat = new Map(ch.results.map((c) => [c.id, c.fvat || 0]));
+  const promos = pr.results.map((p) => JSON.parse(p.data)).filter((p) => p.on !== false && p.fee > 0), fvat0 = new Map(ch.results.map((c) => [c.id, c.fvat || 0])), plan = planOf({ vat_plan: vp.results[0]?.v || '[]' });
+  // VAT app thu trên phí đi theo kỳ VAT chung (8% tới hết 2026, 10% từ 1/1/2027): kênh ghi mức nào trong các kỳ thì tính theo kỳ của ngày bill; ghi mức khác thì giữ nguyên
+  const fvat = { get: (c, day) => vatFee(fvat0.get(c) || 0, plan, day) };
   const rate = (c, s, day) => { const v = fees.get(s)?.[c]; let r = v ?? base.get(c) ?? 0; for (const p of promos) if (p.sources.includes(c) && (!p.stores.length || p.stores.includes(s)) && (!p.from || p.from <= day) && (!p.to || p.to >= day)) r += p.fee; return r; };
   // of: { fee: tổng app trừ (hoa hồng + VAT trên phí), fvat: phần VAT trên phí }
-  return { rate, of: (c, s, day, total) => { if (!c) return { fee: 0, fvat: 0 }; const f0 = Math.round((total * rate(c, s, day)) / 100), fv = Math.round((f0 * (fvat.get(c) || 0)) / 100); return { fee: f0 + fv, fvat: fv }; },
-    given: (c, s, day, total, amount) => { const v = fvat.get(c) || 0, f0 = Math.round((total * rate(c, s, day)) / 100), want = f0 + Math.round((f0 * v) / 100); return { fee: amount, fvat: v ? amount - Math.round(amount / (1 + v / 100)) : 0, fx: Math.max(0, amount - want) }; } }; // thu ngân gõ tổng app trừ (hoa hồng + chương trình + VAT): tách phần VAT ước tính theo % VAT phí
+  return { rate, of: (c, s, day, total) => { if (!c) return { fee: 0, fvat: 0 }; const f0 = Math.round((total * rate(c, s, day)) / 100), fv = Math.round((f0 * fvat.get(c, day)) / 100); return { fee: f0 + fv, fvat: fv }; },
+    given: (c, s, day, total, amount) => { const v = fvat.get(c, day), f0 = Math.round((total * rate(c, s, day)) / 100), want = f0 + Math.round((f0 * v) / 100); return { fee: amount, fvat: v ? amount - Math.round(amount / (1 + v / 100)) : 0, fx: Math.max(0, amount - want) }; } }; // thu ngân gõ tổng app trừ (hoa hồng + chương trình + VAT): tách phần VAT ước tính theo % VAT phí
 }
 function orderOut(o) { const { uid, received, ...r } = o; return { ...r, lines: JSON.parse(o.lines), buyer: o.buyer ? JSON.parse(o.buyer) : null }; } // buyer: khách lấy hoá đơn công ty; einv_no: số hoá đơn điện tử đang hiệu lực (danh sách đơn)
 
@@ -470,7 +473,7 @@ async function route(req, env, url, log = {}) {
       return json({
         stores: stores.results.map(({ pkey, seen, perr, tkey, tseen, tperr, wseen, pos, ...x }) => ({ ...x, active: !!x.active, channels: JSON.parse(x.channels), printer: !!x.printer, tprinter: !!x.tprinter, tlate: x.tlate || 0, web: !!x.web, ticket: !!x.ticket, drawer: !!x.drawer, ...(can(u, 'settings') ? { path: '/api/epson/' + pkey, status: printerState({ seen, perr }), pcpath: '/api/pc/' + pkey, tpath: '/api/epson/' + tkey, tstatus: prnState({ tseen, tperr }, 't') } : {}) })),
         cos: companies.results.map(({ id, name }) => ({ id, name })), ...(can(u, 'menu') ? { partners: (await DB.prepare('SELECT * FROM partners ORDER BY active DESC, name').all()).results.map((x) => ({ ...x, stores: JSON.parse(x.stores || '[]') })) } : {}), ...(can(u, 'settings') ? { companies: companies.results.map((x) => ({ ...x, einv: einvPublic(x), apps: appsPublic(x), mfee: (() => { try { return JSON.parse(x.mfee || '{}'); } catch { return {}; } })(), pay_terms: payTermsOf(x) })) } : {}), promos: withWeb(promos.results.map((p) => JSON.parse(p.data)), config(s)), best: best.ids, cats: cats.results, items: items.results.map((i) => ({ ...i, sale: !!i.sale, sizes: JSON.parse(i.sizes), tops: JSON.parse(i.tops), sold: JSON.parse(i.sold), combo: JSON.parse(i.combo || '[]') })),
-        tops: tops.results.map((t) => ({ ...t, one: !!t.one, list: JSON.parse(t.list) })), cfg: config(s), channels: channels.results, brands: brands.results.map((b) => { try { return { ...b, sold: JSON.parse(b.sold || '{}') }; } catch { return { ...b, sold: {} }; } }), web: env.WEB || '', ...(env.PLAN && boss(u) ? { plan: env.PLAN } : {}),
+        tops: tops.results.map((t) => ({ ...t, one: !!t.one, list: JSON.parse(t.list) })), cfg: config(s), channels: channels.results.map((c) => ({ ...c, fvat: vatFee(c.fvat || 0, planOf(config(s)), dayOf(Date.now())) })), brands: brands.results.map((b) => { try { return { ...b, sold: JSON.parse(b.sold || '{}') }; } catch { return { ...b, sold: {} }; } }), web: env.WEB || '', ...(env.PLAN && boss(u) ? { plan: env.PLAN } : {}),
       });
     }
     case 'GET /trash': {
@@ -876,6 +879,7 @@ async function route(req, env, url, log = {}) {
             if (tiers.some((t) => t.from < 0 || t.pct > 100 || t.from > 1e12)) throw bad('Bậc phí không hợp lệ'); if (tiers.length) out = { kind, base, tiers };
           } else { if (value < 0 || (kind === 'pct' && value > 100) || value > 1e10) throw bad('Mức phí không hợp lệ'); if (value) out = { kind, value, base }; }
         }
+        if (out && v.from) { if (!/^\d{4}-(0[1-9]|1[0-2])$/.test(v.from)) throw bad('Tháng không hợp lệ'); out.from = v.from; }
         await DB.prepare('UPDATE companies SET mfee = ?2 WHERE id = ?1').bind(id(b), out ? JSON.stringify(out) : '').run();
       }
       if (d.apps && typeof d.apps === 'object') { // đăng nhập Grab / Shopee của công ty: chỉ chủ quán, mật khẩu lưu mã hoá

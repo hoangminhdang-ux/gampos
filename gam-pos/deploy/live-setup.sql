@@ -296,3 +296,6 @@
 -- 31/12/2026: Dương Thị Hồng Nhạn (đã nghỉ) chuyển sang NGT / PlatformY (bookmark trước 000001c3-000005e2-00005152-5f683df152178d5fd9879c45ad0261cf)
 -- Lúc deploy 0111: UPDATE users SET payco='company-platformy' WHERE id='nv-thuong'; pay_hist.ot_min T12: gia-huy 4260, tuong-vy 2520, khanh-linh 4200, thoai 4620, nhan-thao-phuong 1260, khue 1350, nhat-linh 450, trung-hieu 3420, xuan-ngoc 1680, tuong-an 5880, hong-nhan 1680
 -- 31/12/2026 bản bb469941: migration 0111 (users.payco, pay_hist.ot_min) + data Thương payco=company-platformy, ot_min T12. Cảnh báo OT > 40h, header Admin mobile = mục lớn. Bookmark trước 000001c3-0000060c-00005152-55d3325bdcc09915ff5ac85f444b3f78
+-- 31/12/2026 bản 251e4b56 (không đổi cấu trúc). Bookmark trước 000001c3-000006cc-00005152-01e6d901f83459d66fa086fbe987b351
+--   data: phí quản lý PlatformY from 2027-01; Linh Mai, Hà Phương payco=company-gam; vai trò store: perms từ [orders,report,money,count,receive,waste,togo,void_mark] + 12 menus → [count,receive,togo,void_mark,waste], menus NULL
+--   code: Nhân sự › Lương (GET /paylog), VAT phí app theo vat_plan, điểm 0..200, quản lý có pay_hist từ 2026-12 vào bảng lương/P&L
