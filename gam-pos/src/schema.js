@@ -710,5 +710,12 @@ export const LATER = [
 "ALTER TABLE clock ADD COLUMN geo_in INTEGER",
 "ALTER TABLE clock ADD COLUMN geo_out INTEGER"
 ]
+],
+[
+111,
+[
+"ALTER TABLE users ADD COLUMN payco TEXT NOT NULL DEFAULT ''",
+"ALTER TABLE pay_hist ADD COLUMN ot_min INTEGER NOT NULL DEFAULT 0"
+]
 ]
 ];

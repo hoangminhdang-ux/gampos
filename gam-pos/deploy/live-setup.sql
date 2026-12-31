@@ -292,3 +292,7 @@
 -- 31/12/2026: nạp bảng lương T12/2026 vào pay_hist (GAM 15 dòng, PlatformY 7 dòng); thêm user tắt nv-thieu-thi-thao-nhi (NGT). Thương và Dương Thị Hồng Nhạn trong GAMPOS thuộc company-gam nhưng file lương ở PlatformY: chờ Minh quyết
 -- 31/12/2026 bản fd5b3b36 (không đổi database): bỏ chấm công trên Staff App (chỉ còn máy Cashier; cột stores.geo, clock.geo_* để trống), Thông báo nằm trong Tin nhắn, menu trái có icon, Thu nhập hiện thực lãnh khi đã có bảng lương
 -- 31/12/2026 bản 21f26bd7 (không đổi database): Staff App trang Tổng quan (#me/home), icon máy ảnh đổi ảnh đại diện, tên app ở thanh trên và đầu menu trên điện thoại
+-- 31/12/2026: bảng lương PlatformY T12 bản sửa: Xuân Ngọc gross 7.777.908 → 7.220.358, net 7.220.358 → 6.662.808. Bookmark trước 000001c3-000005d0-00005152-397dcadcf19fd506ac8a4bc01be073bd
+-- 31/12/2026: Dương Thị Hồng Nhạn (đã nghỉ) chuyển sang NGT / PlatformY (bookmark trước 000001c3-000005e2-00005152-5f683df152178d5fd9879c45ad0261cf)
+-- Lúc deploy 0111: UPDATE users SET payco='company-platformy' WHERE id='nv-thuong'; pay_hist.ot_min T12: gia-huy 4260, tuong-vy 2520, khanh-linh 4200, thoai 4620, nhan-thao-phuong 1260, khue 1350, nhat-linh 450, trung-hieu 3420, xuan-ngoc 1680, tuong-an 5880, hong-nhan 1680
+-- 31/12/2026 bản bb469941: migration 0111 (users.payco, pay_hist.ot_min) + data Thương payco=company-platformy, ot_min T12. Cảnh báo OT > 40h, header Admin mobile = mục lớn. Bookmark trước 000001c3-0000060c-00005152-55d3325bdcc09915ff5ac85f444b3f78
