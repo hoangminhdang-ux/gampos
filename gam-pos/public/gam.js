@@ -667,9 +667,9 @@ function voidBill(o, after) {
   chipTaps(pop.main);
 }
 const orderNote = (o, place = '') => { const fee = typeof feeOf === 'function' ? feeOf(o) : 0, src = (o.app || sourceOf(o)) + (o.web ? ' · Mobile' : ''); return `<dl class="oinf">${infoRows([
-  place && [L('Cửa hàng'), esc(place)], [L('Thời gian'), `${o.day ? o.day.split('-').reverse().join('/') + ' ' : ''}${timeOf(o.at)}`], [L('Kênh bán'), esc(src)], o.app_id && [L('Mã đơn app'), esc(o.app_id)],
-  !o.app && [L('Thanh toán'), esc(L(METHOD[o.mode]))], o.mode === 'transfer' && o.memo && [L('Mã chuyển khoản'), esc(o.memo)], o.seller && [L('Thu ngân'), esc(o.seller)],
-  o.client_name && [L('Khách'), esc(o.client_name)], o.client_phone && [L('Điện thoại'), `<a href="tel:${esc(o.client_phone)}">${esc(o.client_phone)}</a>`], ...orderMore(o),
+  (place || o.seller) && [place ? L('Cửa hàng') : L('Thu ngân'), esc([place, o.seller].filter(Boolean).join(' · '))], [L('Thời gian'), `${o.day ? o.day.split('-').reverse().join('/') + ' ' : ''}${timeOf(o.at)}`], [L('Kênh bán'), esc(src)], o.app_id && [L('Mã đơn app'), esc(o.app_id)],
+  !o.app && [L('Thanh toán'), esc([L(METHOD[o.mode]), o.mode === 'transfer' && o.memo].filter(Boolean).join(' · '))],
+  (o.client_name || o.client_phone) && [L('Khách'), [esc(o.client_name || ''), o.client_phone && `<a class="nw" href="tel:${esc(o.client_phone)}">${esc(o.client_phone)}</a>`].filter(Boolean).join(' · ')], ...orderMore(o),
   o.vat && ['VAT', '−' + money(o.vat), 'mny'], fee && [L('Hoa hồng app'), '−' + money(fee), 'mny'], fee && o.fee_x && [L('trong đó phí chương trình'), money(o.fee_x), 'subr'], fee && o.fee_vat && [L('trong đó VAT trên phí'), money(o.fee_vat), 'subr'],
   (o.vat || fee) && [L('Thực nhận '), money(o.total - (o.vat || 0) - fee), 'tot']].filter(Boolean))}</dl>`; };
 const orderRow = (o, attr, tag = '') => `<button class="row" ${attr}><span class="g"><b>${shortNo(o)}</b> <span class="mut">${timeOf(o.at)} · ${esc(wayOf(o))}${o.no && o.label ? ' · Offline #' + esc(o.label) : ''}${o.refund_at ? ' · ' + L('đã hoàn') : ''}</span>${tag}<br><span class="mut">${esc(brief(o))}</span></span><span class="num">${money(o.total)}</span></button>`;
