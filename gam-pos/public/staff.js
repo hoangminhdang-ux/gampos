@@ -108,7 +108,7 @@ const minOf = (t) => +t.slice(0, 2) * 60 + +t.slice(3);
 const spanOf = (x) => { const a = minOf(x.t1), b = minOf(x.t2); return [a, b > a ? b : b + 1440]; };
 const shiftsOf = (sid) => D.shifts.filter((x) => x.store === sid); // ca thuộc từng cửa hàng
 // Lịch ca có hai cách xem: theo ca (từng tuần, ô là tên nhân viên) và theo nhân viên (cả tháng, có ngày nghỉ phép)
-const viewSeg = () => `<nav class="seg rv">${[['shift', L('Theo ca')], ['staff', L('Theo nhân viên')]].map(([k, t]) => `<button data-rv="${k}" class="${k === RV ? 'on' : ''}">${t}</button>`).join('')}</nav>`;
+const viewSeg = () => `<nav class="seg">${[['shift', L('Theo ca')], ['staff', L('Theo nhân viên')]].map(([k, t]) => `<button data-rv="${k}" class="${k === RV ? 'on' : ''}">${t}</button>`).join('')}</nav>`;
 const viewTap = () => document.querySelectorAll('[data-rv]').forEach((b) => (b.onclick = () => { RV = b.dataset.rv; vShift(); }));
 function vRoster() {
   const shops = myStores(); RS = pickedStore() || shops[0]?.id || ''; // lịch luôn xem theo một cửa hàng
@@ -157,10 +157,10 @@ function vRoster() {
   });
 }
 // ---- Lịch theo ca: mỗi dòng một ca, mỗi ô là tên người làm ngày đó. Tên vàng là nhân viên tự đăng ký, đang chờ xếp ----
-function vWeek() {
+function vWeek() { // luôn trọn tuần thứ 2 tới chủ nhật; mũi tên lùi / tới từng tuần
   const shops = myStores(); RS = pickedStore() || shops[0]?.id || '';
   const to = addDay(WW, 6), days = Array.from({ length: 7 }, (_, i) => addDay(WW, i)), CA = shiftsOf(RS);
-  into([`/roster?from=${monday(WW)}&to=${addDay(monday(to), 6)}`, `/wishes?from=${WW}&to=${to}`, '/leaves'], ({ roster: wide, marks, holidays }, { wishes }, { rows: leaves }) => {
+  into([`/roster?from=${WW}&to=${to}`, `/wishes?from=${WW}&to=${to}`, '/leaves'], ({ roster: wide, marks, holidays }, { wishes }, { rows: leaves }) => {
     const offAsk = (u, d) => leaves.find((x) => x.uid === u && x.day === d);
     const roster = wide.filter((x) => x.day >= WW && x.day <= to), max = CA.length > 1 ? byId(D.stores, RS)?.same_max || 0 : 0;
     // Chia đều ca: số ngày người này đã có cùng ca trong tuần thứ hai tới chủ nhật chứa ngày d
@@ -177,14 +177,14 @@ function vWeek() {
     const boxes = shops.map((s) => { const n = new Set(roster.filter((x) => x.store === s.id).map((x) => x.uid)).size, short = shiftsOf(s.id).reduce((t, c) => t + days.filter((d) => d >= day()).reduce((k, d) => k + Math.max(0, c.need - new Set(roster.filter((x) => x.day === d && x.shift === c.id).map((x) => x.uid)).size), 0), 0); return { id: s.id, name: s.name, big: L('{0} người', n), lines: short ? [[L('Còn thiếu'), '', L('{0} chỗ', short)]] : [] }; });
     const other = roster.filter((x) => x.store === RS && !x.shift), rest = (d) => marks.filter((m) => m.day === d && here(m.uid)), busy = (d) => wishes.filter((w) => w.day === d && w.shift === 'OFF' && here(w.uid) && !has(w.uid, d).length && !mark(w.uid, d)), wo = (d) => wishes.filter((w) => w.day === d && w.shift === 'WO' && here(w.uid) && !mark(w.uid, d));
     acts(...(all.length ? [['wall', L('Xếp tất cả ({0})', all.length)]] : []));
-    $('#sv').innerHTML = `<div class="bar wrapb fbar">${storeSeg(RS, true)}${viewSeg()}<button class="btn sm" id="pv" aria-label="${L('Tuần trước')}">‹</button><span class="wk">${dayName(WW).split(' ').pop()} – ${dayName(to).split(' ').pop()}</span><button class="btn sm" id="nx" aria-label="${L('Tuần sau')}">›</button>${WW === day() ? '' : `<button class="btn sm" id="td">${L('Hôm nay')}</button>`}</div>${storeBox(boxes, RS)}
+    $('#sv').innerHTML = `<div class="bar wrapb fbar">${storeSeg(RS, true)}${viewSeg()}<button class="btn sm" id="pv" aria-label="${L('Tuần trước')}">‹</button><span class="wk">${dayName(WW).split(' ').pop()} – ${dayName(to).split(' ').pop()}</span><button class="btn sm" id="nx" aria-label="${L('Tuần sau')}">›</button>${WW === monday(day()) ? '' : `<button class="btn sm" id="td">${L('Tuần này')}</button>`}</div>${storeBox(boxes, RS)}
       ${CA.length ? `<p class="mut">${L('Màu xanh là đã xếp. Màu vàng là nhân viên tự đăng ký, bấm vào tên để xếp. Bấm dấu + ở góc ô để thêm người.')}</p>${weekTable(days, holidays, [
         ...CA.map((s) => [shiftPill(s.name, s.icon), `${s.t1}–${s.t2}`, (d) => { const got = roster.filter((x) => x.day === d && x.shift === s.id); return `${cellTop(got.length, s.need, got.length < s.need && d >= day(), plusBtn(`${d}|${s.id}`, L('Thêm người vào {0} {1}', s.name, dayName(d))))}${got.map((x) => `<button class="yes ${over(x.uid, d, s.name) ? 'ovr' : ''}" data-u="${esc(x.uid)}" data-d="${d}" data-n="${x.n}">${name(x.uid)}${x.ot ? `<em class="otg">${L('Tăng ca')}</em>` : ''}${offAsk(x.uid, d) ? `<span class="offt">${L('Xin nghỉ')} · ${esc(L(offAsk(x.uid, d).why))}</span>` : ''}${over(x.uid, d, s.name) ? `<br><span>${L('{0} ngày/tuần', same(x.uid, d, s.name) + 1)}</span>` : ''}</button>`).join('')}${wait(d, s.id).map((w) => `<button class="ask" data-add="${esc(w.uid)}|${d}|${esc(s.id)}" ${d < day() ? 'disabled' : ''}>${name(w.uid)}</button>`).join('')}`; }]),
         ...(other.length ? [[L('Giờ khác'), '', (d) => other.filter((x) => x.day === d).map((x) => `<button class="yes" data-u="${esc(x.uid)}" data-d="${d}">${name(x.uid)}${x.ot ? `<em class="otg">${L('Tăng ca')}</em>` : ''}<br><span>${h1(x.t1)}–${h1(x.t2)}</span></button>`).join('')]] : []),
         [L('Nghỉ'), '', (d) => rest(d).map((m) => `<button class="busy" data-u="${esc(m.uid)}" data-d="${d}">${name(m.uid)} · ${markText(m.code)}</button>`).join('') + busy(d).map((w) => `<button class="busy" data-u="${esc(w.uid)}" data-d="${d}">${name(w.uid)}<br><span>${L('Không làm được')}</span></button>`).join('') + wo(d).map((w) => `<button class="wo" data-wo="${esc(w.uid)}|${d}">${name(w.uid)}<br><span>${L('Xin off tuần · chờ duyệt')}</span></button>`).join('')],
       ], true)}` : `<div class="list"><div class="empty">${L('Cửa hàng chưa có ca. Thêm ở tab Ca của quán.')}</div></div>`}
       ${quiet.length ? `<p><b>${L('Chưa đăng ký ngày nào')}:</b> ${esc(quiet.map((s) => s.name).join(', '))}</p>` : ''}`;
-    if ($('#td')) $('#td').onclick = () => { WW = day(); vWeek(); };
+    if ($('#td')) $('#td').onclick = () => { WW = monday(day()); vWeek(); };
     viewTap(); $('#pv').onclick = () => { WW = addDay(WW, -7); vWeek(); }; $('#nx').onclick = () => { WW = addDay(WW, 7); vWeek(); }; boxClick(vWeek, true);
     document.querySelectorAll('[data-day]').forEach((b) => (b.onclick = () => editFest(b.dataset.day, fest(b.dataset.day))));
     document.querySelectorAll('[data-add]').forEach((b) => (b.onclick = async () => { const [uid, d, shift] = b.dataset.add.split('|'); b.disabled = true; try { await add({ uid, day: d, shift }); } catch (e) { toast(e.message, true); } again(); }));

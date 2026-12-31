@@ -1,5 +1,5 @@
 // Trang Nhân viên, cùng khung với Admin: Lịch ca (thấy lịch của cả quán, ca nào còn chỗ thì đăng ký), Bảng công, Thu nhập
-let user, W, M, TB = 'work', MO, P; // W: ngày đầu của 7 ngày đang xem, mặc định là hôm nay, M: dữ liệu 7 ngày đó. MO: tháng đang xem, P: công và lương tháng đó
+let user, W, M, TB = 'work', MO, P; // W: thứ 2 của tuần đang xem, mặc định tuần này, M: dữ liệu tuần đó. MO: tháng đang xem, P: công và lương tháng đó
 const AHEAD = 35; // đăng ký trước tối đa 5 tuần
 const dm = (d) => d.slice(8) + '/' + d.slice(5, 7);
 const week = (d) => new Date(d + 'T00:00:00Z').toLocaleDateString(LANG === 'en' ? 'en-GB' : 'vi-VN', { weekday: 'short', timeZone: 'UTC' });
@@ -125,11 +125,11 @@ function draw() {
     const plan = d < t ? '' : M.shifts.map((s) => { const h = held(s); return `<p class="${full(s) ? 'full' : ''}"><span class="pi-${esc(s.icon)}">${sunIcon(s.icon)}${esc(s.name.replace(/^Ca (?!\d)/, ''))} <b>${h.length}/${s.need}</b></span><span>${h.map((x) => `<span>${x.me ? `<u>${L('Bạn')}</u>` : esc(x.name)}${x.ok ? '\u00a0✓' : ''}</span>`).join('') || `<i>${L('chưa có ai')}</i>`}</span></p>`; }).join('');
     return `<div class="dayr ${d === t ? 'now' : ''}"><div class="dd"><b>${d === t ? L('Hôm nay') : week(d)}</b> <span>${dm(d)}</span>${fest ? `<em>${esc(fest)}</em>` : ''}</div><div class="db">${body}${plan ? `<div class="plan">${plan}</div>` : ''}</div></div>`;
   };
-  $('#v').innerHTML = `<div class="wkn"><button class="btn" id="pv" aria-label="${L('Tuần trước')}">‹</button><div><b>${dm(W)} – ${dm(addDay(W, 6))}</b><span class="mut">${W === t ? L('7 ngày từ hôm nay') : ''}</span></div><button class="btn" id="nx" aria-label="${L('Tuần sau')}" ${addDay(W, 7) > addDay(t, AHEAD) ? 'disabled' : ''}>›</button>${W === t ? '' : `<button class="btn tdb" id="td">${L('Hôm nay')}</button>`}</div>
+  $('#v').innerHTML = `<div class="wkn"><button class="btn" id="pv" aria-label="${L('Tuần trước')}">‹</button><div><b>${dm(W)} – ${dm(addDay(W, 6))}</b><span class="mut">${W === monday(t) ? L('Tuần này') : ''}</span></div><button class="btn" id="nx" aria-label="${L('Tuần sau')}" ${addDay(W, 7) > addDay(t, AHEAD) ? 'disabled' : ''}>›</button>${W === monday(t) ? '' : `<button class="btn tdb" id="td">${L('Tuần này')}</button>`}</div>
     <p class="sumr"><b>${esc(M.store.name)}</b> · ${M.roster.length ? L('{0} ca đã xếp, {1}', M.roster.length, hm(hours)) : L('Chưa có ca nào được xếp')}</p>
     ${days.some(free) ? `<p class="mut">${M.shifts.length ? (wideMe.matches ? L('Bấm dấu + để đăng ký ca còn chỗ, bấm vào tên mình để bỏ. Xanh dương là bạn, có dấu ✓ là Quản lý đã xếp. Người khác: xanh lá là đã xếp, vàng là đang chờ.') + ' ' + L('Bấm vào ca đã xếp để xin nghỉ.') : L('Chọn ca còn chỗ cho từng ngày. Xanh dương là ca của bạn, dấu ✓ là Quản lý đã xếp.') + ' ' + L('Bấm vào ca đã xếp để xin nghỉ.')) + (max ? ' ' + L('Mỗi tuần tối đa {0} ngày cùng một ca.', max) : '') : L('Cửa hàng chưa có ca nào, nhờ Quản lý thêm.')}</p>` : ''}${wideMe.matches ? `${max ? `<div class="wks">${days.map(head).join('')}</div>` : ''}${table()}` : `<div class="days">${days.map((d, i) => head(d, i) + row(d)).join('')}</div>`}`;
   $('#pv').onclick = () => go(-7); $('#nx').onclick = () => go(7);
-  if ($('#td')) $('#td').onclick = () => { W = day(); M = null; load(); };
+  if ($('#td')) $('#td').onclick = () => { W = monday(day()); M = null; load(); };
   document.querySelectorAll('[data-off]').forEach((b) => (b.onclick = () => {
     const d = b.dataset.off, x = leave(d), wait = x?.status === 'wait';
     const send = async (why) => { if (why === undefined) throw new Error(L('Chọn lý do xin nghỉ')); await api('PUT', '/my/leave', { day: d, why }); pop.close(); toast(why ? L('Đã gửi, chờ Quản lý duyệt') : L('Đã bỏ yêu cầu nghỉ')); load(); };
@@ -220,7 +220,7 @@ function drawRate() {
 }
 (() => {
   const s = store.get('session'); user = s?.user; if (!user || !spacesFor(user).includes('me')) return goTo('');
-  W = day(); MO = day().slice(0, 7); TB = addr().split('/')[1]; const toNews = TB === 'news'; if (!TABS().some(([k]) => k === TB)) TB = TABS()[0][0]; shell(); open(); if (toNews) inboxOpen('news'); wideMe.onchange = () => { if (TB === 'plan' && M) draw(); };
+  W = monday(day()); MO = day().slice(0, 7); TB = addr().split('/')[1]; const toNews = TB === 'news'; if (!TABS().some(([k]) => k === TB)) TB = TABS()[0][0]; shell(); open(); if (toNews) inboxOpen('news'); wideMe.onchange = () => { if (TB === 'plan' && M) draw(); };
   // Người khác đăng ký thì thấy ngay, trừ lúc đang mở danh sách chọn
   const again = () => { if (!document.hidden && document.activeElement?.tagName !== 'SELECT' && !document.querySelector('dialog[open]')) { unread(); if (TB === 'plan') load(); else if (TB === 'work' || TB === 'pay') month(); else if (TB === 'home') home1();; } };
   unread(); keepToken();

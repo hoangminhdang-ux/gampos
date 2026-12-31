@@ -314,6 +314,22 @@ export async function bizRoute(key, b, c, u, url, h) {
       // Giá vốn: tính trên các dòng đã có giá vốn; dòng thiếu công thức/giá thì ước theo giá vốn trung bình của các dòng còn lại (est = chưa đủ dòng)
       return json({ basket, items: items.results.map((r) => { const c = C.get(`${r.item}|${r.sid}|${r.size}`); return { ...r, cost: c && c.okn ? R((c.cost / c.okn) * r.nl) : null, est: !!(c && c.okn && c.okn < r.nl), okn: c ? c.okn : 0 }; }), hours: hours.results, pays: pays.results, backs: offs.results.map(({ uid, received, ...o }) => ({ ...o, lines: JSON.parse(o.lines) })) });
     }
+    // Ô "Phân tích tháng" trên Tổng quan: số liệu thô để chấm sức khoẻ F&B của một tháng (nhận xét viết ở biz.js phía trang). company= / store= lọc như P&L.
+    // Doanh thu, bill, giỏ hàng chỉ tính F&B; tháng đang chạy thì so theo ngày đã trọn (bỏ hôm nay). Giá vốn dòng thiếu công thức do trang ước theo các dòng đã có
+    case 'GET /health': {
+      need(u, 'money'); const m = month(), st = q('store'), co = q('company'), every = await all(), hq = await DB.prepare('SELECT id FROM companies WHERE hq = 1').first(), shops = every.filter((s) => (!co || s.company === co) && (!st || s.id === st)), ok = JSON.stringify(shops.map((s) => s.id)), pm = new Date(Date.UTC(+m.slice(0, 4), +m.slice(5, 7) - 2, 1)).toISOString().slice(0, 7);
+      const sub = (k, p) => bizRoute(k, '', '', u, new URL('https://x/?' + p), { ...h, json: (y) => y }), W = 'o.day BETWEEN ?1 AND ?2 AND o.refund_at IS NULL AND o.store IN (SELECT value FROM json_each(?3)) AND NOT (' + BK_SQL + ')', a = m + '-01', z = m + '-31', p = (sql, f = a, t = z) => DB.prepare(sql).bind(f, t, ok), full = today <= z && today >= a ? dayOf(now - 864e5) : z;
+      const pnl = (await sub('GET /pnl', `month=${m}&n=1&store=${st}&company=${co}`)).rows[0], prof = (await sub('GET /profit', 'month=' + m)).rows;
+      const DAYS = `SELECT o.store, COUNT(DISTINCT o.day) days, COUNT(*) n, SUM(o.total) net FROM orders o WHERE ${W} GROUP BY 1`;
+      const [cur, prev, mix, known, dist, food, hours] = await DB.batch([p(DAYS, a, full), p(DAYS, pm + '-01', pm + '-31'),
+        p(`SELECT o.store, SUM(o.total) net, SUM(o.discount) off, SUM(CASE WHEN o.mode = 'app' THEN o.total ELSE 0 END) app, SUM(CASE WHEN o.mode = 'app' THEN o.discount ELSE 0 END) app_off, SUM(CASE WHEN o.mode = 'app' THEN o.fee ELSE 0 END) app_fee FROM orders o WHERE ${W} GROUP BY 1`),
+        p(`SELECT SUM(CASE WHEN sc.st = 'ok' THEN l.value ->> 'sum' ELSE 0 END) known, SUM(l.value ->> 'sum') lines FROM orders o, json_each(o.lines) l LEFT JOIN sale_costs sc ON sc.oid = o.id AND sc.line = CAST(l.key AS INTEGER) WHERE ${W}`),
+        p(`SELECT store, SUM(q = 1) one, COUNT(*) n, SUM(total) net FROM (SELECT o.id, o.store, o.total, SUM(l.value ->> 'qty') q FROM orders o, json_each(o.lines) l WHERE ${W} GROUP BY o.id) GROUP BY 1`),
+        p(`SELECT COUNT(DISTINCT o.id) n FROM orders o, json_each(o.lines) l JOIN items i ON i.id = l.value ->> 'item' JOIN cats c ON c.id = i.cat WHERE ${W} AND c.name LIKE 'Bánh%'`),
+        p(`SELECT CAST((o.at / 3600000 + 7) % 24 AS INTEGER) h, COUNT(*) n, SUM(o.total) net FROM orders o WHERE ${W} GROUP BY 1`)]);
+      const mineRow = (r) => (r.store ? shops.some((s) => s.id === r.store) : !st && (!co || co === hq?.id)), exp = {}; for (const r of prof.filter(mineRow)) for (const e of r.exp) exp[e.cat] = (exp[e.cat] || 0) + e.n;
+      return json({ month: m, prev: pm, live: full !== z, pnl, exp, store_pay: prof.filter((r) => r.store && mineRow(r)).reduce((n, r) => n + r.pay, 0), stores: shops.map((s) => ({ id: s.id, name: s.name, cur: cur.results.find((r) => r.store === s.id) || null, prev: prev.results.find((r) => r.store === s.id) || null, mix: mix.results.find((r) => r.store === s.id) || null, dist: dist.results.find((r) => r.store === s.id) || null })), ...known.results[0], bread: food.results[0]?.n || 0, hours: hours.results });
+    }
     // Trang tổng quan: hôm nay so với hôm qua tới cùng giờ, theo quán
     // Hệ thống còn thiếu gì để chạy đủ: món chưa công thức, nguyên liệu chưa giá, nhân viên chưa PIN / chưa đủ họ tên, quán chưa kiểm kê / chưa máy in, công ty chưa HĐĐT / lịch trả tiền… Mỗi mục: số lượng, vài tên ví dụ, trang để làm
     case 'GET /gaps': {
