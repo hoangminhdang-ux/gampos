@@ -8,7 +8,7 @@ import { bizRoute, BK_SQL } from './biz.js';
 import { vatSplit } from './vat.js';
 import { netTarget, flushNet } from './netprint.js';
 import { stockSoft, reverseOrder, loadBook, lineUse, otypeOf, KHO_PERMS } from './kho.js';
-import { PERMS, TILL, addTills, planToday, punch, staffRoute } from './staff.js';
+import { PERMS, TILL, addTills, planToday, punch, geoOf, staffRoute } from './staff.js';
 import { meposRoute, tick as meposTick } from './mepos.js';
 import { appsSave, appsPublic } from './apps.js';
 import { grabRoute, appHook } from './grab.js';
@@ -56,6 +56,8 @@ const clear = (env, k) => env.DB.prepare('DELETE FROM tries WHERE k = ?').bind(k
 export const hashPin = (env, uid, pin) => mac(env, `pin:${uid}:${pin}`);
 const okPin = (p) => typeof p === 'string' && /^\d{4,6}$/.test(p);
 // Nhân viên chưa đặt PIN riêng thì check in bằng 123456. PIN này không đăng nhập được.
+// Việc ở quán (đếm hàng, nhận hàng, báo huỷ…): vai trò chỉ có những quyền này thì được tự đặt PIN lần đầu. Có quyền xem tiền, báo cáo, bán hàng thì Quản lý phải tạo PIN
+const FLOOR = ['count', 'receive', 'waste', 'togo', 'void_mark'];
 const NO_PIN = 'chua-dat-pin', FIRST_PIN = '123456';
 const FEE = 'fee-line'; // dòng phụ thu trên bill (item giả): tên 'Phụ thu: …', tiền tự nhập
 async function checkPin(env, u, pin, first) {
@@ -82,7 +84,7 @@ const isSuper = (u) => boss(u) && (!u.super_id || u.super_id === u.id);
 const perms = (u) => (boss(u) ? PERMS : JSON.parse(u.perms || '[]'));
 const can = (u, p) => perms(u).includes(p);
 const need = (u, ...ps) => { if (!ps.some((p) => can(u, p))) throw new Stop(403, 'Vai trò của bạn không có quyền này'); };
-const pub = (u) => ({ id: u.id, name: u.name, role: u.role, role_name: boss(u) ? 'Quản lý' : u.role_name, super: isSuper(u), perms: perms(u), menus: boss(u) || !u.menus ? null : JSON.parse(u.menus), active: !!u.active, store: u.store || '', company: u.company || '' });
+const pub = (u) => ({ id: u.id, name: u.name, role: u.role, role_name: boss(u) ? 'Quản lý' : u.role_name, super: isSuper(u), perms: perms(u), menus: boss(u) || !u.menus ? null : JSON.parse(u.menus), active: !!u.active, store: u.store || '', company: u.company || '', av: u.av || '' });
 
 async function settings(env) {
   const { results } = await env.DB.prepare('SELECT k, v FROM settings').all();
@@ -390,6 +392,10 @@ async function route(req, env, url, log = {}) {
   // Thử kết nối. none: chưa có tài khoản nào, cần cài đặt lần đầu. shop, hello: tên thương hiệu và lời chào cho màn hình chính, xem được trước khi đăng nhập
   if (key === 'GET /device') { const { shop, hello } = config(await settings(env)); return json({ ok: true, none: !(await DB.prepare('SELECT 1 FROM users LIMIT 1').first()), shop, hello: hello || CFG.hello }); }
 
+  if (key === 'GET /avatar') { // ảnh đại diện: thẻ img không gửi được phiên đăng nhập nên đường link là mã ngẫu nhiên không đoán được, đổi ảnh là mã cũ hết dùng
+    const p = /^[a-f0-9]{24}$/.test(b || '') && (await DB.prepare('SELECT data FROM photos WHERE item = ?').bind('av:' + b).first()); if (!p) throw new Stop(404, 'Không tìm thấy');
+    return new Response(Uint8Array.from(atob(p.data), (x) => x.charCodeAt(0)), { headers: { 'Content-Type': 'image/jpeg', 'Cache-Control': 'private, max-age=31536000, immutable', 'X-Content-Type-Options': 'nosniff', 'X-Robots-Tag': 'noindex' } });
+  }
   if (key === 'GET /users') {
     const me = await whoami(req, env); need(me, 'sell', 'staff'); const plan = await planToday(env, dayOf(Date.now()));
     // at: quán khác mà người này được xếp ca hôm nay, hoặc đang trong ca, để hiện đúng trong danh sách Check in
@@ -416,7 +422,7 @@ async function route(req, env, url, log = {}) {
     let u = same[0]; if (same.length > 1 && okPin(d.pin)) for (const x of same) if ((await hashPin(env, x.id, d.pin)) === x.pin) u = x; // trùng tên thì PIN quyết định
     if (!u) { await miss(env, ip); throw wrong(); }
     // Nhân viên chỉ có Lịch của tôi: lần đầu dùng 123456 rồi phải đặt PIN riêng, từ đó check in cũng bằng PIN này
-    if (u.pin === NO_PIN && !perms(u).length) {
+    if (u.pin === NO_PIN && perms(u).every((p) => FLOOR.includes(p))) {
       try { await checkPin(env, u, d.pin, true); } catch (e) { if (e.status !== 400) throw e; await miss(env, ip); throw wrong(); }
       if (!d.new_pin) return json({ need_pin: true });
       if (!/^\d{6}$/.test(d.new_pin) || d.new_pin === FIRST_PIN) throw bad('Chọn PIN 6 số khác 123456');
@@ -521,11 +527,11 @@ async function route(req, env, url, log = {}) {
         return json({ msgs: results.reverse() });
       }
       const { results } = await DB.prepare("SELECT m.th, m.uid, m.name, m.text, m.at, (SELECT COUNT(*) FROM msgs x WHERE x.th = m.th AND x.uid <> ?1 AND x.at > COALESCE((SELECT s.at FROM msg_seen s WHERE s.uid = ?1 AND s.th = m.th), 0)) unread FROM msgs m WHERE (m.th LIKE ?2 OR m.th LIKE ?3) AND m.at = (SELECT MAX(y.at) FROM msgs y WHERE y.th = m.th) ORDER BY m.at DESC LIMIT 100").bind(me, me + '|%', '%|' + me).all();
-      const names = new Map((await DB.prepare("SELECT u.id, u.name, COALESCE(NULLIF(r.name, ''), u.role) role, COALESCE(s.name, '') store FROM users u LEFT JOIN roles r ON r.id = u.role LEFT JOIN stores s ON s.id = u.store").all()).results.map((x) => [x.id, x])); // vai trò: tên trong bảng roles (Thu ngân, Pha chế…), chủ thì 'owner'
-      const threads = results.map((r) => { const o = r.th.split('|').find((x) => x !== me), w = names.get(o); return { th: r.th, with: { id: o, name: w?.name || '?', role: w?.role || '', store: w?.store || '' }, last: { uid: r.uid, name: r.name, text: r.text, at: r.at }, unread: r.unread }; });
+      const names = new Map((await DB.prepare("SELECT u.id, u.name, u.av, COALESCE(NULLIF(r.name, ''), u.role) role, COALESCE(s.name, '') store FROM users u LEFT JOIN roles r ON r.id = u.role LEFT JOIN stores s ON s.id = u.store").all()).results.map((x) => [x.id, x])); // vai trò: tên trong bảng roles (Thu ngân, Pha chế…), chủ thì 'owner'
+      const threads = results.map((r) => { const o = r.th.split('|').find((x) => x !== me), w = names.get(o); return { th: r.th, with: { id: o, name: w?.name || '?', role: w?.role || '', store: w?.store || '', av: w?.av || '' }, last: { uid: r.uid, name: r.name, text: r.text, at: r.at }, unread: r.unread }; });
       // Danh bạ: quản lý, văn phòng thấy mọi người; nhân viên quán (tài khoản gắn quán / công ty) chỉ thấy quản lý (vai trò owner) để nhắn, không thấy văn phòng
       const peerW = only(mu) ? " AND u.role = 'owner'" : '';
-      return json({ threads, peers: (await DB.prepare("SELECT u.id, u.name, COALESCE(NULLIF(r.name, ''), u.role) role, COALESCE(s.name, '') store FROM users u LEFT JOIN roles r ON r.id = u.role LEFT JOIN stores s ON s.id = u.store WHERE u.active = 1 AND u.id <> ?1" + peerW + " ORDER BY u.name").bind(me).all()).results, me });
+      return json({ threads, peers: (await DB.prepare("SELECT u.id, u.name, u.av, COALESCE(NULLIF(r.name, ''), u.role) role, COALESCE(s.name, '') store FROM users u LEFT JOIN roles r ON r.id = u.role LEFT JOIN stores s ON s.id = u.store WHERE u.active = 1 AND u.id <> ?1" + peerW + " ORDER BY u.name").bind(me).all()).results, me, av: names.get(u.id)?.av || '' });
     }
     case 'POST /chat': {
       const d = await body(), mu = await chatAs(u, url.searchParams.get('as')), text = str(d.text, 2000, 'Tin nhắn'), ref = opt(d.ref, 120) || '';
@@ -551,7 +557,7 @@ async function route(req, env, url, log = {}) {
     // Ai đang trong ca ở từng quán, cho trang Realtime. Ảnh chỉ gửi cho người được xem chấm công.
     case 'GET /working': {
       need(u, 'report', 'staff');
-      const { results } = await DB.prepare(`SELECT c.uid id, u.name, c.store, c.t_in "in", c.shift, c.t1, c.t2, ${can(u, 'staff') ? "(SELECT small FROM shots s WHERE s.clock = c.id AND s.kind = 'in')" : 'NULL'} pic FROM clock c JOIN users u ON u.id = c.uid WHERE c.t_out IS NULL AND c.t_in > ?1 AND u.active = 1 AND (?2 = '[]' OR c.store IN (SELECT value FROM json_each(?2))) ORDER BY c.t_in`).bind(Date.now() - 16 * 36e5, places(url, u)).all();
+      const { results } = await DB.prepare(`SELECT c.uid id, u.name, u.av, c.store, c.t_in "in", c.shift, c.t1, c.t2, ${can(u, 'staff') ? "(SELECT small FROM shots s WHERE s.clock = c.id AND s.kind = 'in')" : 'NULL'} pic FROM clock c JOIN users u ON u.id = c.uid WHERE c.t_out IS NULL AND c.t_in > ?1 AND u.active = 1 AND (?2 = '[]' OR c.store IN (SELECT value FROM json_each(?2))) ORDER BY c.t_in`).bind(Date.now() - 16 * 36e5, places(url, u)).all();
       return json({ staff: results });
     }
     case 'GET /report': {
@@ -778,6 +784,7 @@ async function route(req, env, url, log = {}) {
       if (on && env.PLAN?.stores && (await DB.prepare('SELECT COUNT(*) n FROM stores WHERE active = 1 AND id <> ?').bind(sid).first()).n >= env.PLAN.stores) throw new Stop(402, `Gói đang dùng có tối đa ${env.PLAN.stores} quán. Liên hệ GAMPOS để nâng gói`);
       const was = (await DB.prepare('SELECT name FROM stores WHERE id = ?').bind(sid).first())?.name;
       await DB.prepare('INSERT INTO stores (id, name, address, phone, active, channels, company, printer, paper, ticket, drawer, pkey, open, close, tprinter, tpaper, tkey, web, tlate, tables, pos, net, full, bill, booking, city, depot, partner, grab_id, grab_mid, shopee_id, lease, wifi, wifi_pass) VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12, ?13, ?14, ?15, ?16, ?17, ?18, ?19, ?20, (SELECT COUNT(*) FROM stores), ?21, ?22, ?23, ?24, ?25, ?26, ?27, ?28, ?29, ?30, ?31, ?32, ?33) ON CONFLICT(id) DO UPDATE SET lease = ?31, wifi = ?32, wifi_pass = ?33, grab_id = ?28, grab_mid = ?29, shopee_id = ?30, bill = ?23, booking = ?24, city = ?25, depot = ?26, partner = ?27, name = ?2, address = ?3, phone = ?4, active = ?5, channels = ?6, company = ?7, printer = ?8, paper = ?9, ticket = ?10, drawer = ?11, open = ?13, close = ?14, tprinter = ?15, tpaper = ?16, web = ?18, tlate = ?19, tables = ?20, full = ?22, perr = CASE WHEN net <> ?21 THEN substr(perr, 1, 0) ELSE perr END, net = ?21').bind(sid, name, opt(d.address, 120), opt(d.phone, 20), on, JSON.stringify(chs), company, bit(d.printer), paper, bit(d.ticket), bit(d.drawer), printKey(), open, close, bit(d.tprinter), d.tpaper === '40' ? '40' : '58', printKey(), bit(d.web), d.tlate === '0' || d.tlate === false ? 0 : d.tlate === '2' ? 2 : 1, (() => { const t = Number(d.tables || 0); if (!(Number.isInteger(t) && t >= 0 && t <= 200)) throw bad('Số bàn từ 0 đến 200'); return t; })(), (() => { const v = String(d.net || '').trim(); if (v && !netTarget(v)) throw bad('Địa chỉ máy in Wi‑Fi chưa đúng, ví dụ 113.161.20.5:39100'); return v.toLowerCase(); })(), opt(d.full, 60).trim(), ['qr', 'both'].includes(d.bill) ? d.bill : 'print', bit(d.booking), opt(d.city, 40).trim(), bit(d.depot), bit(d.partner), (() => { const v = opt(d.grab_id, 40).trim(); if (v && !/^[A-Za-z0-9\-]{4,40}$/.test(v)) throw bad('Mã quán Grab dạng 5-C8ATRFJWJCDDAN (lấy từ địa chỉ trang Grab Merchant)'); return v; })(), opt(d.grab_mid, 40).trim(), opt(d.shopee_id, 40).trim(), bit(d.lease), opt(d.wifi, 40).trim(), opt(d.wifi_pass, 40).trim()).run();
+      if (d.geo !== undefined) { const g = String(d.geo || '').trim(), p = g ? geoOf(g) : null; if (g && !p) throw bad('Vị trí quán dạng 10.80123, 106.71456 (chép từ Google Maps)'); await DB.prepare('UPDATE stores SET geo = ?2 WHERE id = ?1').bind(sid, p ? p.join(',') : '').run(); }
       if (d.einv_from !== undefined) { const f = String(d.einv_from || ''); if (f && !/^\d{4}-\d{2}-\d{2}$/.test(f)) throw bad('Ngày bắt đầu hoá đơn điện tử không đúng'); await DB.prepare('UPDATE stores SET einv_from = ?2 WHERE id = ?1').bind(sid, f).run(); }
       if (was === undefined) await DB.prepare("INSERT INTO shifts (id, name, t1, t2, store, need, icon) SELECT lower(hex(randomblob(16))), name, t1, t2, ?1, need, icon FROM shifts WHERE gone = 0 AND store = (SELECT id FROM stores WHERE id <> ?1 ORDER BY pos, name LIMIT 1)").bind(sid).run(); // cửa hàng mới có sẵn các ca của cửa hàng đầu tiên
       // Quán mới có sẵn một tài khoản thu ngân; đổi tên quán thì tên tài khoản đổi theo

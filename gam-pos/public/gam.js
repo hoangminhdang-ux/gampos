@@ -311,7 +311,43 @@ const goTo = (h) => { if (ICON) { setAddr(h); location.reload(); } else location
 // Dòng chuyển màn hình trong menu tài khoản, dùng chung: Trang chủ, rồi Cashier, Bếp, Admin nếu người này được vào (bỏ màn hình đang mở)
 // Bấm tên thương hiệu trên thanh trên cùng: về Trang chủ
 const homeTitle = (el, before = () => {}) => { if (!el) return; el.classList.add('home'); el.title = L('Trang chủ'); el.onclick = () => { before(); goTo(''); }; };
-const spaceLinks = (u, here, before = () => {}) => [[L('Trang chủ'), () => { before(); goTo(''); }, 1], ...[['cashier', 'Cashier'], ['waiter', 'Waiter App'], ['kitchen', L('Bếp')], ['admin', 'Admin'], ['me', 'Staff App']].filter(([k]) => k !== here && spacesFor(u).includes(k)).map(([k, t]) => [t, () => { before(); goTo('#' + k); }])];
+// Chụp ảnh lúc chấm công: mở camera trước. Không mở được thì vẫn chấm công, quản lý thấy là không có ảnh.
+function selfie(pop, changed, must = false) {
+  const v = $('.cam', pop.main), say = $('.cams', pop.main); let stream, on = false;
+  const no = () => { if (on) return; v.hidden = true; say.className = 'cams err'; say.textContent = must ? L('Không mở được camera. Cho phép trình duyệt dùng camera trong cài đặt điện thoại rồi thử lại.') : L('Không mở được camera. Vẫn chấm công được, quản lý sẽ thấy là không có ảnh.'); changed(false); };
+  const late = setTimeout(no, 15000), off = () => { clearTimeout(late); stream?.getTracks().forEach((t) => t.stop()); };
+  (async () => {
+    try {
+      stream = await navigator.mediaDevices.getUserMedia({ video: { facingMode: 'user', width: { ideal: 640 }, height: { ideal: 640 } }, audio: false });
+      if (!pop.el.open || !v.isConnected) return off();
+      v.onloadeddata = () => { clearTimeout(late); on = true; v.hidden = false; say.className = 'cams mut'; say.textContent = L('Ảnh chỉ để chấm công, tự xoá sau 15 ngày.'); changed(true); };
+      v.srcObject = stream; await v.play();
+    } catch { if (!on) { clearTimeout(late); no(); } }
+  })();
+  const at = (n, q) => { const c = document.createElement('canvas'), m = Math.min(v.videoWidth, v.videoHeight); c.width = c.height = n; c.getContext('2d').drawImage(v, (v.videoWidth - m) / 2, (v.videoHeight - m) / 2, m, m, 0, 0, n, n); return c.toDataURL('image/jpeg', q); };
+  return { off, snap: () => (on && v.videoWidth ? { img: at(400, 0.72), small: at(88, 0.7) } : {}) };
+}
+// Bước cuối của chấm công, chung cho Cashier (sau khi nhập PIN) và Staff App: ca hôm nay, camera, giờ OT, nút check in / out. s: trạng thái từ máy chủ, send(d): gửi lên. must: bắt buộc có ảnh
+function clockStep(pop, name, s, cas, send, { must = false, place = '', done } = {}) {
+  const what = s.open ? 'check out' : 'check in'; let ot = s.plan || 0; // phút OT nhân viên tự nhập, mỗi lần bấm một giờ. Có OT thì chọn lý do, Quản lý duyệt sau. Ca hỗ trợ đã xếp thì điền sẵn
+  pop.set(`<p class="c"><b>${esc(name)}</b> · ${s.open ? L('Vào ca lúc {0}', timeOf(s.open)) : L('Chưa vào ca')}</p><p class="c mut">${s.shift ? `${shiftPill(s.shift.name, cas)} <span class="nw">${s.shift.t1}–${s.shift.t2}</span>` : L('Hôm nay chưa được xếp ca')}${place ? ' · ' + esc(place) : ''}</p><video class="cam" playsinline muted hidden></video><p class="cams mut">${L('Đang mở camera…')}</p>`);
+  if (s.open && s.hourly) {
+    pop.main.insertAdjacentHTML('beforeend', `<p class="lab c">${L('Giờ OT hôm nay')}</p>${hourBox()}${s.extra >= 15 ? `<p class="c mut">${L('Bạn đã làm thêm {0} ngoài ca', hm(s.extra))}</p>` : ''}<div id="otw">${chips(L('Lý do tăng ca'), 'why', (s.ot_whys || []).map((w) => [w, L(w)]), [s.why], 1)}</div>`);
+    hourTaps(pop.main, ot, (n) => { ot = n; $('#otw', pop.main).hidden = !n; }); chipTaps(pop.main);
+  }
+  const act = async () => {
+    const why = ot ? picked(pop.main, 'why')[0] : undefined; if (ot && s.ot_whys?.length && !why) throw new Error(L('Chọn lý do tăng ca'));
+    const shot = cam.snap(), r = await send({ act: s.open ? 'out' : 'in', ot, why, ...shot }); cam.off();
+    pop.set(`${shot.img ? `<img class="cam" alt="" src="${shot.img}">` : ''}<p class="c"><b>${esc(name)}</b></p><p class="big">${timeOf(r.out || r.in)}</p><p class="c">${r.out ? L('Đã ra ca · {0}', hm(r.reg)) + (r.claim ? ' · OT ' + oh(r.claim) : '') : L('Đã vào ca')}</p>${r.wait ? `<p class="c mut">${L('OT đang chờ Quản lý duyệt.')}</p>` : ''}`);
+    pop.buttons([{ label: L('Xong'), cls: 'main', act: () => pop.close() }]); done?.(r);
+  };
+  pop.buttons([]);
+  const cam = selfie(pop, (ok) => pop.buttons(ok || !must ? [{ label: ok ? L('Chụp và {0}', what) : L('{0} không có ảnh', what[0].toUpperCase() + what.slice(1)), cls: ok ? 'main' : '', act }] : []), must);
+  return cam;
+}
+// Vị trí điện thoại lúc này: { lat, lng, acc (sai số, mét) }
+const whereAmI = () => new Promise((ok, no) => { if (!navigator.geolocation) return no(new Error(L('Máy này không có định vị'))); navigator.geolocation.getCurrentPosition((p) => ok({ lat: p.coords.latitude, lng: p.coords.longitude, acc: Math.round(p.coords.accuracy) }), (e) => no(new Error(e.code === 1 ? L('Chưa cho phép xem vị trí. Mở cài đặt trình duyệt, cho phép Vị trí rồi thử lại.') : L('Chưa lấy được vị trí, thử lại giúp nhé'))), { enableHighAccuracy: true, timeout: 20000, maximumAge: 15000 }); });
+const spaceLinks = (u, here, before = () => {}) => [...(u.role !== 'store' && spacesFor(u).length > 1 ? [[L('Trang chủ'), () => { before(); goTo(''); }, 1]] : []), ...[['cashier', 'Cashier'], ['waiter', 'Waiter App'], ['kitchen', L('Bếp')], ['admin', 'Admin'], ['me', 'Staff App']].filter(([k]) => k !== here && spacesFor(u).includes(k)).map(([k, t]) => [t, () => { before(); goTo('#' + k); }])];
 // Chrome cho biết vị trí màn hình thứ hai thì mở thẳng ở đó, không thì người dùng tự kéo cửa sổ sang
 async function secondWindow() {
   let at = '';
@@ -348,9 +384,14 @@ const chatQ = (q = '') => (INB.as ? `${q ? q + '&' : '?'}as=${encodeURIComponent
 const CHAT_SVG = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 5h16v11H8l-4 4z"/></svg>';
 const inboxBtn = () => `<button class="btn inb" id="inb" aria-label="${L('Tin nhắn')}" title="${L('Tin nhắn')}">${CHAT_SVG}<i class="cnt num" id="inbn" hidden></i></button>`;
 const chatBtn = (name, uid = '', ref = '') => (name && name !== user?.name ? `<button type="button" class="cb" data-chat="${esc(uid || '')}" data-cname="${esc(name)}" data-ref="${esc(ref)}" aria-label="${L('Nhắn cho {0}', name)}" title="${L('Nhắn cho {0}', name)}">${CHAT_SVG}</button>` : '');
+// Ảnh của mình đổi ở máy khác (hoặc quản lý đổi giùm): cập nhật phiên và nút tên trên máy này
+function syncAv(av) {
+  const s = store.get('session'); if (av === undefined || !s?.user || user?.id !== s.user.id || (s.user.av || '') === av) return;
+  user.av = av; store.set('session', { ...s, user: { ...s.user, av } }); const b = $('#me'), old = b && $('.av, .ini', b); if (old) old.outerHTML = mePic(user);
+}
 async function inboxPoll() {
   if (!$('#inb')) return;
-  try { INB.data = await api('GET', '/chat' + chatQ()); await sysPoll(); const n = INB.data.threads.reduce((a, t) => a + t.unread, 0) + (INB.sys?.red || 0), e = $('#inbn'); if (e) { e.hidden = !n; e.textContent = n > 99 ? '99+' : n; } $('#inb')?.classList.toggle('new', n > 0); /* có tin chưa đọc: nút nhấp nháy chậm tới khi đọc hết */ if (INB.pop) inboxDraw(); } catch {}
+  try { INB.data = await api('GET', '/chat' + chatQ()); syncAv(INB.data.av); await sysPoll(); const n = INB.data.threads.reduce((a, t) => a + t.unread, 0) + (INB.sys?.red || 0), e = $('#inbn'); if (e) { e.hidden = !n; e.textContent = n > 99 ? '99+' : n; } $('#inb')?.classList.toggle('new', n > 0); /* có tin chưa đọc: nút nhấp nháy chậm tới khi đọc hết */ if (INB.pop) inboxDraw(); } catch {}
 }
 // Cuộc "Hệ thống" ghim đầu Tin nhắn, chỉ quản lý (owner) trên trang quản lý: các mục Cần bổ sung / đang hỏng (cùng dữ liệu bong bóng vàng ở Dashboard); bấm một mục thì nhảy tới đúng trang. Đang hỏng (đỏ) tính như tin chưa đọc
 const sysOn = () => !INB.as && user?.role === 'owner' && typeof GAPS === 'function' && typeof goTab === 'function';
@@ -372,7 +413,31 @@ function inboxWire() {
   if (!document.body.dataset.chatwire) { document.body.dataset.chatwire = '1'; document.addEventListener('click', (e) => { const c = e.target.closest('[data-chat]'); if (!c) return; e.preventDefault(); e.stopPropagation(); inboxOpen('', { id: c.dataset.chat, name: c.dataset.cname }, c.dataset.ref); }, true); }
 }
 const AVC = ['#5b7fb8', '#5a9b7a', '#c08a3e', '#b36a7f', '#7f6fb3', '#4e9aa8'];
-const avatar = (name) => { const n = String(name || '?').trim(), h = [...n].reduce((a, c) => a + c.charCodeAt(0), 0), ini = n.split(/\s+/).filter(Boolean).slice(-2).map((w) => w[0]).join('').toUpperCase() || '?'; return `<span class="av" style="background:${AVC[h % AVC.length]}">${esc(ini)}</span>`; };
+const avUrl = (av) => (av ? `/api/avatar/${esc(av)}` : '');
+// Ảnh đại diện, luôn tròn. Chưa có ảnh thì hai chữ viết tắt trên nền màu theo tên
+const avatar = (name, av = '', cls = '') => { const n = String(name || '?').trim(), h = [...n].reduce((a, c) => a + c.charCodeAt(0), 0), ini = n.split(/\s+/).filter(Boolean).slice(-2).map((w) => w[0]).join('').toUpperCase() || '?'; return av ? `<img class="av ${cls}" alt="" loading="lazy" src="${avUrl(av)}">` : `<span class="av ${cls}" style="background:${AVC[h % AVC.length]}">${esc(ini)}</span>`; };
+// Đọc ảnh từ máy, cắt giữa theo khung w×h (mặc định vuông 600px) cho nhẹ
+const squarePic = (f) => fitPic(f, 600, 600);
+async function fitPic(f, w, h) {
+  const u = await new Promise((ok, no) => { const r = new FileReader(); r.onload = () => ok(r.result); r.onerror = no; r.readAsDataURL(f); }), i = new Image();
+  try { i.src = u; await i.decode(); } catch { throw new Error(L('Không đọc được ảnh này, chọn ảnh JPG hoặc PNG')); }
+  const c = document.createElement('canvas'), x = c.getContext('2d'), k = Math.min(i.naturalWidth / w, i.naturalHeight / h), sw = w * k, sh = h * k; c.width = w; c.height = h; x.fillStyle = '#fff'; x.fillRect(0, 0, w, h); x.imageSmoothingQuality = 'high';
+  x.drawImage(i, (i.naturalWidth - sw) / 2, (i.naturalHeight - sh) / 2, sw, sh, 0, 0, w, h); return c.toDataURL('image/jpeg', 0.82);
+}
+// Ô chọn ảnh dùng chung (ảnh món, logo kênh). Ảnh tự cắt vuông. Trả về hàm đọc: undefined là không đổi, '' là xoá, còn lại là ảnh mới
+const picBox = (title, hint) => `<div class="ipic"><button type="button" id="pv" aria-label="${L('Chọn ảnh')}"></button><div><b>${title}</b><span class="mut">${hint}</span><nav><button type="button" class="btn sm" id="pk"></button><button type="button" class="btn sm" id="px">${L('Xoá ảnh')}</button></nav></div><input type="file" id="pf" accept="image/*" hidden></div>`;
+function picWire(root, now, w = 600, h = 600) {
+  let photo; const pf = $('#pf', root), show = () => { const u = photo ?? now; $('#pv', root).innerHTML = u ? `<img alt="" src="${esc(u)}">` : '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 8h3.500L9 5.500h6L16.500 8H20v11H4z"/><circle cx="12" cy="13.200" r="3.200"/></svg>'; $('#pk', root).textContent = u ? L('Đổi ảnh') : L('Chọn ảnh'); $('#px', root).hidden = !u; };
+  show(); $('#pv', root).onclick = $('#pk', root).onclick = () => pf.click(); $('#px', root).onclick = () => { photo = ''; show(); };
+  pf.onchange = async () => { const f = pf.files[0]; pf.value = ''; if (!f) return; try { photo = await fitPic(f, w, h); show(); } catch (e) { toast(e.message, true); } };
+  return () => photo;
+}
+// Tự đổi ảnh đại diện, mở từ menu tên ở góc phải mọi app
+function avatarPop() {
+  const u = store.get('session')?.user || {}; const pop = popup({ title: L('Ảnh đại diện'), body: picBox(L('Ảnh của bạn'), L('Mọi người thấy ảnh này trong Tin nhắn, Danh bạ. Ảnh tự cắt ở giữa cho vừa vòng tròn.')), buttons: [{ label: L('Lưu'), cls: 'main', act: async () => {
+    const p = photo(); if (p === undefined) return pop.close(); const { av } = await api('PUT', '/my/avatar', { photo: p }), s = store.get('session'); store.set('session', { ...s, user: { ...s.user, av } }); pop.close(); location.reload(); } }] });
+  $('.ipic', pop.main).classList.add('rd'); const photo = picWire(pop.main, avUrl(u.av), 320, 320);
+}
 const roleText = (r) => ({ owner: 'Quản lý', manager: 'Quản lý', staff: 'Nhân viên', cashier: 'Thu ngân', accountant: 'Kế toán', kitchen: 'Bếp', waiter: 'Phục vụ', office: 'Văn phòng' })[r] || r || '';
 const chatWhen = (t) => { const d = new Date(t + 7 * 36e5), today = new Date(Date.now() + 7 * 36e5).toISOString().slice(0, 10), s = d.toISOString(); return s.slice(0, 10) === today ? s.slice(11, 16) : `${s.slice(8, 10)}/${s.slice(5, 7)} ${s.slice(11, 16)}`; };
 function inboxOpen(th = '', to = null, ref = '') {
@@ -381,13 +446,14 @@ function inboxOpen(th = '', to = null, ref = '') {
   INB.pop.main.onclick = (e) => { if (e.target.closest('[data-chb]')) chBack(); };
   inboxDraw(); inboxLoad();
 }
+const peerAv = (id) => [...(INB.data?.peers || []), ...(INB.data?.threads || []).map((t) => t.with)].find((x) => x.id === id)?.av || '';
 function inboxDraw() {
   const p = INB.pop; if (!p) return; const d = INB.data || { threads: [], peers: [] }, cl = $('.cl', p.main), cur = INB.th;
   p.el.classList.toggle('one', !!(INB.th || INB.to)); // điện thoại: đang mở một cuộc thì chỉ hiện cuộc đó, nút ‹ về danh sách
   // Hai tab bên trái: Tin nhắn (các cuộc đã có) và Danh bạ (bấm để mở cuộc). Quản lý, văn phòng thấy mọi người; nhân viên quán chỉ thấy quản lý
   INB.tab ||= 'msg'; if (!d.peers.length) INB.tab = 'msg';
   const tabs = d.peers.length ? `<nav class="ctabs">${[['msg', L('Tin nhắn')], ['ppl', L('Danh bạ')]].map(([k, t]) => `<button type="button" data-ct="${k}" class="${k === INB.tab ? 'on' : ''}">${t}</button>`).join('')}</nav>` : '';
-  const item = (x, grouped = false) => `<button class="th ${x.th === cur ? 'on' : ''} ${x.unread ? 'un' : ''}" data-th="${esc(x.th || [INB.data?.me || user.id, x.with.id].sort().join('|'))}" data-id="${esc(x.with.id)}" data-name="${esc(x.with.name)}" data-role="${esc(x.with.role || '')}" data-store="${esc(x.with.store || '')}">${avatar(x.with.name)}<span><b><span class="nm">${esc(x.with.name)}</span></b><small>${grouped ? esc(L(roleText(x.with.role)) || '') : `${esc(x.with.store || L('Văn phòng'))}${x.with.role ? ` · ${esc(L(roleText(x.with.role)))}` : ''}`}</small>${x.last ? `<small class="lst">${x.last.uid === (INB.data?.me || user.id) ? L('Bạn') + ': ' : ''}${esc(x.last.text)}</small>` : ''}</span>${x.last ? `<span><span class="tm">${chatWhen(x.last.at)}</span>${x.unread ? '<i class="dot"></i>' : ''}</span>` : '<span></span>'}</button>`;
+  const item = (x, grouped = false) => `<button class="th ${x.th === cur ? 'on' : ''} ${x.unread ? 'un' : ''}" data-th="${esc(x.th || [INB.data?.me || user.id, x.with.id].sort().join('|'))}" data-id="${esc(x.with.id)}" data-name="${esc(x.with.name)}" data-role="${esc(x.with.role || '')}" data-store="${esc(x.with.store || '')}" data-av="${esc(x.with.av || '')}">${avatar(x.with.name, x.with.av)}<span><b><span class="nm">${esc(x.with.name)}</span></b><small>${grouped ? esc(L(roleText(x.with.role)) || '') : `${esc(x.with.store || L('Văn phòng'))}${x.with.role ? ` · ${esc(L(roleText(x.with.role)))}` : ''}`}</small>${x.last ? `<small class="lst">${x.last.uid === (INB.data?.me || user.id) ? L('Bạn') + ': ' : ''}${esc(x.last.text)}</small>` : ''}</span>${x.last ? `<span><span class="tm">${chatWhen(x.last.at)}</span>${x.unread ? '<i class="dot"></i>' : ''}</span>` : '<span></span>'}</button>`;
   const list = INB.tab === 'ppl'
     ? (() => { const g = new Map(); d.peers.forEach((x) => { const k = x.store || ''; g.set(k, [...(g.get(k) || []), x]); }); const keys = [...g.keys()].sort((a, b) => (b === '') - (a === '') || a.localeCompare(b, 'vi')); return keys.map((k) => `<h4 class="cg">${esc(k || L('Văn phòng'))}</h4>${g.get(k).map((x) => item({ with: x }, true)).join('')}`).join('') || `<p class="mut">${L('Chưa có ai')}</p>`; })() // Danh bạ gom theo quán, Văn phòng xếp đầu
     : `${sysOn() ? sysItem() : ''}${d.threads.map((t) => item(t)).join('')}${d.threads.length || INB.to || sysOn() ? '' : `<p class="mut">${L('Chưa có tin nhắn nào')}</p>`}`;
@@ -395,10 +461,10 @@ function inboxDraw() {
   cl.querySelectorAll('[data-ct]').forEach((b) => (b.onclick = () => { INB.tab = b.dataset.ct; inboxDraw(); }));
   cl.querySelectorAll('[data-sys]').forEach((b) => (b.onclick = () => { INB.th = 'sys'; INB.to = null; INB.ref = ''; inboxDraw(); }));
   if (INB.th === 'sys') { clearInterval(INB.mt); sysDraw(p); return; }
-  cl.querySelectorAll('[data-th]').forEach((b) => (b.onclick = () => { INB.th = b.dataset.th; INB.to = { id: b.dataset.id, name: b.dataset.name, role: b.dataset.role, store: b.dataset.store }; INB.ref = ''; inboxDraw(); inboxLoad(); })); // chọn trong Danh bạ thì vẫn ở Danh bạ; gửi tin xong cuộc mới hiện bên Tin nhắn
+  cl.querySelectorAll('[data-th]').forEach((b) => (b.onclick = () => { INB.th = b.dataset.th; INB.to = { id: b.dataset.id, name: b.dataset.name, role: b.dataset.role, store: b.dataset.store, av: b.dataset.av }; INB.ref = ''; inboxDraw(); inboxLoad(); })); // chọn trong Danh bạ thì vẫn ở Danh bạ; gửi tin xong cuộc mới hiện bên Tin nhắn
   if (!INB.th && !INB.to) { $('.cr', p.main).innerHTML = `<p class="mut ctr">${L('Chọn một cuộc trò chuyện')}</p>`; return; }
   if (!$('.cm', p.main) || $('.cm', p.main).dataset.th !== INB.th) { $('.cr', p.main).innerHTML = `<header class="ch"></header><div class="cm"></div><form class="cf"><textarea rows="1" placeholder="${L('Nhắn tin…')}" aria-label="${L('Tin nhắn')}"></textarea><button class="snd" type="submit" aria-label="${L('Gửi')}" title="${L('Gửi')}"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 12l16-8-5 16-3-6z"/><path d="M12 14l8-10"/></svg></button></form>`; $('.cm', p.main).dataset.th = INB.th; if (!INB.th) $('.cm', p.main).innerHTML = `<p class="mut ctr">${L('Bắt đầu cuộc trò chuyện')}</p>`; }
-  $('.ch', p.main).innerHTML = `${CHBACK()}${avatar(INB.to?.name)}<span><b>${esc(INB.to?.name || '')}</b><small>${esc(INB.to?.store || L('Văn phòng'))}${INB.to?.role ? ' · ' + esc(L(roleText(INB.to.role))) : ''}</small></span>`;
+  $('.ch', p.main).innerHTML = `${CHBACK()}${avatar(INB.to?.name, INB.to?.av ?? peerAv(INB.to?.id))}<span><b>${esc(INB.to?.name || '')}</b><small>${esc(INB.to?.store || L('Văn phòng'))}${INB.to?.role ? ' · ' + esc(L(roleText(INB.to.role))) : ''}</small></span>`;
   const f = $('.cf', p.main), ta = $('textarea', f); if (INB.ref && !ta.value) ta.value = INB.ref + ' ';
   f.onsubmit = async (e) => { e.preventDefault(); const text = ta.value.trim(); if (!text || INB.busy) return; INB.busy = true; try { const r = await api('POST', '/chat' + chatQ(), { to: INB.to?.id || '', name: INB.to?.name || '', text }); INB.th = r.th; INB.to = { ...(INB.to || {}), id: r.with.id, name: r.with.name }; ta.value = ''; INB.ref = ''; await inboxLoad(); inboxPoll(); } catch (x) { toast(x.message, true); } finally { INB.busy = false; } };
   ta.onkeydown = (e) => { if (e.isComposing || e.keyCode === 229) return; if (e.key === 'Enter' && !e.shiftKey) { e.preventDefault(); f.requestSubmit(); } }; // bộ gõ tiếng Việt: Enter lúc đang ghép chữ bắn hai lần, bỏ lần đang ghép
@@ -409,13 +475,15 @@ async function inboxLoad() {
   const draw = async () => { if (!INB.pop || !$('.cm', INB.pop.main)) return; try { const { msgs } = await api('GET', '/chat' + chatQ('?th=' + encodeURIComponent(INB.th))); const box = $('.cm', INB.pop.main), was = box.dataset.th === INB.th ? box.dataset.n : ''; box.dataset.n = msgs.length; box.dataset.th = INB.th; if (was === String(msgs.length) && box.children.length) return; let lastDay = ''; const dayLab = (t) => { const d = new Date(t + 7 * 36e5).toISOString().slice(0, 10), today = new Date(Date.now() + 7 * 36e5).toISOString().slice(0, 10); return d === today ? L('Hôm nay') : `${d.slice(8)}/${d.slice(5, 7)}`; }; box.innerHTML = msgs.length ? msgs.map((m) => { const d = new Date(m.at + 7 * 36e5).toISOString().slice(0, 10), sep = d !== lastDay ? `<span class="day">${dayLab(m.at)}</span>` : ''; lastDay = d; return `${sep}<div class="mg ${m.uid === (INB.data?.me || user.id) ? 'me' : ''}"><p>${esc(m.text)}</p><small>${new Date(m.at + 7 * 36e5).toISOString().slice(11, 16)}</small></div>`; }).join('') : `<p class="mut ctr">${L('Bắt đầu cuộc trò chuyện')}</p>`; box.scrollTop = box.scrollHeight; const t = (INB.data?.threads || []).find((x) => x.th === INB.th); if (t && t.unread) { t.unread = 0; inboxPoll(); } } catch {} };
   await draw(); if (!matchMedia('(max-width: 700px)').matches) $('.cf textarea', p.main)?.focus(); /* điện thoại: đừng tự bật bàn phím */ INB.mt = setInterval(draw, 8000);
 }
-const meBtn = (u, cls = '') => `<button class="btn me ${cls}" id="me" aria-haspopup="menu" aria-expanded="false" aria-label="${esc(u.name)}"><b class="ini" aria-hidden="true">${esc(String(u.name || '?').trim().split(/\s+/).slice(-2).map((w) => w[0]).join('').toUpperCase())}</b><span>${esc(u.name)}</span>${ARROW}</button>`;
+const mePic = (u) => u.av ? avatar(u.name, u.av, "sm") : `<b class="ini" aria-hidden="true">${esc(String(u.name || "?").trim().split(/\s+/).slice(-2).map((w) => w[0]).join("").toUpperCase())}</b>`;
+const meBtn = (u, cls = '') => `<button class="btn me ${cls}" id="me" aria-haspopup="menu" aria-expanded="false" aria-label="${esc(u.name)}">${mePic(u)}<span>${esc(u.name)}</span>${ARROW}</button>`;
 // items: [[chữ, việc cần làm]]. Mục cuối (đăng xuất) có gạch ngăn phía trên.
 function dropMenu(btn, u, items) {
+  if (u.role !== 'cashier') items = [...items.slice(0, -1), [L('Đổi ảnh đại diện'), avatarPop], items.at(-1)]; // máy thu ngân dùng chung thì không có ảnh
   if ($('.drop')) return $('.drop').off();
   const d = document.createElement('div'), r = btn.getBoundingClientRect(), left = r.left + r.width / 2 < innerWidth / 2;
   d.className = 'drop'; d.style.cssText = `top:${r.bottom + 8}px;${left ? `left:${Math.max(8, r.left)}px` : `right:${Math.max(8, document.documentElement.clientWidth - r.right)}px`}`;
-  d.innerHTML = `<p><b>${esc(u.name)}</b>${u.role === 'cashier' || !u.role_name ? '' : `<span class="mut">${esc(L(u.role_name))}</span>`}</p><div role="menu">${items.map(([t, , sep], i) => `<button role="menuitem" data-m="${i}"${sep ? ' class="sep"' : ''}>${t}</button>`).join('')}</div>`;
+  d.innerHTML = `<p class="${u.role === 'cashier' ? '' : 'wav'}">${u.role === 'cashier' ? '' : avatar(u.name, u.av)}<b>${esc(u.name)}</b>${u.role === 'cashier' || !u.role_name ? '' : `<span class="mut">${esc(L(u.role_name))}</span>`}</p><div role="menu">${items.map(([t, , sep], i) => `<button role="menuitem" data-m="${i}"${sep ? ' class="sep"' : ''}>${t}</button>`).join('')}</div>`;
   // Lớp trong suốt phía sau: bấm ra ngoài chỉ đóng menu, không trúng món hay nút bên dưới
   const back = document.createElement('div'); back.className = 'dropbg'; back.onclick = () => d.off();
   const key = (e) => {

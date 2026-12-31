@@ -609,22 +609,6 @@ function checkout() {
   paint();
 }
 // Check in: nhân viên chọn tên, nhập PIN, rồi check in hoặc check out. Giờ lấy theo máy chủ nên cần có mạng.
-// Bước 3 của Check in: mở camera trước. Không mở được thì vẫn chấm công, quản lý thấy là không có ảnh.
-function selfie(pop, changed) {
-  const v = $('.cam', pop.main), say = $('.cams', pop.main); let stream, on = false;
-  const no = () => { if (on) return; v.hidden = true; say.className = 'cams err'; say.textContent = L('Không mở được camera. Vẫn chấm công được, quản lý sẽ thấy là không có ảnh.'); changed(false); };
-  const late = setTimeout(no, 15000), off = () => { clearTimeout(late); stream?.getTracks().forEach((t) => t.stop()); };
-  (async () => {
-    try {
-      stream = await navigator.mediaDevices.getUserMedia({ video: { facingMode: 'user', width: { ideal: 640 }, height: { ideal: 640 } }, audio: false });
-      if (!pop.el.open || !v.isConnected) return off();
-      v.onloadeddata = () => { clearTimeout(late); on = true; v.hidden = false; say.className = 'cams mut'; say.textContent = L('Ảnh chỉ để chấm công, tự xoá sau 15 ngày.'); changed(true); };
-      v.srcObject = stream; await v.play();
-    } catch { if (!on) { clearTimeout(late); no(); } }
-  })();
-  const at = (n, q) => { const c = document.createElement('canvas'), m = Math.min(v.videoWidth, v.videoHeight); c.width = c.height = n; c.getContext('2d').drawImage(v, (v.videoWidth - m) / 2, (v.videoHeight - m) / 2, m, m, 0, 0, n, n); return c.toDataURL('image/jpeg', q); };
-  return { off, snap: () => (on && v.videoWidth ? { img: at(400, 0.72), small: at(88, 0.7) } : {}) };
-}
 // Số nhân viên đang trong ca ở quán này, trên nút Check in
 function duty(n) { const b = $('#punch'); if (!b || n == null) return; b.innerHTML = `Check in${n ? ` <i class="cnt num">${n}</i>` : ''}`; b.setAttribute('aria-label', n ? `Check in, ${L('{0} người đang trong ca', n)}` : 'Check in'); }
 async function punch() {
@@ -647,22 +631,7 @@ async function punch() {
   const name1 = (t) => ($('header h2', pop.el).textContent = t);
   const ask = (u, forOt) => (name1(forOt ? L('Kế hoạch tăng ca') : title), pinPad(pop.main, u.name, async (pin) => {
     const s = await api('POST', '/punch', { id: u.id, pin }); if (forOt && s.open) return askOt(u, pin, s);
-    const shift = s.shift ? `<p class="c mut">${badge(s.shift)}</p>` : `<p class="c mut">${L('Hôm nay chưa được xếp ca')}</p>`;
-    pop.set(`<p class="c"><b>${esc(u.name)}</b> · ${s.open ? L('Vào ca lúc {0}', timeOf(s.open)) : L('Chưa vào ca')}</p>${shift}<video class="cam" playsinline muted hidden></video><p class="cams mut">${L('Đang mở camera…')}</p>`);
-    let ot = s.plan || 0; // phút OT nhân viên tự nhập, mỗi lần bấm một giờ. Có OT thì chọn lý do, Quản lý duyệt sau. Ca hỗ trợ đã xếp thì điền sẵn
-    if (s.open && s.hourly) {
-      pop.main.insertAdjacentHTML('beforeend', `<p class="lab c">${L('Giờ OT hôm nay')}</p>${hourBox()}${s.extra >= 15 ? `<p class="c mut">${L('Bạn đã làm thêm {0} ngoài ca', hm(s.extra))}</p>` : ''}<div id="otw">${chips(L('Lý do tăng ca'), 'why', (s.ot_whys || []).map((w) => [w, L(w)]), [s.why], 1)}</div>`);
-      hourTaps(pop.main, ot, (n) => { ot = n; $('#otw', pop.main).hidden = !n; }); chipTaps(pop.main);
-    }
-    const what = s.open ? 'check out' : 'check in';
-    const ready = (ok) => pop.buttons([{ label: ok ? L('Chụp và {0}', what) : L('{0} không có ảnh', what[0].toUpperCase() + what.slice(1)), cls: ok ? 'main' : '', act: async () => {
-      const why = ot ? picked(pop.main, 'why')[0] : undefined; if (ot && s.ot_whys?.length && !why) throw new Error(L('Chọn lý do tăng ca'));
-      const shot = cam.snap();
-      const r = await api('POST', '/punch', { id: u.id, pin, act: s.open ? 'out' : 'in', ot, why, store: here, ...shot }); cam.off();  duty(users.filter((x) => (x.id === u.id ? !r.out : x.last && !x.last.out && x.last.store === here)).length);
-      pop.set(`${shot.img ? `<img class="cam" alt="" src="${shot.img}">` : ''}<p class="c"><b>${esc(u.name)}</b></p><p class="big">${timeOf(r.out || r.in)}</p><p class="c">${r.out ? L('Đã ra ca · {0}', hm(r.reg)) + (r.claim ? ' · OT ' + oh(r.claim) : '') : L('Đã vào ca')}</p>${r.wait ? `<p class="c mut">${L('OT đang chờ Quản lý duyệt.')}</p>` : ''}`);
-      pop.buttons([{ label: L('Xong'), cls: 'main', act: () => pop.close() }]);
-    } }]);
-    pop.buttons([]); cam = selfie(pop, ready);
+    cam = clockStep(pop, u.name, s, cas, async (d) => { const r = await api('POST', '/punch', { id: u.id, pin, store: here, ...d }); duty(users.filter((x) => (x.id === u.id ? !r.out : x.last && !x.last.out && x.last.store === here)).length); return r; });
   }, pick));
   // Đã làm bao lâu từ lúc vào ca, tự chạy khi danh sách đang mở
   const since = (t) => hm(Math.max(0, Math.floor((Date.now() - t) / 6e4)));
@@ -675,7 +644,7 @@ async function punch() {
     const note = (u) => (!u.last ? '' : u.last.out ? L('Đã ra ca {0}', timeOf(u.last.out)) : u.last.store === here ? '' : L('Đang trong ca ở {0}', stores.find((s) => s.id === u.last.store)?.name || ''));
     // Ca của lần vào ca này, chưa vào thì là ca được xếp hôm nay
     const ca = (u) => { const l = on.includes(u) ? (u.last.shift ? [{ name: u.last.shift, ...u.last }] : []) : u.plan || []; return l.length ? l.map(badge).join('<br>') : esc(shiftText()); };
-    const list = (t, l) => (l.length ? `<p class="lab">${t}</p><div class="list">${l.map((u) => { const i = users.indexOf(u), here1 = on.includes(u), tag = here1 ? 'div' : 'button'; return `<${tag} class="row ckr" ${here1 ? '' : `data-i="${i}"`}>${face(u.name, on.includes(u) && u.last.pic)}<span class="g"><b>${esc(u.name)}</b><br><span class="mut">${ca(u)}</span>${on.includes(u) ? `<br><span class="onn num">${L('Vào {0}', timeOf(u.last.in))} · <span data-since="${u.last.in}">${since(u.last.in)}</span></span>` : note(u) ? `<br><span class="mut">${esc(note(u))}</span>` : ''}</span>${here1 ? `<span class="gos"><button class="btn go1 out" data-i="${i}">Check out</button><button class="btn go1 ot1" data-oti="${i}" ${past(u) ? '' : 'hidden'}>${L('Tăng ca')}${u.last.claim > 0 ? ' ' + oh(u.last.ot || u.last.claim) : ''}</button></span>` : '<span class="btn go1">Check in</span>'}</${tag}>`; }).join('')}</div>` : '');
+    const list = (t, l) => (l.length ? `<p class="lab">${t}</p><div class="list">${l.map((u) => { const i = users.indexOf(u), here1 = on.includes(u), tag = here1 ? 'div' : 'button'; return `<${tag} class="row ckr" ${here1 ? '' : `data-i="${i}"`}>${face(u.name, avUrl(u.av) || (on.includes(u) && u.last.pic))}<span class="g"><b>${esc(u.name)}</b><br><span class="mut">${ca(u)}</span>${on.includes(u) ? `<br><span class="onn num">${L('Vào {0}', timeOf(u.last.in))} · <span data-since="${u.last.in}">${since(u.last.in)}</span></span>` : note(u) ? `<br><span class="mut">${esc(note(u))}</span>` : ''}</span>${here1 ? `<span class="gos"><button class="btn go1 out" data-i="${i}">Check out</button><button class="btn go1 ot1" data-oti="${i}" ${past(u) ? '' : 'hidden'}>${L('Tăng ca')}${u.last.claim > 0 ? ' ' + oh(u.last.ot || u.last.claim) : ''}</button></span>` : '<span class="btn go1">Check in</span>'}</${tag}>`; }).join('')}</div>` : '');
     pop.buttons([]); pop.set(users.length ? list(L('Đang trong ca · {0}', on.length), on) + list(L('Chưa vào ca'), off) : `<div class="empty">${L('Chưa có nhân viên ở cửa hàng này. Thêm ở trang Admin.')}</div>`); duty(on.length);
     pop.main.querySelectorAll('[data-i]').forEach((b) => (b.onclick = () => ask(users[b.dataset.i])));
     pop.main.querySelectorAll('[data-oti]').forEach((b) => (b.onclick = () => ask(users[b.dataset.oti], true)));

@@ -287,3 +287,5 @@
 -- 2026-12-31 bản ad683dca: Màn hình khách trình bày như phiếu thanh toán (không đổi database)
 -- 31/12/2026: bản e789535c (web 7b2648ba): rà ngôn ngữ, tin nhắn điện thoại, đơn Mobile, thông tin dưới bill. Không đổi database
 -- 31/12/2026: bản 3e8b36d5: gộp dòng thông tin dưới bill. Không đổi database
+-- 31/12/2026: đọc MePOS 31/12 tới 14:40 (162 bill); 2 bill trùng GAMPOS ở NGT (DEC31-26-0049, 0050) vào trash. Bookmark trước 000001c3-00000378-00005152-069992730e94b2e21abb20fe7b89915d
+-- 31/12/2026 bản 77595703: migration 0109 (users.av), 0110 (stores.geo, clock.geo_in/geo_out). Chấm công trên Staff App (vị trí + ảnh), nhân viên quán vào thẳng Staff App, ảnh đại diện, sửa Staff App trắng trang (trùng tên wide). Bookmark trước 000001c3-0000047a-00005152-08fa2e5d943aca2003b94c24c654a3f7

@@ -1,0 +1,11 @@
+// Mỗi app nạp nhiều file script chung một phạm vi: trùng tên const/let ở cấp ngoài cùng là cả app trắng trang. Chạy: node tests/names.mjs
+import fs from 'fs'; import { createRequire } from 'module';
+const root = new URL('..', import.meta.url).pathname, req = createRequire(root), acorn = (() => { for (const p of ['acorn', '/root/cf/i18n/node_modules/acorn']) try { return req(p); } catch {} throw new Error('npm i acorn'); })();
+const html = fs.readFileSync(root + 'public/index.html', 'utf8'), base = ['lang.js', 'gam.js', 'appbridge.js'], names = {};
+const ids = (p) => (p.type === 'Identifier' ? [p.name] : p.type === 'ObjectPattern' ? p.properties.flatMap((x) => ids(x.value || x.argument)) : p.type === 'ArrayPattern' ? p.elements.filter(Boolean).flatMap(ids) : p.type === 'AssignmentPattern' ? ids(p.left) : p.type === 'RestElement' ? ids(p.argument) : []);
+const top = (src) => { const lex = [], fn = []; for (const n of acorn.parse(src, { ecmaVersion: 'latest' }).body) { if (n.type === 'VariableDeclaration') (n.kind === 'var' ? fn : lex).push(...n.declarations.flatMap((d) => ids(d.id))); else if (n.type === 'ClassDeclaration') lex.push(n.id.name); else if (n.type === 'FunctionDeclaration') fn.push(n.id.name); } return { lex, fn }; };
+const of = (f) => (names[f] ||= top(fs.readFileSync(root + (f === 'shop.js' ? 'shop/' : 'public/') + f, 'utf8')));
+const inline = [...html.matchAll(/<script>([\s\S]*?)<\/script>/g)].map((m) => m[1]); inline.forEach((s, i) => { try { names['index.html#' + i] = top(s); } catch {} });
+const apps = Object.fromEntries([...html.matchAll(/^\s*(\w+): \['[^']*', '[^']*', \[([^\]]*)\]\]/gm)].map((m) => [m[1], [...m[2].matchAll(/'([^']+\.js)'/g)].map((x) => x[1])])); let bad = 0;
+for (const [app, l] of Object.entries({ ...apps, khach: ['promo.js', 'qrcode.js', 'shop.js'] })) { const seen = new Map(); for (const f of [...base.filter((b) => app !== 'khach' || b !== 'appbridge.js'), ...(app === 'khach' ? [] : Object.keys(names).filter((x) => x.startsWith('index.html'))), ...l]) { const t = of(f); for (const n of [...new Set([...t.lex, ...t.fn])]) { const w = seen.get(n), lex = t.lex.includes(n); if (w && (lex || w.lex)) { bad++; console.log(`${app}: "${n}" có ở cả ${w.f} và ${f}`); } else seen.set(n, { f, lex }); } } }
+console.log(Object.keys(apps).length + 1, 'app,', bad, 'tên trùng'); process.exitCode = bad ? 1 : 0;

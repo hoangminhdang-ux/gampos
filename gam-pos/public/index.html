@@ -74,12 +74,12 @@ async function open1() {
   if (phoneFrame()) return;
   const s = store.get('session'); space = '';
   if (!s) {
-    signIn(home(''), () => { if (spaceOf() !== 'waiter') setAddr(''); open1(); }); // đăng nhập xong luôn ở màn hình chính, kể cả khi mở từ địa chỉ của Cashier hay Admin. Riêng Waiter App (#waiter) thì vào thẳng, nhân viên phục vụ không phải chọn
+    signIn(home(''), () => { if (!['waiter', 'me'].includes(spaceOf())) setAddr(''); open1(); }); // đăng nhập xong ở màn hình chính, kể cả khi mở từ địa chỉ của Cashier hay Admin. Waiter App (#waiter) và Staff App (#me) thì vào thẳng
     return;
   }
   const mine = spacesFor(s.user), want = spaceOf();
-  space = mine.includes(want) ? want : '';
-  if (space) return run();
+  space = mine.includes(want) ? want : s.user.role === 'store' ? 'me' : mine.length === 1 ? mine[0] : ''; // nhân viên quán vào thẳng Staff App, ai chỉ có một nơi làm việc cũng vào thẳng, khỏi chọn
+  if (space) { if (space !== want) setAddr('#' + space); return run(); }
   if (want) setAddr('');
   home(`<h2>${L('Chào {0}', esc(s.user.name))}</h2><p>${L('Chọn nơi làm việc')}</p><nav class="pick${mine.filter((k) => SPACES[k]?.[1]).length > 3 ? ' many' : ''}">${Object.entries(SPACES).filter(([k, x]) => x[1] && mine.includes(k)).map(([k, [t, d]]) => `<a href="#${k}"><b>${L(t)}</b><span>${L(d)}</span></a>`).join('')}${mine.some((k) => SPACES[k]?.[1]) ? '' : `<p>${L('Tài khoản này chưa có quyền vào phần nào, nhờ Quản lý kiểm tra.')}</p>`}</nav><button class="btn wide" id="out">${L('Đăng xuất')}</button>`);
   $('#out').onclick = () => { if (Object.keys(localStorage).some((k) => k.startsWith('gam_q_'))) return toast(L('Còn đơn chưa gửi lên. Mở Cashier khi có mạng rồi hãy đăng xuất.'), true); logout(); };

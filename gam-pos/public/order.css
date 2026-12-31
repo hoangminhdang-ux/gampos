@@ -28,10 +28,10 @@
 .toast{bottom:100px}.top .btn{white-space:nowrap}.pay{min-height:77px;display:flex;flex-direction:column;justify-content:center}.do{display:flex;gap:10px;padding:10px 16px var(--bot);background:var(--card);border-top:1px solid var(--line)}.do i{flex:1}.do .btn{min-height:56px;padding:0 16px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}#who,#disc{max-width:180px}.do .main{min-width:170px;font-size:18px}
 .cut{display:flex;gap:12px;margin-bottom:6px}.cut span:first-child{flex:1}
 .tot small{margin-left:4px;font-size:15px;font-weight:400;color:var(--mut)}.tot{display:flex;justify-content:space-between;font-size:20px;font-weight:700}
-p.big{font-size:32px;font-weight:700;text-align:center;margin:4px 0 14px}
+
 .qr{display:block;width:min(280px,100%);margin:0 auto 8px}
 .c{text-align:center}
-.cam{display:block;width:min(300px,64vw,40vh);aspect-ratio:1;margin:12px auto;border-radius:24px;object-fit:cover;background:var(--fill);transform:scaleX(-1)}.cam[hidden]{display:none}.cams{text-align:center;font-size:14px}
+
 .warn{color:var(--bad);font-weight:600}
 .top h1{flex:0 1 auto}.top .warn{flex:1;text-align:right}.tabs{flex:none}
 .hist{display:none;flex:1;min-height:0;grid-template-columns:var(--left) minmax(0,1fr) minmax(0,1.15fr)}.past .hist{display:grid}.past .work,.past .find{display:none}
@@ -89,7 +89,7 @@ dialog{border-radius:22px}.pop .x{width:34px;height:34px;margin-right:8px;border
 /* Nút Check in: số người đang trong ca */
 .cnt{display:inline-grid;place-items:center;min-width:24px;height:24px;margin-left:6px;padding:0 6px;border-radius:12px;background:var(--go);color:#fff;font-style:normal;font-size:14px;font-weight:700}
 @media(max-width:640px){.top{gap:8px}.top .find{flex:1 1 60px;min-width:60px}.cnt{margin-left:4px;min-width:22px;height:22px}.top .tr .btn{padding:0 10px}}
-.pop main:has(.otq) .cam{width:200px;height:200px}
+
 .np{gap:8px;margin:-4px 0 16px}.np button{height:52px;border:0;background:var(--fill)}.np button:active{background:#d6d6dc}
 .item{position:relative}.inc{display:grid;place-items:center;min-width:28px;height:28px;padding:0 7px;border-radius:14px;background:var(--go);color:#fff;font-size:15px;font-weight:700;line-height:1}.inc:empty{display:none}
 @media(min-width:641px){.item .inc{position:absolute;right:10px;bottom:10px}}

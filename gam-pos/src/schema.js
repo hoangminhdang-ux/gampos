@@ -696,5 +696,19 @@ export const LATER = [
 "ALTER TABLE stores ADD COLUMN einv_from TEXT NOT NULL DEFAULT ''",
 "UPDATE roles SET perms = json_insert(perms, '$[#]', 'einv') WHERE id = 'accounting' AND perms NOT LIKE '%\"einv\"%'"
 ]
+],
+[
+109,
+[
+"ALTER TABLE users ADD COLUMN av TEXT NOT NULL DEFAULT ''"
+]
+],
+[
+110,
+[
+"ALTER TABLE stores ADD COLUMN geo TEXT NOT NULL DEFAULT ''",
+"ALTER TABLE clock ADD COLUMN geo_in INTEGER",
+"ALTER TABLE clock ADD COLUMN geo_out INTEGER"
+]
 ]
 ];
