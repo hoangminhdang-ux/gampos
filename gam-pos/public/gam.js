@@ -916,8 +916,8 @@ const V_SIZE = { lon: 'L', to: 'L', l: 'L', large: 'L', big: 'L', nho: 'M', vua:
 const V_FOREIGN = {
   'almondica latte': 'almondicalatte anmondicalatte amondicalate aomondicalate',
   almondica: 'almondica amondica anmondica aomondica ormondica anmandica amandica olmondica',
-  romandica: 'romandica romantica lomandica romondica dromandica',
-  'almond latte': 'almondlatte ormondlatte amonlatte anmonlate anmanlate amanlate ormonlate omonlate aomonlate anhmonlate anmonlatde almonladi amonlacte haimonlatte anmuonlate amunlate armandlatte allmonlatte anmonletter elmonlatte onmonlate ngomonlate emmonlate',
+  romandica: 'romandica romang roman romantica lomandica romondica dromandica',
+  'almond latte': 'almondlatte omunglate omunlate omailate ongmunglate ormondlatte amonlatte anmonlate anmanlate amanlate ormonlate omonlate aomonlate anhmonlate anmonlatde almonladi amonlacte haimonlatte anmuonlate amunlate armandlatte allmonlatte anmonletter elmonlatte onmonlate ngomonlate emmonlate',
   'matcha macchiato': 'matchamacchiato matchamakiato matchamachiato matramakiato machamakiato',
   'coco matcha': 'cocomatcha cocomatra cocomacha cocomatxa kokomatcha',
   'choco bac ha': 'chocobacha socobacha trocobacha xocobacha docobacha chococolabacha socolabacha chocolatebacha',
@@ -937,8 +937,10 @@ const V_FOREIGN = {
 const vSound = (w) => w.replace(/ph/g, 'f').replace(/gh?|qu|ck|[cqk](?!h)/g, 'k').replace(/ch|tr/g, 'c').replace(/[sx]h?/g, 's').replace(/d|gi|z/g, 'd').replace(/w|oa|ua/g, 'o').replace(/y/g, 'i').replace(/h/g, '').replace(/(.)\1+/g, '$1');
 function vLev(a, b, max) { if (Math.abs(a.length - b.length) > max) return 99; let row = [...Array(b.length + 1).keys()]; for (let i = 1; i <= a.length; i++) { let prev = row[0]; row[0] = i; for (let j = 1; j <= b.length; j++) { const t = row[j]; row[j] = Math.min(row[j] + 1, row[j - 1] + 1, prev + (a[i - 1] === b[j - 1] ? 0 : 1)); prev = t; } } return row[b.length]; }
 const V_KEYS = Object.entries(V_FOREIGN).flatMap(([to, l]) => [...new Set(l.split(' ').map(vSound))].map((k) => [to, k]));
+// "Almond Latte (Ro)": chữ Ro bị nghe thành roll, row, rose...
+const vRo = (t) => t.replace(/(^|[\s,.])(?:r[ôồổỗộố]\s*(?:bu|bút|búp|bớt|bus|bư)\s*(?:x|s)?(?:ta|tà|tá|xa|sa|a)|ro\s?busta|robustar?|r[oôồổỗộố]|rolls?|rols?|row|rows|rose|rode|role|roe|raw|rod|rob|rau|rốp)(?=$|[\s,.])(?!\s+m[aaăâàảãáạầẩẫấậeê]n)/giu, '$1robusta');
 function vForeign(text) {
-  const ws = String(text || '').normalize('NFC').split(/\s+/).filter(Boolean), pl = ws.map((w) => vPlain(w.toLowerCase()).replace(/[^a-z]/g, '')), out = [];
+  const ws = vRo(String(text || '').normalize('NFC')).split(/\s+/).filter(Boolean), pl = ws.map((w) => vPlain(w.toLowerCase()).replace(/[^a-z]/g, '')), out = [];
   const at = (i) => { // cách ghép khớp nhất bắt đầu từ chữ thứ i; khớp như nhau thì lấy cụm dài hơn
     let hit = null;
     for (let n = Math.min(7, ws.length - i); n > 0; n--) {
@@ -956,8 +958,8 @@ function vForeign(text) {
 const vPlain = (s) => s.normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/đ/g, 'd');
 function vWords(text, menu) {
   const out = [];
-  for (let r of (menu ? String(text || '') : vForeign(text)).toLowerCase().normalize('NFC').replace(/\([^)]*\d[^)]*\)/g, menu ? ' ' : '$&').replace(/(\d)(?=\p{L})/gu, '$1 ').split(/[^\p{L}\d]+/u)) {
-    if (!r) continue; if (!menu && r === 'nắm') r = 'nóng'; const n = menu ? null : /^\d+$/.test(r) ? +r : V_NUM[r] ?? null, last = out.at(-1);
+  for (let r of (menu ? String(text || '') : vForeign(text)).toLowerCase().normalize('NFC').replace(/\([^)]*\d[^)]*\)/g, menu ? ' ' : '$&').replace(/(?<!ꓫ\d*)(\d)(?=\p{L})/gu, '$1 ').split(/[^\p{L}\d]+/u)) {
+    if (!r) continue; if (!menu && r.startsWith(V_MARK)) { out.push({ r, p: r, mark: +r.slice(1) }); continue; } if (!menu && r === 'nắm') r = 'nóng'; const n = menu ? null : /^\d+$/.test(r) ? +r : V_NUM[r] ?? null, last = out.at(-1);
     if (!menu && r === 'mươi' && last?.n) { last.n *= 10; continue; }
     if (n != null) { if (last?.n && last.n % 10 === 0 && n < 10 && !/\d/.test(r + last.r)) last.n += n; else out.push({ r, n }); continue; }
     if (!menu && V_SKIP.has(r)) { out.push({ r, skip: true }); continue; }
@@ -974,17 +976,42 @@ function vEq(a, b) {
 }
 // items: [{id, name, price, sizes, tops, rank}]; last: món vừa đọc ở câu trước, để "size lớn nha" nói sau vẫn hiểu là của món đó.
 // Trả về { rows: [{item, size, sized, qty, num, tops, note, alts, sure, rm, swap, more}], miss, odd (món lạ thật sự), ctx (thêm cho món trước), carry (số đọc dở) }
-function voiceParse(text, items, last = null) {
+// Cách gọi đã dạy trong Admin: thấy đúng cụm chữ đó thì là món đó, xét trước mọi cách so khác. Cụm từ hai chữ trở lên thì không cần đúng dấu. Trả về câu đã thay cụm đó bằng ký hiệu riêng
+const V_MARK = 'ꓫ', vTopsOf = (items) => [...new Map(items.flatMap((i) => i.tops || []).filter((t) => t.says?.length).map((t) => [t.id, t])).values()]; // topping, lựa chọn cũng dạy được như món
+const V_LIB = new WeakMap();
+function vTaught(text, items) {
+  let lib = V_LIB.get(items); if (!lib) { const own = [...items, ...vTopsOf(items)]; lib = { all: own.flatMap((it, i) => [...(it.says || []), i < items.length ? { name: it.name } : null].filter(Boolean).map((s) => ({ i, it, top: i >= items.length, s, name: !!s.name, w: (s.name || s).toLowerCase().normalize('NFC').split(/[^\p{L}\d]+/u).filter(Boolean) })).map((x) => ({ ...x, p: x.w.map(vPlain) }))).filter((x) => x.w.length).sort((a, b) => b.w.length - a.w.length) }; V_LIB.set(items, lib); }
+  if (lib.all.every((x) => x.name)) return text;
+  // Cách gọi mà máy vốn đã hiểu đúng thì để phần so tên lo, vì nó còn xét cả chữ đứng sau ("cà phê sữa" rồi "dừa"). Chỉ cách gọi máy hiểu sai hoặc không hiểu mới thay thẳng
+  const need = (x) => x.need ??= x.top ? vOptOf(x.s) !== (vOptOf(x.it.name) || 0) && vPlain(x.s) !== vPlain(x.it.name.toLowerCase()) : !((r) => r.rows.length === 1 && r.rows[0].item === x.it && r.rows[0].sure && !r.miss.length && !r.rows[0].note && !r.rows[0].tops.length)(vParse0(x.s, items));
+  const ws = String(text || '').normalize('NFC').split(/\s+/).filter(Boolean), cl = ws.map((w) => w.toLowerCase().replace(/[^\p{L}\d]/gu, '')), pl = cl.map(vPlain), out = [];
+  // Ở mỗi vị trí lấy cụm dài nhất (kể cả tên món), nên "trà sữa" không cắt ngang "trà sữa sen"; dài bằng nhau thì cụm đúng dấu thắng. Cụm máy vốn hiểu thì để nguyên chữ
+  for (let i = 0; i < ws.length; i++) {
+    let h = null, ex = false; for (const x of lib.all) { if (h && x.w.length < h.w.length) break; const e = x.w.every((w, k) => cl[i + k] === w); if (e ? !ex : !h && x.w.length > 1 && x.p.every((w, k) => pl[i + k] === w)) { h = x; ex = e; } }
+    if (!h) out.push(ws[i]); else { if (!h.name && need(h)) out.push(V_MARK + h.i + (/[,.;]$/.test(ws[i + h.w.length - 1]) ? ',' : '')); else out.push(...ws.slice(i, i + h.w.length)); i += h.w.length - 1; }
+  }
+  return out.join(' ');
+}
+// Rút cách gọi từ câu vừa đọc: bỏ số lượng, size, chữ đệm và lựa chọn ở hai đầu ("một ly ô môn lát tê ít đá nha" còn "ô môn lát tê")
+function voiceAlias(text) {
+  let w = String(text || '').toLowerCase().normalize('NFC').replace(/[^\p{L}\d\s]/gu, ' ').split(/\s+/).filter(Boolean); const soft = (x) => V_SKIP.has(x) || V_NUM[x] != null || /^\d+$/.test(x) || x === 'size';
+  for (let go = true; go && w.length > 1; ) { go = false; if (soft(w[0])) { w.shift(); go = true; } else if (soft(w.at(-1)) || (w.at(-2) === 'size')) { w.pop(); go = true; } else for (const o of V_OPTS) for (const t of o.say) if (!go && t.length > 1 && w.length > t.length && t.every((y, k) => vPlain(w[w.length - t.length + k]) === y)) { w = w.slice(0, -t.length); go = true; } if (!go && w.length > 2 && ['nóng', 'nắm'].includes(w.at(-1))) { w.pop(); go = true; } }
+  return w.join(' ').slice(0, 60);
+}
+const voiceParse = (text, items, last = null) => vParse0(vTaught(text, items), items, last);
+function vParse0(text, items, last = null) {
   const ws = vWords(text), list = items.map((it) => ({ it, t: vWords(it.name, true).map((w) => w.p).filter(Boolean) })), ev = [], miss = [], odd = [], ctx = last ? { it: last, ctx: true, tops: [], note: [] } : null; let bad = [], i = 0, rm = '', more = false; if (ctx) ev.push(ctx);
   const q = (k) => ws[k]?.p ?? (ws[k]?.n == null && ws[k] ? vPlain(ws[k].r) : ws[k]?.r === 'một' ? 'mot' : undefined), runAt = (k) => Math.max(0, ...list.map((x) => { let b = 0; for (let s = 0; s < x.t.length; s++) { let c = 0; while (ws[k + c]?.p && vEq(ws[k + c].p, x.t[s + c])) c++; b = Math.max(b, c); } return b; }));
   let pend = [], pkind = null; // lựa chọn nói trước tên món
-  const giveOpt = (h, o) => { const t = (h.it.tops || []).find((a) => vOptOf(a.name) === o); if (t) h.tops = vAddTop(h.tops, t); else if (!o.paid) { if (!h.note.includes(o.name)) h.note.push(o.name); } else { const m = `${h.it.name} ${o.name.toLowerCase()}`; miss.push(m); odd.push(m); } };
+  const giveOpt = (h, o) => { const t = (h.it.tops || []).find((a) => (o.tid ? a.id === o.tid : vOptOf(a.name) === o)); if (t) h.tops = vAddTop(h.tops, t); else if (!o.paid) { if (!h.note.includes(o.name)) h.note.push(o.name); } else { const m = `${h.it.name} ${o.name.toLowerCase()}`; miss.push(m); odd.push(m); } };
   const kindOf = (h, kind) => { const own = new Set(kind.flat()), base = vWords(h.it.name, true).map((w) => w.p).filter((w) => w && !own.has(w) && w !== 'hat'), ok = list.filter((x) => x.it !== h.it && kind.some((k) => k.every((w) => x.t.includes(w))) && base.every((w) => x.t.includes(w))).sort((a, b) => a.t.length - b.t.length)[0]; return ok?.it || null; };
   const giveKind = (h, kind) => { if (kind.some((k) => k.every((w) => vWords(h.it.name, true).some((x) => x.p === w)))) return; const to = kindOf(h, kind); if (!to) { const m = h.it.name + (kind === V_KIND[0] ? ' sữa hạt' : kind === V_KIND[1] ? ' robusta' : ' premium'); miss.push(m); odd.push(m); return; } h.it = to; h.to = to; h.sure = true; h.peers = []; h.alts = []; h.tops = h.tops.filter((t) => (to.tops || []).some((x) => x.id === t.id)); };
   const flush = () => { if (bad.some((w) => !V_WEAK.has(w.p)) || bad.some((w) => ['caphe', 'tra', 'banh'].includes(w.p))) { const t = bad.map((w) => w.r).filter(Boolean).join(' '), named = bad.some((w) => ['caphe', 'tra', 'banh'].includes(w.p)) && bad.length > 1; miss.push(t); if (named || (ev.at(-1)?.n && bad.length > 1)) { odd.push(t); if (ev.at(-1)?.n) ev.pop(); } } bad = []; };
   const lastItem = () => ev.findLast((e) => e.it), full = (t, at) => t.length > 0 && t.every((w, k) => vEq(ws[at + k]?.p, w));
   while (i < ws.length) {
     const w = ws[i];
+    if (w.mark >= items.length) { flush(); rm = ''; more = false; const t = vTopsOf(items)[w.mark - items.length], o = { tid: t.id, name: t.name, paid: t.price > 0 }, h = ev.at(-1)?.it ? ev.at(-1) : null; if (h) giveOpt(h, o); else pend.push(o); i++; continue; }
+    if (w.mark != null) { flush(); ev.push({ it: items[w.mark], tops: [], note: [], alts: [], sure: true, peers: [], rm, more }); rm = ''; more = false; i++; const me = ev.at(-1); if (pkind) giveKind(me, pkind); pend.forEach((o) => giveOpt(me, o)); pend = []; pkind = null; continue; }
     { // lựa chọn: lấy cách nói dài nhất khớp từ chữ này. "thêm cà phê sữa" là gọi món chứ không phải thêm cà phê, nên nhường cho tên món
       let o = null, len = 0; if (w.n == null) for (const x of V_OPTS) for (const t of x.say) if (t.length > len && t.every((y, k) => q(i + k) === y) && !(t.at(-1) === 'it' && ['ngot', 'duong', 'da', 'caphe', 'sua'].includes(q(i + t.length)))) { o = x; len = t.length; }
       const h0 = ev.at(-1)?.it ? ev.at(-1) : null;
@@ -1007,7 +1034,13 @@ function voiceParse(text, items, last = null) {
     for (const x of list) { let best = null; for (let s = 0; s < x.t.length; s++) { let k = 0, j = s, gap = 0; while (ws[i + k]?.p && !ws[i + k].skip) { let q = j; while (q < x.t.length && !vEq(ws[i + k].p, x.t[q])) q++; if (q === x.t.length || (k === 0 && q !== s)) break; gap += q - j; j = q + 1; k++; } if (k && (!best || k > best.k)) best = { k, s, gap }; }
       if (best && (best.k > 1 || x.t.length === 1 || !V_WEAK.has(w.p))) hits.push({ it: x.it, k: best.k, gap: best.gap, t: x.t, miss: x.t.length - best.k, sc: best.k * 10 - (x.t.length - best.k) - best.s / 2 - best.gap * 0.8 }); }
     hits.sort((a, b) => b.sc - a.sc || (a.it.rank ?? 999) - (b.it.rank ?? 999));
-    if (hits[0]) { flush(); const h = hits[0], near = hits.filter((x) => x !== h && x.k >= h.k - 1), peers = near.filter((x) => x.k === h.k && x.gap <= h.gap && !h.t.every((w) => x.t.includes(w))); ev.push({ it: h.it, tops: [], note: [], alts: near.slice(0, 6).map((x) => x.it), sure: !h.miss || !peers.length, peers: peers.slice(0, 2).map((x) => x.it), rm, more }); rm = ''; more = false; i += h.k; const me = ev.at(-1); if (pkind) giveKind(me, pkind); pend.forEach((o) => giveOpt(me, o)); pend = []; pkind = null; continue; }
+    if (hits[0]) {
+      // Chữ lạ đứng ngay trước "latte": chắc là bản có tên riêng (Almond, Almondica, Romandica...) bị nghe sai. Chọn bản có âm gần nhất rồi hỏi lại, thay vì lẳng lặng ghi Latte thường
+      const h0 = hits[0], odd0 = bad.filter((x) => x.p && !V_WEAK.has(x.p)); const gs = [];
+      if (odd0.length && !h0.miss && h0.k === 1 && !rm) { const sd = vSound(bad.map((x) => vPlain(x.r || x.p)).join('')); for (const x of list) { const at = x.t.length - h0.t.length; if (x.it === h0.it || at < 1 || !h0.t.every((y, k) => y === x.t[at + k]) || x.t.includes('ro')) continue; const pre = vSound(x.t.slice(0, at).join('')), d = vLev(sd, pre, 99); if (d <= Math.ceil(Math.max(sd.length, pre.length) * 0.7)) gs.push({ x, d }); } gs.sort((a, b) => a.d - b.d); }
+      const guess = gs[0];
+      if (guess) { bad = []; ev.push({ it: guess.x.it, tops: [], note: [], alts: [h0.it, ...gs.slice(1).map((g) => g.x.it)], sure: false, peers: [...gs.slice(1, 2).map((g) => g.x.it), h0.it], rm: '', more }); more = false; i += h0.k; const me = ev.at(-1); if (pkind) giveKind(me, pkind); pend.forEach((o) => giveOpt(me, o)); pend = []; pkind = null; continue; }
+      flush(); const h = h0, near = hits.filter((x) => x !== h && x.k >= h.k - 1), peers = near.filter((x) => x.k === h.k && x.gap <= h.gap && !h.t.every((w) => x.t.includes(w))); ev.push({ it: h.it, tops: [], note: [], alts: near.slice(0, 6).map((x) => x.it), sure: !h.miss || !peers.length, peers: peers.slice(0, 2).map((x) => x.it), rm, more }); rm = ''; more = false; i += h.k; const me = ev.at(-1); if (pkind) giveKind(me, pkind); pend.forEach((o) => giveOpt(me, o)); pend = []; pkind = null; continue; }
     bad.push(w); rm = ''; i++;
   }
   flush();
@@ -1018,6 +1051,8 @@ function voiceParse(text, items, last = null) {
     else if (e.n != null) { if (after || (e === core.at(-1) && prev && !prev.num)) { if (prev) { prev.qty = e.n; prev.num = true; } } else n = e.n; }
     else { const want = e.size || size, zs = e.it.sizes || [], z = zs.find((x) => x.name.trim().toUpperCase() === want) || (want === 'L' ? zs.at(-1) : zs[0]); rows.push((prev = { item: e.it, size: z || null, sized: !!want, qty: n ?? 1, num: n != null, tops: e.tops, note: e.note.join(', '), alts: e.alts, sure: e.sure, peers: e.peers, rm: !!e.rm, swap: e.rm === 'swap', more: !!e.more })); n = size = null; }
   }
+  // "anh muốn latte" nghe giống hệt "almond latte": hỏi lại cho chắc
+  if (/(^|\s)(anh|em|chị|con|cháu|mình|tôi)\s+(muốn|mượn)\s+(latte|late|la |lát|lat)/i.test(String(text).normalize('NFC'))) for (const x of rows) if (vWords(x.item.name, true).map((w) => w.p).join(' ') === 'almond latte') { const b = list.find((y) => y.t.join(' ') === 'latte'); if (b) { x.sure = false; x.peers = [b.it]; x.alts = [b.it, ...x.alts.filter((y) => y !== b.it)]; } }
   return { rows: rows.map((r) => ({ ...r, qty: Math.max(1, Math.min(30, r.qty)) })), miss, odd, ctx: ctx && (ctx.size || ctx.note.length || ctx.tops.length || ctx.to) ? ctx : null, carry: n, loose: size };
 }
 // Gộp câu mới vào danh sách đã nghe. Nhắc lại món của câu trước là sửa số lượng, không cộng dồn (thu ngân hay lặp lại lời khách); "thêm", "nữa" mới là gọi thêm.
@@ -1142,6 +1177,8 @@ function sayOut(text, then) {
 }
 const SPK = (on) => `<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 9.500v5h3.500L12 18.500v-13L7.500 9.500z"/>${on ? '<path d="M15.500 9a4 4 0 0 1 0 6M18 6.500a7.500 7.500 0 0 1 0 11"/>' : '<path d="M16 9.500l5 5M21 9.500l-5 5"/>'}</svg>`;
 // hear(câu, nói xong): lọc lệnh ra khỏi câu, trả về phần còn lại để tìm món. hint(): câu gợi ý bước kế. place(box): chỗ đặt thanh nghe
+// Gửi chữ nghe được mà chưa hiểu về máy chủ để dạy thêm. Không gửi tiếng, bỏ câu có số dài (số điện thoại)
+const voiceMiss = (t, rows) => { t = String(t).toLowerCase().trim().slice(0, 80); if (t.length > 2 && !/\d{3}|tên|(không|một|hai|ba|bốn|năm|sáu|bảy|tám|chín)( (không|một|hai|ba|bốn|năm|sáu|bảy|tám|chín)){3}/.test(t)) fetch('/api/shop/miss', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ t, got: rows.map((r) => r.item.name).join(', ') }) }).catch(() => {}); };
 let VLAST = null; // món của lần nghe vừa tắt: mở lại trong 25 giây mà nhắc lại món đó thì sửa dòng cũ, không thêm dòng mới
 function voiceLive({ items, add, drop, has, place, btn, pop, hear, hint, brief, talk, lang = 'vi-VN' }) {
   if (VLIVE) return VLIVE.stop(); if (!earOf()) return pop('');
@@ -1169,7 +1206,7 @@ function voiceLive({ items, add, drop, has, place, btn, pop, hear, hint, brief, 
   };
   const pickRow = (r, item) => { if (item !== r.item) { const was = { ...r, src: r }, z = item.sizes.find((x) => r.sized && x.name === r.size?.name) || item.sizes[0] || null; r.alts = [r.item, ...r.alts.filter((x) => x !== item)]; r.item = item; r.size = z; r.tops = r.tops.filter((t) => item.tops.some((x) => x.id === t.id)); sync({ out: [was], in: [r] }); } r.sure = true; news = [r]; };
   const commit = () => { clearTimeout(idle); let t = words.slice(used).join(' '); used = words.length; if (!t) return;
-    if (ask) { const a = got.includes(ask.row) ? voiceAnswer(t, ask.opts) : null; if (a) { good = Date.now(); pickRow(ask.row, a.item); ask = null; t = a.rest; if (!t) { draw(); return question({ odd: [] }); } } else ask = null; } const left = hear ? hear((carry ? carry + ' ' : '') + t) : (carry ? carry + ' ' : '') + t; if (left !== (carry ? carry + ' ' : '') + t) good = Date.now(); if (!box.isConnected && !on) return; if (!left) { carry = null; return draw(); } const r = voiceParse(left, items, got.at(-1)?.item), m = voiceMerge(got, r); carry = m.carry; if (r.odd.length) odd = [...new Set([...odd, ...r.odd])].slice(-3); if (m.in.length || m.out.length || carry != null) good = Date.now(); if (m.in.length || m.out.length) { news = m.in; sync(m); } draw(); question(r); if (on) hush(); };
+    if (ask) { const a = got.includes(ask.row) ? voiceAnswer(t, ask.opts) : null; if (a) { good = Date.now(); pickRow(ask.row, a.item); ask = null; t = a.rest; if (!t) { draw(); return question({ odd: [] }); } } else ask = null; } const left = hear ? hear((carry ? carry + ' ' : '') + t) : (carry ? carry + ' ' : '') + t; if (left !== (carry ? carry + ' ' : '') + t) good = Date.now(); if (!box.isConnected && !on) return; if (!left) { carry = null; return draw(); } const r = voiceParse(left, items, got.at(-1)?.item), m = voiceMerge(got, r); carry = m.carry; if (r.odd.length || r.rows.some((x) => !x.sure) || (!r.rows.length && !r.ctx && r.miss.length)) voiceMiss(left, r.rows); if (r.odd.length) odd = [...new Set([...odd, ...r.odd])].slice(-3); if (m.in.length || m.out.length || carry != null) good = Date.now(); if (m.in.length || m.out.length) { news = m.in; sync(m); } draw(); question(r); if (on) hush(); };
   // Quên tắt: chưa có món nào mà 5 giây không có tiếng ai nói thì tự tắt; đã có món thì chờ 15 giây, để khách kịp nghĩ món tiếp. Có tiếng mà 20 giây liền không ra món hay lệnh nào (bàn bên nói chuyện, nói chơi) cũng tắt. Lúc máy đang hỏi lại hoặc đang hiểu câu vừa nói thì chưa tính
   const hush = () => { clearTimeout(quiet); const wait = mute || rec?.pending?.(); if (!wait && Date.now() - good > 20000) return stop(true); quiet = setTimeout(() => (mute || rec?.pending?.() ? hush() : stop(true)), got.some((r) => !r.old) ? 15000 : 5000); };
   function stop(now) { if (!on) return; if (now !== true && !ending && rec?.pending?.()) { ending = true; setTimeout(voiceTone, 120, false); rec.stop(); return; } const w = talk; talk = false; commit(); talk = w; on = false; if (talk && 'speechSynthesis' in window) speechSynthesis.cancel(); clearTimeout(quiet); VLIVE = null; btn?.classList.remove('on', 'hot'); const x = rec; rec = null; x?.abort(); if (!ending) setTimeout(voiceTone, 120, false); VLAST = { got: [...got], at: Date.now() }; draw(); }
@@ -1187,3 +1224,4 @@ Object.assign(EN, { 'Dừng nghe': 'Stop listening', 'Nghe khách': 'Listen to t
 Object.assign(EN, { 'Đọc món': 'Voice order', 'Đọc xong': 'Done', 'Đọc thêm': 'Add more', 'Gõ tên món và số lượng, hoặc bấm mic trên bàn phím để đọc': 'Type items and quantities, or use the mic on your keyboard', 'Ví dụ: 2 cà phê sữa, 1 bạc xỉu ít đá': 'e.g. 2 cà phê sữa, 1 bạc xỉu less ice', 'Đang nghe. Đọc tên món và số lượng…': 'Listening. Say items and quantities…', 'Bấm nút rồi đọc, ví dụ: 2 cà phê sữa, 1 bạc xỉu ít đá': 'Tap the button and speak, e.g. 2 cà phê sữa, 1 bạc xỉu less ice', 'Món gần giống nhất, bấm tên món để đổi': 'Closest match, tap the name to change', 'Chưa tìm ra trên menu: {0}': 'Not found on the menu: {0}', 'Chưa có chữ nào': 'Nothing typed yet', 'Chưa nghe thấy gì, bấm nút đọc lại': 'Heard nothing, tap the button to try again', 'Chưa nghe ra món nào, bấm nút đọc lại': 'No items recognised, tap the button to try again', 'Máy chưa cho dùng mic. Mở quyền mic cho trang này, hoặc gõ món ở trên': 'Microphone is blocked. Allow it for this page, or type above', 'Máy này chưa nghe được giọng nói, gõ món ở trên': 'Voice is not available on this device, type above' });
 Object.assign(EN, { 'hay': 'or', 'Tắt giọng hỏi lại': 'Turn off spoken questions', 'Bật giọng hỏi lại': 'Turn on spoken questions' });
 Object.assign(EN, { 'Đang hiểu…': 'Working it out…' });
+Object.assign(EN, { 'Cách gọi khi đọc món': 'Spoken names', 'Dạy voice': 'Teach voice', 'Mỗi món có nhiều cách đọc: kiểu Việt, kiểu Anh, gọi tắt. Bấm vào món rồi đọc thử từng cách, máy nghe ra chữ gì thì nhớ chữ đó. Số bên cạnh là số cách đọc đã có.': 'Each item can be said many ways: Vietnamese, English, nicknames. Tap an item and say each one; whatever the device hears is remembered. The number shows how many are saved.', 'Máy chưa hiểu': 'Not understood', 'Lựa chọn và topping': 'Options and toppings', '{0}: đã có rồi': '{0}: already saved', '{0} đang là {1}, không dùng được ở đây': '{0} already means {1}, so it cannot be used here', 'Đã thêm {0}. Đọc tiếp cách khác, hoặc bấm Lưu': 'Added {0}. Say another way, or press Save', 'Máy chưa cho dùng mic. Mở quyền mic cho trang này, hoặc gõ vào ô dưới': 'The microphone is blocked. Allow it for this page, or type below', 'Đọc tên món như khách hay gọi, mỗi lần một cách. Máy nghe ra chữ gì thì nhớ chữ đó, lần sau khách nói vậy là hiểu.': 'Say the item the way guests do, one way at a time. Whatever the device hears is remembered, so it understands next time.', 'Dạy bằng giọng nói': 'Teach by voice', 'Đang nghe…': 'Listening…', 'Bấm nút rồi đọc': 'Press the button, then speak', 'Dạy voice hiểu từng lựa chọn': 'Teach voice each option', 'Dạy voice: {0}': 'Teach voice: {0}', 'Đọc như khách hay nói, mỗi lần một cách, ví dụ "nhiều ngọt", "thêm đường". Không cần đọc tên món.': 'Say it the way guests do, one way at a time, e.g. "extra sweet". No need to say the item name.', 'Gõ cách gọi': 'Type a spoken name', 'Hoặc gõ cách gọi, ví dụ: ô môn lát tê': 'Or type one, e.g. o mon lat te', 'Từ giờ "{0}" là {1}': '"{0}" now means {1}', 'Chữ máy nghe được mà chưa chắc là món nào. Chọn đúng món thì lần sau máy hiểu. Không lưu tiếng, không lưu ai nói.': 'What the device heard but could not match. Pick the right item and it will understand next time. No audio or speaker is stored.',  });

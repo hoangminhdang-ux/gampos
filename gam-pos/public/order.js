@@ -284,7 +284,7 @@ function add(p, size, addons = [], note = '', at = -1, n = 0) {
 // Bấm nút sóng rồi để khách nói, món vào bill ngay. Máy không nghe được thì mở ô gõ món
 function voiceOrder() {
   if (atTables()) return toast(L('Chọn bàn trước'), true);
-  const gs = Object.values(groups), items = prods.filter((p) => sells(p, now()) && brandOk(p) && !isSvc(p)).map((p) => ({ id: p.id, name: p.name, price: p.price, sizes: p.sizes, rank: best.indexOf(p) < 0 ? 999 : best.indexOf(p), tops: (PTC.partner || []).includes(p.cat) ? [] : topsOf(p, gs).flatMap((g) => g.list.map((t) => (g.one ? { ...t, g: g.id } : t))) }));
+  const gs = Object.values(groups), items = prods.filter((p) => sells(p, now()) && brandOk(p) && !isSvc(p)).map((p) => ({ id: p.id, name: p.name, price: p.price, sizes: p.sizes, says: p.says, rank: best.indexOf(p) < 0 ? 999 : best.indexOf(p), tops: (PTC.partner || []).includes(p.cat) ? [] : topsOf(p, gs).flatMap((g) => g.list.map((t) => (g.one ? { ...t, g: g.id } : t))) }));
   const put = (r) => { const i = add(prods.find((p) => p.id === r.item.id), r.size || undefined, r.tops, r.note, -1, r.qty); inCart(); return cart[i]?.key; };
   const drop = (key, n) => { const i = cart.findIndex((l) => l.key === key); if (i < 0) return; if (cart[i].qty > n) cart[i].qty -= n; else cart.splice(i, 1); drawCart(); inCart(); };
   const place = (b) => $('.cart').insertBefore(b, $('.pay')); // nằm ngay trên tổng tiền, không che món hay nút nào

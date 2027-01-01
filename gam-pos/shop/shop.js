@@ -325,7 +325,7 @@ const drawItems = () => items();
 let PAY = '', CART = null, SAID = false; // CART: giỏ đang mở; SAID: khách đã nói "order đi", đang chờ đủ tên và số
 function voiceOrder() {
   if (VLIVE) return VLIVE.stop(); SAID = false;
-  const ok = new Set(D.cats.filter((c) => !c.service && c.ptype !== 'partner').map((c) => c.id)), items = [...D.items].sort((a, b) => (b.n || 0) - (a.n || 0)).filter((i) => ok.has(i.cat)).map((i, rank) => ({ id: i.id, name: i.name, price: i.price, sizes: i.sizes, rank, tops: topsOf(i, D.tops).flatMap((g) => g.list.map((t) => (g.one ? { ...t, g: g.id } : t))) }));
+  const ok = new Set(D.cats.filter((c) => !c.service && c.ptype !== 'partner').map((c) => c.id)), items = [...D.items].sort((a, b) => (b.n || 0) - (a.n || 0)).filter((i) => ok.has(i.cat)).map((i, rank) => ({ id: i.id, name: i.name, price: i.price, sizes: i.sizes, says: i.says, rank, tops: topsOf(i, D.tops).flatMap((g) => g.list.map((t) => (g.one ? { ...t, g: g.id } : t))) }));
   const keyOf = (r) => JSON.stringify([r.item.id, r.size?.id, r.tops.map((t) => t.id).sort(), r.note]), lang = LANG === 'en' ? 'en-US' : 'vi-VN';
   // Gọi thêm món lúc khung tên và số đang mở: vẽ lại giỏ rồi mở lại khung, giữ tên và số đã đọc
   let re; const redraw = () => { const f = frm(); if (f) { me = { ...me, name: val(f, 'wn'), phone: val(f, 'wp') }; f.off(); } CART?.lines(); if (f && cart.length) { clearTimeout(re); re = setTimeout(() => { if (!frm()) go()?.click(); setTimeout(() => { document.activeElement?.blur?.(); VLIVE?.draw(); }, 60); }, 120); } };
