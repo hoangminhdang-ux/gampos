@@ -473,7 +473,7 @@ async function route(req, env, url, log = {}) {
       return json({
         stores: stores.results.map(({ pkey, seen, perr, tkey, tseen, tperr, wseen, pos, ...x }) => ({ ...x, active: !!x.active, channels: JSON.parse(x.channels), printer: !!x.printer, tprinter: !!x.tprinter, tlate: x.tlate || 0, web: !!x.web, ticket: !!x.ticket, drawer: !!x.drawer, ...(can(u, 'settings') ? { path: '/api/epson/' + pkey, status: printerState({ seen, perr }), pcpath: '/api/pc/' + pkey, tpath: '/api/epson/' + tkey, tstatus: prnState({ tseen, tperr }, 't') } : {}) })),
         cos: companies.results.map(({ id, name }) => ({ id, name })), ...(can(u, 'menu') ? { partners: (await DB.prepare('SELECT * FROM partners ORDER BY active DESC, name').all()).results.map((x) => ({ ...x, stores: JSON.parse(x.stores || '[]') })) } : {}), ...(can(u, 'settings') ? { companies: companies.results.map((x) => ({ ...x, einv: einvPublic(x), apps: appsPublic(x), mfee: (() => { try { return JSON.parse(x.mfee || '{}'); } catch { return {}; } })(), pay_terms: payTermsOf(x) })) } : {}), promos: withWeb(promos.results.map((p) => JSON.parse(p.data)), config(s)), best: best.ids, cats: cats.results, items: items.results.map((i) => ({ ...i, sale: !!i.sale, sizes: JSON.parse(i.sizes), tops: JSON.parse(i.tops), sold: JSON.parse(i.sold), combo: JSON.parse(i.combo || '[]'), says: JSON.parse(i.says || '[]'), cost: can(u, 'recipe') || can(u, 'cost') ? i.cost : undefined })),
-        tops: tops.results.map((t) => ({ ...t, one: !!t.one, list: JSON.parse(t.list) })), cfg: config(s), channels: channels.results.map((c) => ({ ...c, fvat: vatFee(c.fvat || 0, planOf(config(s)), dayOf(Date.now())) })), brands: brands.results.map((b) => { try { return { ...b, sold: JSON.parse(b.sold || '{}') }; } catch { return { ...b, sold: {} }; } }), web: env.WEB || '', ...(env.PLAN && boss(u) ? { plan: env.PLAN } : {}),
+        tops: tops.results.map((t) => ({ ...t, one: !!t.one, list: JSON.parse(t.list) })), voice: JSON.parse(s.voice_swaps || '{}'), cfg: config(s), channels: channels.results.map((c) => ({ ...c, fvat: vatFee(c.fvat || 0, planOf(config(s)), dayOf(Date.now())) })), brands: brands.results.map((b) => { try { return { ...b, sold: JSON.parse(b.sold || '{}') }; } catch { return { ...b, sold: {} }; } }), web: env.WEB || '', ...(env.PLAN && boss(u) ? { plan: env.PLAN } : {}),
       });
     }
     case 'GET /trash': {
@@ -965,6 +965,11 @@ async function route(req, env, url, log = {}) {
       return json({ ok: true });
     }
     case 'DELETE /items': await DB.prepare('UPDATE items SET gone = 1 WHERE id = ?').bind(id(b)).run(); return json({ ok: true });
+    case 'PUT /swaps': { // dạy voice các cách nói đổi sữa, đổi hạt. Lưu cả danh sách của một loại
+      const d = await body(); if (!['oat', 'ro', 'milk', 'ara'].includes(b)) throw bad('Không có loại này'); const set = [...new Set(list(d.set, 300, (x) => str(String(x).toLowerCase().normalize('NFC').replace(/\s+/g, ' ').trim(), 60, 'Cách gọi')))];
+      const row = await DB.prepare("SELECT v FROM settings WHERE k = 'voice_swaps'").first(), now = JSON.parse(row?.v || '{}'); now[b] = set;
+      await DB.batch([put(env, 'voice_swaps', JSON.stringify(now)), ...(d.t ? [DB.prepare('DELETE FROM voice_miss WHERE t = ?').bind(str(d.t, 80, 'Câu'))] : [])]); return json({ ok: true });
+    }
     case 'GET /says': return json({ miss: (await DB.prepare('SELECT t, n, at, src, got FROM voice_miss ORDER BY n DESC, at DESC LIMIT 200').all()).results });
     case 'PUT /says': { // dạy voice. set: thay cả danh sách cách gọi của một topping; say: thêm một cách gọi cho món hay topping; chỉ có t: bỏ câu chưa hiểu đó đi
       const d = await body(), one = (x) => str(String(x).toLowerCase().normalize('NFC').replace(/\s+/g, ' ').trim(), 60, 'Cách gọi'), set = Array.isArray(d.set) ? [...new Set(list(d.set, 300, one))] : null, add = set || (d.say ? [one(d.say)] : []), w = d.t ? [DB.prepare('DELETE FROM voice_miss WHERE t = ?').bind(str(d.t, 80, 'Câu'))] : [];

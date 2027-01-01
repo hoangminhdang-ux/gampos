@@ -325,7 +325,7 @@ const drawItems = () => items();
 let PAY = '', CART = null, SAID = false; // CART: giỏ đang mở; SAID: khách đã nói "order đi", đang chờ đủ tên và số
 function voiceOrder() {
   if (VLIVE) return VLIVE.stop(); SAID = false;
-  const ok = new Set(D.cats.filter((c) => !c.service && c.ptype !== 'partner').map((c) => c.id)), items = [...D.items].sort((a, b) => (b.n || 0) - (a.n || 0)).filter((i) => ok.has(i.cat)).map((i, rank) => ({ id: i.id, name: i.name, price: i.price, sizes: i.sizes, says: i.says, rank, tops: topsOf(i, D.tops).flatMap((g) => g.list.map((t) => (g.one ? { ...t, g: g.id } : t))) }));
+  voiceTrain(D.voice); const ok = new Set(D.cats.filter((c) => !c.service && c.ptype !== 'partner').map((c) => c.id)), items = [...D.items].sort((a, b) => (b.n || 0) - (a.n || 0)).filter((i) => ok.has(i.cat)).map((i, rank) => ({ id: i.id, name: i.name, price: i.price, sizes: i.sizes, says: i.says, rank, tops: topsOf(i, D.tops).flatMap((g) => g.list.map((t) => (g.one ? { ...t, g: g.id } : t))) }));
   const keyOf = (r) => JSON.stringify([r.item.id, r.size?.id, r.tops.map((t) => t.id).sort(), r.note]), lang = LANG === 'en' ? 'en-US' : 'vi-VN';
   // Gọi thêm món lúc khung tên và số đang mở: vẽ lại giỏ rồi mở lại khung, giữ tên và số đã đọc
   let re; const redraw = () => { const f = frm(); if (f) { me = { ...me, name: val(f, 'wn'), phone: val(f, 'wp') }; f.off(); } CART?.lines(); if (f && cart.length) { clearTimeout(re); re = setTimeout(() => { if (!frm()) go()?.click(); setTimeout(() => { document.activeElement?.blur?.(); VLIVE?.draw(); }, 60); }, 120); } };
@@ -347,7 +347,7 @@ function voiceOrder() {
       if (ready() && (o.go || frm())) { VLIVE?.draw(); setTimeout(() => go()?.click(), 250); return ''; } if (frm()) { toast(val(frm(), 'wn') ? L('Còn thiếu số điện thoại') : L('Còn thiếu tên của bạn'), true); return ''; } }
     return frm() && !/(^|\s)(thêm|bỏ|đổi)\s/i.test(o.rest) ? '' : o.rest;
   };
-  voiceLive({ items, add, drop, has: (key) => cart.some((l) => l.key === key), place: tip, hear, hint, brief: true, lang, btn: $('#vmic'), pop: (note) => voicePop({ items, qcls: 'qn s', label: L('Thêm'), lang, note, put: add }) });
+  voiceLive({ items, add, drop, lines: () => cart.map((l) => ({ key: l.key, item: l.id, size: l.size?.id, tops: l.tops, note: l.note, qty: l.qty })), place: tip, hear, hint, brief: true, lang, btn: $('#vmic'), pop: (note) => voicePop({ items, qcls: 'qn s', label: L('Thêm'), lang, note, put: add }) });
 }
 // Khung "Nói để order" thả xuống ngay dưới nút giọng nói, không che và không khoá thực đơn
 function tip(b) { document.querySelectorAll('.vlive').forEach((x) => x !== b && x.remove()); if (CP) return CP.el.insertBefore(b, CP.main); /* máy tính: cột giỏ luôn mở cạnh thực đơn nên khung nằm trong giỏ */ const q = $('#vmic')?.getBoundingClientRect(); b.classList.add('vtip'); b.style.cssText = q ? `top:${q.bottom + 10}px;right:${Math.max(10, document.documentElement.clientWidth - q.right - 4)}px` : ''; document.body.append(b); }

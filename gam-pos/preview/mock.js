@@ -229,7 +229,9 @@ class MockResponse {
       return { ok: false, status: 404, headers: { getSetCookie: () => [] }, text: async () => 'not found' };
     };
   })();
+  const rawFetch = window.fetch.bind(window);
   window.fetch = async (url, opt = {}) => {
+    if (/\.mp3$/.test(String(url))) return rawFetch(url);
     if (String(url).startsWith('https://merchant.mepos.vn')) return MP(String(url), opt);
     await ready; if (box.sql && box.sql !== mine) { mine = box.sql; DB = NEW(mine); } // khung bên cạnh vừa ghi thì đọc lại
     await new Promise((f) => setTimeout(f, 60));
