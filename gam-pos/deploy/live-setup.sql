@@ -308,3 +308,4 @@
 -- 1/1/2027 18:07: build cdaaff98: Cashier tren dien thoai gon lai, nut hinh. Khong doi database.
 -- 1/1/2027 18:22: build fbf39295 / web a6ac965d: User App noi de order, mon bay vao gio; Cashier hoi lai bang giong. Khong doi database.
 -- 1/1/2027 18:31: build ad59eaaa / web 4444ff37: nghe ten mon tieng Anh. Khong doi database.
+-- 2027-01-01: build d0805f24 / web ca1c8ac5: bộ nghe riêng (Workers AI, binding AI), lựa chọn món bằng giọng nói. Không đổi database.

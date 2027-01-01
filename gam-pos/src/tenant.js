@@ -53,7 +53,7 @@ export class Tenant {
   }
   move(n, l) { this.ctx.storage.transactionSync(() => { for (const s of l) this.ctx.storage.sql.exec(s); this.set('version', n); }); }
   set(k, v) { this.ctx.storage.sql.exec('INSERT INTO _me (k, v) VALUES (?, ?) ON CONFLICT(k) DO UPDATE SET v = excluded.v', k, String(v)); this.me[k] = String(v); }
-  env(plan, sup) { return { DB: this.DB, GAM_SECRET: this.outer.GAM_SECRET && `${this.outer.GAM_SECRET}:${this.me.slug}`, WEB: '', PLAN: plan, CLAIM: this.me.claim || '', EMAIL: this.outer.EMAIL, MAIL_FROM: this.outer.MAIL_FROM, SUPPORT: sup || {} }; } // khoá ký khác nhau nên phiên đăng nhập của quán này vô dụng ở quán khác
+  env(plan, sup) { return { DB: this.DB, GAM_SECRET: this.outer.GAM_SECRET && `${this.outer.GAM_SECRET}:${this.me.slug}`, WEB: '', PLAN: plan, CLAIM: this.me.claim || '', EMAIL: this.outer.EMAIL, AI: this.outer.AI, MAIL_FROM: this.outer.MAIL_FROM, SUPPORT: sup || {} }; } // khoá ký khác nhau nên phiên đăng nhập của quán này vô dụng ở quán khác
   async fetch(req) {
     const u = new URL(req.url);
     if (u.hostname === 'tenant.internal' && u.pathname === '/einv') { if (this.me.slug) await einvJob(this.env({}, {})); return Response.json({ ok: true }); }

@@ -5,6 +5,7 @@
   "compatibility_date": "2026-12-01",
   "compatibility_flags": ["nodejs_compat"],
   "browser": { "binding": "BROWSER" },
+  "ai": { "binding": "AI" },
   "workers_dev": false,
   "routes": [{ "pattern": "gc.gampos.com", "custom_domain": true }, { "pattern": "gamcoffee.gampos.com", "custom_domain": true }],
   "assets": { "directory": "./public", "html_handling": "auto-trailing-slash" },

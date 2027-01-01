@@ -270,7 +270,7 @@ class MockResponse {
     const draw = () => { x.fillStyle = '#cfe3d6'; x.fillRect(0, 0, 480, 480); x.fillStyle = '#4d7a60'; const y = Math.sin(t++ / 6) * 6; x.beginPath(); x.arc(240, 190 + y, 80, 0, 7); x.fill(); x.beginPath(); x.ellipse(240, 480 + y, 165, 165, 0, 0, 7); x.fill(); };
     draw(); setInterval(draw, 100); return c.captureStream(10);
   };
-  try { Object.defineProperty(navigator, 'mediaDevices', { value: { getUserMedia: async (o) => { if (box.nocam) throw new Error('nocam'); try { return await real(o); } catch { return fake(); } } }, configurable: true }); } catch {}
+  try { Object.defineProperty(navigator, 'mediaDevices', { value: { getUserMedia: async (o) => { if (box.nocam) throw new Error('nocam'); try { return await real(o); } catch (e) { if (!o?.video) throw e; return fake(); } } }, configurable: true }); } catch {}
   try { Object.defineProperty(navigator, 'serviceWorker', { value: { register: async () => {} }, configurable: true }); } catch {}
   try { Object.defineProperty(navigator, 'locks', { value: undefined, configurable: true }); } catch {}
   // Link giữa các trang thì đổi màn hình ngay trong khung, không mở tab mới
@@ -281,5 +281,5 @@ class MockResponse {
 
 // Bản xem thử: khung không cho dùng định vị và camera thật, nên coi như đang đứng ở NGT và chụp ảnh vẽ sẵn
 { const g = { getCurrentPosition: (ok) => setTimeout(() => ok({ coords: window.GEO_TEST || { latitude: 10.8012, longitude: 106.7161, accuracy: 20 } }), 300) }; try { Object.defineProperty(navigator, 'geolocation', { value: g, configurable: true }); } catch {}
-  const cam = async () => { const c = document.createElement('canvas'); c.width = c.height = 400; const x = c.getContext('2d'), dr = () => { x.fillStyle = '#d9cfc2'; x.fillRect(0, 0, 400, 400); x.fillStyle = '#8a6a4f'; x.beginPath(); x.arc(200, 165, 75, 0, 7); x.fill(); x.beginPath(); x.ellipse(200, 370, 140, 110, 0, 0, 7); x.fill(); }; dr(); setInterval(dr, 200); return c.captureStream(5); };
+  const mic = navigator.mediaDevices?.getUserMedia?.bind(navigator.mediaDevices), cam = async (o) => { if (!o?.video && mic) return mic(o); const c = document.createElement('canvas'); c.width = c.height = 400; const x = c.getContext('2d'), dr = () => { x.fillStyle = '#d9cfc2'; x.fillRect(0, 0, 400, 400); x.fillStyle = '#8a6a4f'; x.beginPath(); x.arc(200, 165, 75, 0, 7); x.fill(); x.beginPath(); x.ellipse(200, 370, 140, 110, 0, 0, 7); x.fill(); }; dr(); setInterval(dr, 200); return c.captureStream(5); };
   try { const md = navigator.mediaDevices || {}; md.getUserMedia = cam; if (!navigator.mediaDevices) Object.defineProperty(navigator, 'mediaDevices', { value: md, configurable: true }); } catch {} }

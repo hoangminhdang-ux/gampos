@@ -96,7 +96,7 @@ function shell() {
   $('#fs').onclick = () => { $('.sr').classList.add('open'); $('#fq').focus(); };
   $('#fq').onblur = () => setTimeout(() => { if (!$('#fq')?.value && document.activeElement !== $('#fq')) $('.sr')?.classList.remove('open'); }, 150);
   $('#incb').onclick = openInc; loadInc();
-  $('#vmic').onclick = voiceOrder;
+  $('#vmic').onclick = voiceOrder; CloudEar.store = () => here; voiceReady();
   $('#webb').onclick = openWeb; drawWeb(); $('#punch').onclick = punch; api('GET', '/print-status?store=' + here).then((r) => duty(r.on)).catch(() => {}); if ($('#st')) $('#st').onclick = changeStore;
   document.querySelectorAll('[data-v]').forEach((b) => (b.onclick = () => go(b.dataset.v)));
   $('#go').onclick = checkout;
@@ -284,7 +284,7 @@ function add(p, size, addons = [], note = '', at = -1, n = 0) {
 // Bấm nút sóng rồi để khách nói, món vào bill ngay. Máy không nghe được thì mở ô gõ món
 function voiceOrder() {
   if (atTables()) return toast(L('Chọn bàn trước'), true);
-  const gs = Object.values(groups), items = prods.filter((p) => sells(p, now()) && brandOk(p) && !isSvc(p)).map((p) => ({ id: p.id, name: p.name, price: p.price, sizes: p.sizes, rank: best.indexOf(p) < 0 ? 999 : best.indexOf(p), tops: (PTC.partner || []).includes(p.cat) ? [] : topsOf(p, gs).flatMap((g) => g.list) }));
+  const gs = Object.values(groups), items = prods.filter((p) => sells(p, now()) && brandOk(p) && !isSvc(p)).map((p) => ({ id: p.id, name: p.name, price: p.price, sizes: p.sizes, rank: best.indexOf(p) < 0 ? 999 : best.indexOf(p), tops: (PTC.partner || []).includes(p.cat) ? [] : topsOf(p, gs).flatMap((g) => g.list.map((t) => (g.one ? { ...t, g: g.id } : t))) }));
   const put = (r) => { const i = add(prods.find((p) => p.id === r.item.id), r.size || undefined, r.tops, r.note, -1, r.qty); inCart(); return cart[i]?.key; };
   const drop = (key, n) => { const i = cart.findIndex((l) => l.key === key); if (i < 0) return; if (cart[i].qty > n) cart[i].qty -= n; else cart.splice(i, 1); drawCart(); inCart(); };
   const place = (b) => $('.cart').insertBefore(b, $('.pay')); // nằm ngay trên tổng tiền, không che món hay nút nào

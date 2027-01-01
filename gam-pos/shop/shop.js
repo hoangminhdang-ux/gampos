@@ -237,7 +237,7 @@ function menu() {
   app.innerHTML = `<main class="shp"><header class="sh"><button class="mnu" id="mnu" aria-label="${L('Menu')}">${MENU}</button><h1 class="sht">${MK === 'partner' ? L('Thời trang') : L('Thực đơn')}</h1><span class="sr ${find ? 'open' : ''}"><button type="button" class="srb" id="fs" aria-label="${L('Tìm món')}"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="11" cy="11" r="6.500"/><path d="M15.800 15.800L20 20"/></svg></button>${findBox('fq', L('Tìm món'), L('Tìm món'), find)}</span>${MK === 'partner' || s.shut ? '' : `<button type="button" class="srb" id="vmic" aria-label="${L('Đọc món')}">${WAVE}</button>`}</header>${MK === 'partner' ? '' : storeHead(s)}<div id="wait"></div><div class="mbody"><div class="mcol"><nav class="cs1" id="cats"></nav><div id="list"></div></div></div></main><div class="bar1" id="bar" hidden></div>`;
   wireHead(); pinMenu(); if (WIDE.matches && (!shop().shut || bookOnly())) { cartPanel(); document.body.classList.add('hascart'); bar(); } else document.body.classList.remove('hascart');
   $('#fq').oninput = (e) => { find = e.target.value; items(); };
-  if ($('#vmic')) $('#vmic').onclick = voiceOrder;
+  if ($('#vmic')) { $('#vmic').onclick = voiceOrder; if (!CloudEar.store) { CloudEar.store = () => D.store; voiceReady(); } }
   // Tìm món: chỉ có kính lúp, bấm thì ô tìm mở rộng hết hàng; bỏ trống và bấm ra ngoài thì thu lại
   $('#fs').onclick = () => { $('.sr').classList.add('open'); $('#fq').focus(); };
   $('#fq').onblur = () => setTimeout(() => { if (!$('#fq')?.value && document.activeElement !== $('#fq')) $('.sr')?.classList.remove('open'); }, 150);
@@ -325,7 +325,7 @@ const drawItems = () => items();
 let PAY = '', CART = null, SAID = false; // CART: giỏ đang mở; SAID: khách đã nói "order đi", đang chờ đủ tên và số
 function voiceOrder() {
   if (VLIVE) return VLIVE.stop(); SAID = false;
-  const ok = new Set(D.cats.filter((c) => !c.service && c.ptype !== 'partner').map((c) => c.id)), items = [...D.items].sort((a, b) => (b.n || 0) - (a.n || 0)).filter((i) => ok.has(i.cat)).map((i, rank) => ({ id: i.id, name: i.name, price: i.price, sizes: i.sizes, rank, tops: topsOf(i, D.tops).flatMap((g) => g.list) }));
+  const ok = new Set(D.cats.filter((c) => !c.service && c.ptype !== 'partner').map((c) => c.id)), items = [...D.items].sort((a, b) => (b.n || 0) - (a.n || 0)).filter((i) => ok.has(i.cat)).map((i, rank) => ({ id: i.id, name: i.name, price: i.price, sizes: i.sizes, rank, tops: topsOf(i, D.tops).flatMap((g) => g.list.map((t) => (g.one ? { ...t, g: g.id } : t))) }));
   const keyOf = (r) => JSON.stringify([r.item.id, r.size?.id, r.tops.map((t) => t.id).sort(), r.note]), lang = LANG === 'en' ? 'en-US' : 'vi-VN';
   // Gọi thêm món lúc khung tên và số đang mở: vẽ lại giỏ rồi mở lại khung, giữ tên và số đã đọc
   let re; const redraw = () => { const f = frm(); if (f) { me = { ...me, name: val(f, 'wn'), phone: val(f, 'wp') }; f.off(); } CART?.lines(); if (f && cart.length) { clearTimeout(re); re = setTimeout(() => { if (!frm()) go()?.click(); setTimeout(() => { document.activeElement?.blur?.(); VLIVE?.draw(); }, 60); }, 120); } };
