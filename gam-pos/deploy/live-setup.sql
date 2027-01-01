@@ -314,3 +314,4 @@
 -- 2027-01-01: build eb4b9d64 / web 85b16917: migration 0113, Dạy voice, nạp thư viện cách đọc (deploy/says-seed.json, khoá seed_voice_says_1).
 -- 2027-01-01: build 7af84eb8 / web e4ef7bc7: popup món 4 tab (ảnh, tên đứng yên), Sửa topping 2 tab, giữ giá vốn khi không gửi. Không đổi database.
 -- 2027-01-01 20:33 build 3cc2dad4 / web a8446773: voice Q&A, milk/bean swap (settings voice_swaps), option popup by voice, talk-back clips, kitchen reminders; items.says += Almond Latte 4, Latte 3 phrases
+-- 20:36 web 7ddde01e: gamcoffee.com also serves say-lost/menu/none/pick.mp3
