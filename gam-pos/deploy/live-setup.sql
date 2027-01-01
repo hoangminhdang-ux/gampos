@@ -312,3 +312,4 @@
 -- 2027-01-01: build 44c3a6be / web c28fd3d6: voice tự tắt (5 giây chưa có món, 15 giây đã có món, 20 giây không ra món). Không đổi database.
 -- 2027-01-01: build 95f25e42 / web e863207f: tắt AI nghe, về bộ nghe của máy, chống trùng món, tiếng tít. Không đổi database.
 -- 2027-01-01: build eb4b9d64 / web 85b16917: migration 0113, Dạy voice, nạp thư viện cách đọc (deploy/says-seed.json, khoá seed_voice_says_1).
+-- 2027-01-01: build 7af84eb8 / web e4ef7bc7: popup món 4 tab (ảnh, tên đứng yên), Sửa topping 2 tab, giữ giá vốn khi không gửi. Không đổi database.
