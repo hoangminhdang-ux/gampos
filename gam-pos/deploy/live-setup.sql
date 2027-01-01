@@ -303,3 +303,4 @@
 -- 31/12/2026 16:35: build 8df15309 (bảng khuyến mãi theo loại, mua X tặng Y, combo, thứ trong tuần). Không đổi database.
 -- 31/12/2026 16:55: build 7a9f545f, web fade9539 (User App, F&B, lọc kênh thả xuống, gamcoffee.com tính mua tặng/combo). Không đổi database.
 -- 31/12/2026 18:32: build 58e87688, web 32305da8 (Phân tích tháng, Lịch ca theo tuần). Không đổi database.
+-- 01/01/2027 11:30: build 11bd3457, web e6c311dc (đăng nhập email). Migration 0112, bookmark trước khi đổi 000001c3-00001af0-00005153-1c8300d6aa75c32d364374da108fbce0. gam-web thêm binding EMAIL.

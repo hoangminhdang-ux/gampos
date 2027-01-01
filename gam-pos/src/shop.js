@@ -10,14 +10,20 @@ const ID = /^[A-Za-z0-9-]{8,40}$/;
 const enc = new TextEncoder(), TOKEN_DAYS = 180, LOCK = 15 * 60000;
 const hex = (b) => [...new Uint8Array(b)].map((x) => x.toString(16).padStart(2, '0')).join('');
 const derive = async (pass, salt) => hex(await crypto.subtle.deriveBits({ name: 'PBKDF2', hash: 'SHA-256', salt: enc.encode(salt), iterations: 100000 }, await crypto.subtle.importKey('raw', enc.encode(pass), 'PBKDF2', false, ['deriveBits']), 256));
-const signTok = async (env, t) => hex(await crypto.subtle.sign('HMAC', await crypto.subtle.importKey('raw', enc.encode(env.GAM_SECRET + ':client'), { name: 'HMAC', hash: 'SHA-256' }, false, ['sign']), enc.encode(t)));
+// Khoá ký là chuỗi ngẫu nhiên máy chủ tự tạo một lần, giữ trong otps: gamcoffee.com và POS dùng chung database nên ký giống nhau
+async function signKey(env) {
+  await env.DB.prepare("INSERT OR IGNORE INTO otps (k, code) VALUES ('key', ?)").bind(hex(crypto.getRandomValues(new Uint8Array(32)))).run();
+  return (await env.DB.prepare("SELECT code FROM otps WHERE k = 'key'").first()).code;
+}
+const signTok = async (env, t) => hex(await crypto.subtle.sign('HMAC', await crypto.subtle.importKey('raw', enc.encode((await signKey(env)) + ':client'), { name: 'HMAC', hash: 'SHA-256' }, false, ['sign']), enc.encode(t)));
+const sealOf = (c) => c.pass + (c.email_ok ? '|' + c.email : ''); // đổi mật khẩu hoặc gắn email thì phiên cũ hết hiệu lực
 const plain = (t) => t.toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/đ/g, 'd');
-async function tokenFor(env, c, now) { const t = `${c.id}.${now + TOKEN_DAYS * 864e5}`; return t + '.' + (await signTok(env, t + '.' + c.pass)); }
+async function tokenFor(env, c, now) { const t = `${c.id}.${now + TOKEN_DAYS * 864e5}`; return t + '.' + (await signTok(env, t + '.' + sealOf(c))); }
 async function whoAmI(env, req, now) {
   const [id, exp, sig] = String(req.headers.get('X-Shop-Token') || '').split('.'); if (!id || !(+exp > now)) return null;
-  const c = await env.DB.prepare('SELECT * FROM clients WHERE id = ?').bind(id).first(); return c && sig === (await signTok(env, `${id}.${exp}.${c.pass}`)) ? c : null;
+  const c = await env.DB.prepare('SELECT * FROM clients WHERE id = ?').bind(id).first(); return c && sig === (await signTok(env, `${id}.${exp}.${sealOf(c)}`)) ? c : null;
 }
-const meOf = (c) => ({ name: c.name, phone: c.phone, email: c.email || '', hasPass: !!c.pass, verified: !!c.verified });
+const meOf = (c) => ({ name: c.name, phone: c.phone, email: c.email || '', emailOk: !!c.email_ok, hasPass: !!c.pass, verified: !!c.verified });
 // Lịch sử đơn: đơn ở quầy gắn với khách (orders.client) và đơn đặt trên app theo số điện thoại, mới nhất trước
 async function history(env, c) {
   const [a, b] = (await env.DB.batch([
@@ -28,7 +34,45 @@ async function history(env, c) {
   return [...a.map((o) => ({ id: o.id, no: o.no, at: o.at, total: o.total, items: sum(o.lines), store: o.full || o.store, st: o.refund_at ? 'no' : 'done', web: false })),
     ...b.filter((w) => !seen.has(w.id)).map((w) => ({ id: w.id, no: 'W' + String(w.no).padStart(2, '0'), at: w.at, total: w.total, items: sum(w.lines), store: w.full || w.store, st: w.st === 'no' ? 'no' : 'wait', web: true }))].sort((x, y) => y.at - x.at).slice(0, 40);
 }
+// Gửi mã 6 số tới email. Mỗi email cách nhau 60 giây, 6 lần mỗi giờ; mỗi mạng 20 lần mỗi giờ; cả quán 400 lần mỗi ngày. Mã sống 10 phút, sai 5 lần thì bỏ
+const OTP_MS = 10 * 60000;
+async function sendCode(env, req, b, now) {
+  const email = String(b.email || '').trim().toLowerCase(); if (!MAIL_OK.test(email)) throw new No(400, 'Email chưa đúng');
+  if (!env.EMAIL) throw new No(503, 'Quán chưa bật gửi email');
+  const DB = env.DB, k = 'm:' + email, old = await DB.prepare('SELECT at, n FROM otps WHERE k = ?').bind(k).first(), same = old && now - old.at < 36e5;
+  if (old && now - old.at < 6e4) throw new No(429, 'Vừa gửi mã rồi, chờ một phút rồi thử lại'); if (same && old.n >= 6) throw new No(429, 'Gửi mã nhiều lần quá, thử lại sau một giờ');
+  await DB.prepare("DELETE FROM otps WHERE k <> 'key' AND at < ?").bind(now - 2 * 864e5).run();
+  const hit = async (key, max) => { const r = await DB.prepare('INSERT INTO otps (k, at, n) VALUES (?1, ?2, 1) ON CONFLICT(k) DO UPDATE SET n = n + 1 RETURNING n').bind(key, now).first(); if (r.n > max) throw new No(429, 'Gửi mã nhiều lần quá, thử lại sau một giờ'); };
+  await hit('ip:' + (req.headers.get('CF-Connecting-IP') || '') + ':' + Math.floor(now / 36e5), 20); await hit('all:' + dayOf(now), 400);
+  let n; do n = crypto.getRandomValues(new Uint32Array(1))[0]; while (n >= 4294000000); const code = String(n % 1000000).padStart(6, '0');
+  await DB.prepare('INSERT INTO otps (k, code, exp, tries, at, n) VALUES (?1, ?2, ?3, 0, ?4, ?5) ON CONFLICT(k) DO UPDATE SET code = ?2, exp = ?3, tries = 0, at = ?4, n = ?5').bind(k, await signTok(env, `otp.${email}.${code}`), now + OTP_MS, now, same ? old.n + 1 : 1).run();
+  const shop = (await DB.prepare("SELECT v FROM settings WHERE k = 'shop'").first())?.v || 'GAMPOS', en = b.lang === 'en', esc = (t) => String(t).replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
+  const line = en ? `Your ${shop} sign-in code` : `Mã đăng nhập ${shop} của bạn`, foot = en ? 'The code works for 10 minutes. Do not share it. If you did not ask for it, ignore this email.' : 'Mã dùng được trong 10 phút. Đừng đưa mã cho ai. Nếu bạn không yêu cầu thì bỏ qua email này.';
+  try { await env.EMAIL.send({ to: email, from: { email: env.MAIL_FROM || 'bill@gampos.com', name: shop }, subject: `${code} · ${line}`, text: `${line}: ${code}\n\n${foot}`, html: `<div style="font-family:-apple-system,Segoe UI,Roboto,sans-serif;max-width:420px;margin:0 auto;color:#1c1b1a"><p>${esc(line)}</p><p style="font-size:34px;font-weight:700;letter-spacing:8px;margin:8px 0 16px">${code}</p><p style="color:#666">${esc(foot)}</p></div>` }); }
+  catch (e) { await DB.prepare('UPDATE otps SET code = \'\', at = 0 WHERE k = ?').bind(k).run(); throw new No(502, 'Chưa gửi được email'); }
+  return { ok: true };
+}
+// Đúng mã: email đã có tài khoản thì vào luôn; chưa có thì trả vé (15 phút) để nhập tên và số điện thoại
+async function checkCode(env, b, now) {
+  const email = String(b.email || '').trim().toLowerCase(), code = String(b.code || '').replace(/\D/g, ''), k = 'm:' + email;
+  const r = code.length === 6 && (await env.DB.prepare("UPDATE otps SET tries = tries + 1 WHERE k = ?1 AND code <> '' AND exp > ?2 AND tries < 5 RETURNING code").bind(k, now).first());
+  if (!r) throw new No(400, 'Mã không đúng hoặc đã hết hạn, gửi mã mới giúp nhé'); if (r.code !== (await signTok(env, `otp.${email}.${code}`))) throw new No(400, 'Mã chưa đúng');
+  await env.DB.prepare("UPDATE otps SET code = '' WHERE k = ?").bind(k).run();
+  const c = await env.DB.prepare('SELECT * FROM clients WHERE email = ? AND email_ok = 1').bind(email).first(); if (c) return { token: await tokenFor(env, c, now), me: meOf(c) };
+  const exp = now + 15 * 60000; return { ticket: `${exp}.${await signTok(env, `new.${email}.${exp}`)}` };
+}
+async function joinMail(env, b, now) {
+  const email = String(b.email || '').trim().toLowerCase(), [exp, sig] = String(b.ticket || '').split('.'), name = txt(b.name, 40), phone = phoneOf(b.phone);
+  if (!(+exp > now) || sig !== (await signTok(env, `new.${email}.${exp}`))) throw new No(400, 'Hết giờ rồi, bạn đăng nhập lại giúp nhé');
+  if (!name) throw new No(400, 'Nhập tên của bạn'); if (!phone) throw new No(400, 'Số điện thoại không hợp lệ');
+  if (await env.DB.prepare('SELECT 1 FROM clients WHERE email = ? AND email_ok = 1').bind(email).first()) throw new No(409, 'Email này đã có tài khoản, bạn đăng nhập lại giúp nhé');
+  // Số đã có tài khoản riêng thì không cho email lạ chiếm; trừ khi chính tài khoản đó đã ghi email này
+  const old = await env.DB.prepare('SELECT * FROM clients WHERE phone = ?').bind(phone).first(); if (old && (old.email_ok || (old.pass && old.email !== email))) throw new No(409, old.pass ? 'Số này đã có tài khoản. Đăng nhập bằng số điện thoại, thêm email này trong Cài đặt tài khoản, rồi đăng nhập lại bằng email' : 'Số này đã gắn với một email khác');
+  await env.DB.prepare('INSERT INTO clients (id, phone, name, find, created, email, email_ok) VALUES (?1, ?2, ?3, ?4, ?5, ?6, 1) ON CONFLICT(phone) DO UPDATE SET name = ?3, find = ?4, email = ?6, email_ok = 1').bind(old?.id || crypto.randomUUID(), phone, name, plain(name) + ' ' + phone, now, email).run();
+  const c = await env.DB.prepare('SELECT * FROM clients WHERE phone = ?').bind(phone).first(); return { token: await tokenFor(env, c, now), me: meOf(c) };
+}
 async function account(env, req, act, b, now) {
+  if (act === 'code') return sendCode(env, req, b, now); if (act === 'check') return checkCode(env, b, now); if (act === 'join') return joinMail(env, b, now);
   const phone = phoneOf(b.phone), pass = typeof b.pass === 'string' ? b.pass : '';
   if (act === 'login') {
     if (!phone || !pass) throw new No(400, 'Nhập số điện thoại và mật khẩu');
@@ -36,14 +80,14 @@ async function account(env, req, act, b, now) {
     if (c && c.lock_until > now) throw new No(429, 'Sai nhiều lần, thử lại sau 15 phút');
     if (!c || !c.pass || (await derive(pass, c.salt)) !== c.pass) {
       if (c) await env.DB.prepare('UPDATE clients SET fails = fails + 1, lock_until = CASE WHEN fails + 1 >= 5 THEN ?2 ELSE lock_until END WHERE id = ?1').bind(c.id, now + LOCK).run();
-      throw new No(400, c && !c.pass ? 'Số này chưa đặt mật khẩu, bấm Tạo tài khoản' : 'Sai số điện thoại hoặc mật khẩu');
+      throw new No(400, c && !c.pass ? (c.email_ok ? 'Số này đăng nhập bằng email' : 'Số này chưa đặt mật khẩu, bấm Tạo tài khoản') : 'Sai số điện thoại hoặc mật khẩu');
     }
     await env.DB.prepare('UPDATE clients SET fails = 0, lock_until = 0 WHERE id = ?').bind(c.id).run();
     return { token: await tokenFor(env, c, now), me: meOf(c) };
   }
   if (act === 'signup') { // đủ số là tạo được; xác minh số điện thoại làm sau trong tài khoản
     const name = txt(b.name, 40); if (!name) throw new No(400, 'Nhập tên của bạn'); if (!phone) throw new No(400, 'Số điện thoại không hợp lệ'); if (pass.length < 6) throw new No(400, 'Mật khẩu ít nhất 6 ký tự');
-    const old = await env.DB.prepare('SELECT * FROM clients WHERE phone = ?').bind(phone).first(); if (old?.pass) throw new No(409, 'Số này đã có tài khoản, bấm Đăng nhập');
+    const old = await env.DB.prepare('SELECT * FROM clients WHERE phone = ?').bind(phone).first(); if (old?.pass || old?.email_ok) throw new No(409, old.pass ? 'Số này đã có tài khoản, bấm Đăng nhập' : 'Số này đăng nhập bằng email, bấm Đăng nhập');
     const salt = hex(crypto.getRandomValues(new Uint8Array(16))), h = await derive(pass, salt), id = old?.id || crypto.randomUUID();
     await env.DB.prepare("INSERT INTO clients (id, phone, name, find, created, pass, salt) VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7) ON CONFLICT(phone) DO UPDATE SET name = ?3, find = ?4, pass = ?6, salt = ?7, fails = 0, lock_until = 0").bind(id, phone, name, plain(name) + ' ' + phone, now, h, salt).run();
     const c = await env.DB.prepare('SELECT * FROM clients WHERE id = ?').bind(id).first(); return { token: await tokenFor(env, c, now), me: meOf(c) };
@@ -56,7 +100,7 @@ async function account(env, req, act, b, now) {
     return { token: await tokenFor(env, { ...c, pass: h }, now), me: { ...meOf(c), hasPass: true } };
   }
   if (act === 'profile') { // Cài đặt tài khoản: tên, số điện thoại (cũng là tên đăng nhập), email. Đổi số thì số mới phải chưa có ai dùng và chờ xác minh lại
-    const name = txt(b.name, 40), email = txt(b.email, 120).toLowerCase(); if (!name) throw new No(400, 'Nhập tên của bạn'); if (!phone) throw new No(400, 'Số điện thoại không hợp lệ');
+    const name = txt(b.name, 40), email = c.email_ok ? c.email : txt(b.email, 120).toLowerCase(); if (!name) throw new No(400, 'Nhập tên của bạn'); if (!phone) throw new No(400, 'Số điện thoại không hợp lệ');
     if (email && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) throw new No(400, 'Email không hợp lệ');
     if (phone !== c.phone && (await env.DB.prepare('SELECT 1 FROM clients WHERE phone = ?').bind(phone).first())) throw new No(409, 'Số này đã có tài khoản khác dùng');
     await env.DB.prepare('UPDATE clients SET name = ?2, phone = ?3, email = ?4, find = ?5, verified = CASE WHEN phone = ?3 THEN verified ELSE 0 END WHERE id = ?1').bind(c.id, name, phone, email, plain(name) + ' ' + phone).run();
@@ -169,7 +213,7 @@ async function place(env, b, ip, now, req) {
   // Đặt đơn không đăng nhập: tự tạo tài khoản theo số điện thoại (chưa có mật khẩu). Máy vừa đặt được giữ phiên để xem lịch sử, khi số đó chưa có mật khẩu
   await env.DB.prepare("INSERT INTO clients (id, phone, name, find, created) VALUES (?1, ?2, ?3, ?4, ?5) ON CONFLICT(phone) DO UPDATE SET name = ?3, find = ?4 WHERE clients.name = ''").bind(crypto.randomUUID(), phone, name, plain(name) + ' ' + phone, now).run();
   const c = await env.DB.prepare('SELECT * FROM clients WHERE phone = ?').bind(phone).first(), who = await whoAmI(env, req, now);
-  const out = await look(env, oid); if (c && (!c.pass || who?.id === c.id)) { out.auth = { token: who?.id === c.id ? req.headers.get('X-Shop-Token') : await tokenFor(env, c, now), me: meOf(c) }; }
+  const out = await look(env, oid); if (c && ((!c.pass && !c.email_ok) || who?.id === c.id)) { out.auth = { token: who?.id === c.id ? req.headers.get('X-Shop-Token') : await tokenFor(env, c, now), me: meOf(c) }; }
   return out;
 }
 // Đơn tại quầy: khách quét mã QR trên bill để xem món nào xong và nhận thông báo. Chỉ xem được trong một ngày

@@ -65,7 +65,7 @@ function drawer(pin) {
   // Đã đăng nhập: hàng tên khách nằm dưới cùng menu, trên đó là Lịch sử đơn, Cài đặt tài khoản và ngôn ngữ
   const top = acct
     ? `<div class="dhd"><i>${esc((acct.name || '?').trim().split(' ').pop()[0] || '?')}</i><span><b>${esc(acct.name)}</b></span></div>`
-    : `<div class="dwel"><i>${esc(brand()[0].toUpperCase())}</i><h2>${L('Chào mừng đến {0}', esc(brand()))}</h2><p>${L('Đăng nhập để xem lịch sử đơn và đặt nhanh hơn')}</p><button class="btn main" data-k="in">${L('Đăng nhập')}</button><button class="btn" data-k="up">${L('Tạo tài khoản')}</button></div>`;
+    : `<div class="dwel"><i>${esc(brand()[0].toUpperCase())}</i><h2>${L('Chào mừng đến {0}', esc(brand()))}</h2><p>${L('Đăng nhập để xem lịch sử đơn và đặt nhanh hơn')}</p><button class="btn main" data-k="in">${L('Đăng nhập')}</button></div>`;
   // Giữa: Thực đơn, Dịch vụ (các nhóm món đánh dấu dịch vụ trong Admin), Hình ảnh, Giới thiệu
   const svc = D?.svc || [];
   const mid = `<nav class="dmain">${item('menu', L('Thực đơn'), 'M5 4h12v14H5zM8 8h6M8 11h6M8 14h4')}${svc.length ? item('svc', L('Đặt phòng'), 'M4 6h14v10H4zM8 19h6M11 16v3') : ''}${D?.cats?.some((c) => c.ptype === 'partner') ? item('fashion', L('Thời trang'), 'M8 3l3 2 3-2 4 3-2 3-1-1v10H7V8L6 9 4 6z') : ''}${item('pics', L('Hình ảnh'), 'M3 5h16v12H3zM3 14l4-4 4 4 3-3 5 5M14 8.500h.010')}${item('shop', L('Giới thiệu'), 'M11 19s6-5.300 6-10a6 6 0 00-12 0c0 4.700 6 10 6 10zM11 11a2 2 0 100-4 2 2 0 000 4z')}</nav>`;
@@ -83,23 +83,45 @@ function drawer(pin) {
     if (b.dataset.st) { if (b.dataset.st !== D.store) { me.picked = true; store.set('shop_me', me); await start(b.dataset.st); } else if (O) menu(); return; }
     if (k === 'x') return;
     if (b.dataset.sv) return service(b.dataset.sv);
-    if (k === 'in') acctLogin(); if (k === 'up') acctSignup(); if (k === 'his') acctOrders(); if (k === 'set') acctSettings(); if (k === 'shop') about(); if (k === 'lang') switchLang(); if (k === 'pics') gallery(); if (k === 'svc') services(); if (k === 'fashion') { MK = 'partner'; menu(); } if (k === 'menu' && (O || PAGE || MK !== 'food')) { MK = 'food'; menu(); } else if (k === 'menu') scrollTo({ top: 0, behavior: 'smooth' });
+    if (k === 'in') acctLogin(); if (k === 'his') acctOrders(); if (k === 'set') acctSettings(); if (k === 'shop') about(); if (k === 'lang') switchLang(); if (k === 'pics') gallery(); if (k === 'svc') services(); if (k === 'fashion') { MK = 'partner'; menu(); } if (k === 'menu' && (O || PAGE || MK !== 'food')) { MK = 'food'; menu(); } else if (k === 'menu') scrollTo({ top: 0, behavior: 'smooth' });
     if (k === 'out') { dropAcct(); toast(L('Đã đăng xuất')); } }));
 }
+// Đăng nhập bằng email: nhập email, nhận mã 6 số, lần đầu thì thêm tên và số điện thoại. Đăng nhập và tạo tài khoản là một
 function acctLogin(then) {
-  const pop = popup({ title: L('Đăng nhập'), body: `${field(L('Số điện thoại'), 'phone', acct?.phone || me.phone || '', 'type="tel" maxlength="16" autocomplete="username"')}${field(L('Mật khẩu'), 'pass', '', 'type="password" maxlength="64" autocomplete="current-password"')}<p class="swap">${L('Chưa có tài khoản?')} <button class="lnk" data-up>${L('Tạo tài khoản')}</button></p>` });
-  $('[data-up]', pop.main).onclick = () => { pop.close(); acctSignup(then); };
+  let email = '', ticket = ''; const done = (r) => { useAcct(r); pop.close(); toast(L('Chào {0}', acct.name)); then?.(); }, lg = () => ({ lang: LANG });
+  const pop = popup({ title: L('Đăng nhập'), body: '' }), on = (k, f) => { const b = $(`[data-${k}]`, pop.main); if (b) b.onclick = f; }, go = (sel) => $(sel, pop.main)?.addEventListener('keydown', (e) => { if (e.key === 'Enter') { e.preventDefault(); $('footer .main', pop.el).click(); } });
+  const ask = () => {
+    pop.set(`${field('Email', 'email', email || me.email || '', 'type="email" inputmode="email" maxlength="120" autocomplete="email" autocapitalize="off"')}<p class="mut">${L('Quán gửi mã 6 số tới email này. Chưa có tài khoản thì tạo luôn.')}</p><p class="swap"><button class="lnk" data-ph>${L('Dùng số điện thoại và mật khẩu')}</button></p>`);
+    on('ph', () => { pop.close(); phoneLogin(then); }); go('[name=email]');
+    pop.buttons([{ label: L('Gửi mã'), cls: 'main', act: async () => { const e = val(pop.main, 'email').trim(); await sapi('POST', '/shop/account/code', { email: e, ...lg() }); email = e; me.email = e; store.set('shop_me', me); code(); } }]);
+  };
+  const code = () => {
+    pop.set(`<p>${L('Mã đã gửi tới {0}', `<b>${esc(email)}</b>`)}</p>${field(L('Mã 6 số'), 'code', '', 'class="otp" inputmode="numeric" maxlength="6" autocomplete="one-time-code"')}<p class="mut">${L('Chưa thấy thì xem thư mục Spam.')}</p><p class="swap"><button class="lnk" data-re>${L('Gửi lại mã')}</button> · <button class="lnk" data-em>${L('Đổi email')}</button></p>`);
+    on('em', ask); on('re', async () => { try { await sapi('POST', '/shop/account/code', { email, ...lg() }); toast(L('Đã gửi mã mới')); } catch (e) { toast(e.message, true); } });
+    const i = $('[name=code]', pop.main); i.oninput = () => { i.value = i.value.replace(/\D/g, ''); if (i.value.length === 6) $('footer .main', pop.el).click(); }; i.focus();
+    pop.buttons([{ label: L('Xác nhận'), cls: 'main', act: async () => { const r = await sapi('POST', '/shop/account/check', { email, code: i.value }); if (r.token) return done(r); ticket = r.ticket; info(); } }]);
+  };
+  const info = () => {
+    pop.set(`<p class="mut">${L('Lần đầu đăng nhập, cho quán xin tên và số điện thoại.')}</p>${field(L('Tên của bạn'), 'name', me.name || '', 'maxlength="40" autocomplete="name"')}${field(L('Số điện thoại'), 'phone', me.phone || '', 'type="tel" maxlength="16" autocomplete="tel"')}`); go('[name=phone]');
+    pop.buttons([{ label: L('Xong'), cls: 'main', act: async () => done(await sapi('POST', '/shop/account/join', { email, ticket, name: val(pop.main, 'name'), phone: val(pop.main, 'phone') })) }]);
+  };
+  ask();
+}
+// Cách cũ: số điện thoại và mật khẩu, giữ cho tài khoản đã có
+function phoneLogin(then) {
+  const pop = popup({ title: L('Đăng nhập'), body: `${field(L('Số điện thoại'), 'phone', acct?.phone || me.phone || '', 'type="tel" maxlength="16" autocomplete="username"')}${field(L('Mật khẩu'), 'pass', '', 'type="password" maxlength="64" autocomplete="current-password"')}<p class="swap">${L('Chưa có tài khoản?')} <button class="lnk" data-up>${L('Tạo tài khoản')}</button> · <button class="lnk" data-em>${L('Dùng email')}</button></p>` });
+  $('[data-up]', pop.main).onclick = () => { pop.close(); acctSignup(then); }; $('[data-em]', pop.main).onclick = () => { pop.close(); acctLogin(then); };
   pop.buttons([{ label: L('Đăng nhập'), cls: 'main', act: async () => { useAcct(await sapi('POST', '/shop/account/login', { phone: val(pop.main, 'phone'), pass: $('[name=pass]', pop.main).value })); pop.close(); toast(L('Chào {0}', acct.name)); then?.(); } }]);
 }
 function acctSignup(then) {
   const pop = popup({ title: L('Tạo tài khoản'), body: `${field(L('Tên của bạn'), 'name', me.name || '', 'maxlength="40" autocomplete="name"')}${field(L('Số điện thoại'), 'phone', me.phone || '', 'type="tel" maxlength="16" autocomplete="username"')}${field(L('Mật khẩu (ít nhất 6 ký tự)'), 'pass', '', 'type="password" maxlength="64" autocomplete="new-password"')}<p class="swap">${L('Đã có tài khoản?')} <button class="lnk" data-in>${L('Đăng nhập')}</button></p>` });
-  $('[data-in]', pop.main).onclick = () => { pop.close(); acctLogin(then); };
+  $('[data-in]', pop.main).onclick = () => { pop.close(); phoneLogin(then); };
   pop.buttons([{ label: L('Tạo tài khoản'), cls: 'main', act: async () => { useAcct(await sapi('POST', '/shop/account/signup', { name: val(pop.main, 'name'), phone: val(pop.main, 'phone'), pass: $('[name=pass]', pop.main).value })); pop.close(); toast(L('Chào {0}', acct.name)); then?.(); } }]);
 }
 // Cài đặt tài khoản: sửa tên, số điện thoại, email; đổi mật khẩu; đăng xuất
 function acctSettings() {
-  const pop = page({ title: L('Cài đặt tài khoản'), body: `${field(L('Tên của bạn'), 'name', acct.name, 'maxlength="40" autocomplete="name"')}${field(L('Số điện thoại'), 'phone', acct.phone, 'type="tel" maxlength="16" autocomplete="tel"')}${field(L('Email (không bắt buộc)'), 'email', acct.email || '', 'type="email" maxlength="120" autocomplete="email"')}<div class="set1"><button data-pw>${L('Mật khẩu')}<span>${acct.hasPass ? '••••••' : L('Chưa đặt')}</span><svg viewBox="0 0 8 14" aria-hidden="true"><path d="M1.500 1.500 6.500 7l-5 5.500"/></svg></button><button data-out>${L('Đăng xuất')}</button></div>` });
-  $('[data-pw]', pop.main).onclick = () => { pop.close(); newPass(acctSettings); };
+  const pop = page({ title: L('Cài đặt tài khoản'), body: `${field(L('Tên của bạn'), 'name', acct.name, 'maxlength="40" autocomplete="name"')}${field(L('Số điện thoại'), 'phone', acct.phone, 'type="tel" maxlength="16" autocomplete="tel"')}${field(acct.emailOk ? L('Email đăng nhập') : L('Email (không bắt buộc)'), 'email', acct.email || '', `type="email" maxlength="120" autocomplete="email" ${acct.emailOk ? 'disabled' : ''}`)}<div class="set1">${acct.emailOk && !acct.hasPass ? '' : `<button data-pw>${L('Mật khẩu')}<span>${acct.hasPass ? '••••••' : L('Chưa đặt')}</span><svg viewBox="0 0 8 14" aria-hidden="true"><path d="M1.500 1.500 6.500 7l-5 5.500"/></svg></button>`}<button data-out>${L('Đăng xuất')}</button></div>` });
+  if ($('[data-pw]', pop.main)) $('[data-pw]', pop.main).onclick = () => { pop.close(); newPass(acctSettings); };
   $('[data-out]', pop.main).onclick = () => { pop.close(); dropAcct(); toast(L('Đã đăng xuất')); };
   pop.buttons([{ label: L('Lưu'), cls: 'main', act: async () => { useAcct(await sapi('POST', '/shop/account/profile', { name: val(pop.main, 'name'), phone: val(pop.main, 'phone'), email: val(pop.main, 'email') })); pop.close(); toast(L('Đã lưu')); } }]);
 }
@@ -425,3 +447,6 @@ function drawOrder() {
   start((named || D.stores.find((x) => x.id === store.get('shop_at')) || D.stores[0]).id); // mặc định quán đầu tiên (Nguyễn Gia Trí), khách đổi ở menu trái
 })();
 Object.assign(EN, { 'tháng': 'month', 'Đang trống · cho thuê theo tháng': 'Vacant · monthly lease', 'Cho thuê dài hạn theo tháng, có hoá đơn. Gọi quán để xem phòng và hỏi thuê.': 'Long-term monthly lease with invoice. Call the shop to view and ask.' });
+
+Object.assign(EN, { 'Quán gửi mã 6 số tới email này. Chưa có tài khoản thì tạo luôn.': 'We email you a 6-digit code. New here? This also creates your account.', 'Dùng số điện thoại và mật khẩu': 'Use phone number and password', 'Dùng email': 'Use email', 'Gửi mã': 'Send code', 'Mã đã gửi tới {0}': 'Code sent to {0}', 'Mã 6 số': '6-digit code', 'Chưa thấy thì xem thư mục Spam.': 'Not there? Check your Spam folder.', 'Gửi lại mã': 'Resend code', 'Đổi email': 'Change email', 'Đã gửi mã mới': 'New code sent', 'Xác nhận': 'Confirm', 'Lần đầu đăng nhập, cho quán xin tên và số điện thoại.': 'First time here: please add your name and phone number.', 'Xong': 'Done', 'Email đăng nhập': 'Sign-in email',
+  'Email chưa đúng': 'That email does not look right', 'Quán chưa bật gửi email': 'Email is not set up at this shop', 'Vừa gửi mã rồi, chờ một phút rồi thử lại': 'A code was just sent, wait a minute and try again', 'Gửi mã nhiều lần quá, thử lại sau một giờ': 'Too many codes, try again in an hour', 'Chưa gửi được email': 'The email could not be sent', 'Mã không đúng hoặc đã hết hạn, gửi mã mới giúp nhé': 'Wrong or expired code, please request a new one', 'Mã chưa đúng': 'Wrong code', 'Hết giờ rồi, bạn đăng nhập lại giúp nhé': 'Timed out, please sign in again', 'Email này đã có tài khoản, bạn đăng nhập lại giúp nhé': 'This email already has an account, please sign in again', 'Số này đã có tài khoản. Đăng nhập bằng số điện thoại, thêm email này trong Cài đặt tài khoản, rồi đăng nhập lại bằng email': 'This number already has an account. Sign in with phone and password, add this email in Account settings, then sign in by email', 'Số này đã gắn với một email khác': 'This number is linked to another email', 'Số này đăng nhập bằng email, bấm Đăng nhập': 'This number signs in by email, tap Sign in', 'Số này đăng nhập bằng email': 'This number signs in by email' });
