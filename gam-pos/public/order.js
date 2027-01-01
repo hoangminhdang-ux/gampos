@@ -76,10 +76,13 @@ function pickStore() {
   });
 }
 const shopName = () => stores.find((s) => s.id === here)?.name || '';
+// Điện thoại: các nút chỉ còn hình (.pi), chữ (.pt) để cho màn hình rộng và trình đọc màn hình
+const PI = { web: '<path d="M5.500 8h13l1 12.500h-15zM8.500 10.500V7a3.500 3.500 0 0 1 7 0v3.500"/>', inc: '<path d="M2.500 6.500h11v10h-11zM13.500 10h4.200l3.800 3.500v3h-8"/><circle cx="7" cy="17.500" r="1.900"/><circle cx="17.500" cy="17.500" r="1.900"/>', punch: '<circle cx="12" cy="12" r="8.500"/><path d="M12 7.200V12l3.200 2"/>', done: '<path d="M6 3.500h12v17l-3-2-3 2-3-2-3 2z"/><path d="M9 8.500h6M9 12.500h6"/>', add: '<path d="M12 5v14M5 12h14"/>' };
+const pic1 = (k, t) => `<svg class="pi" viewBox="0 0 24 24" aria-hidden="true">${PI[k]}</svg><span class="pt">${t}</span>`;
 function shell() {
   $('#app').classList.toggle('waiter', WAITER); document.body.classList.toggle('waiter', WAITER);
-  $('#app').innerHTML = `<header class="top"><div class="tl"><button class="btn ph" id="mn" aria-label="${L('Mở menu')}">${WAITER ? '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 7h16M4 12h16M4 17h16"/></svg>' : '☰'}</button><h1><span class="dt">${esc(WAITER ? 'Waiter App' : cfg.shop)} </span>${user.role === 'owner' && stores.filter((s) => s.active).length > 1 ? `<button class="btn" id="st" aria-label="${L('Đổi cửa hàng')}">${esc(shopName())} ${ARROW}</button>` : `<span class="mut">${esc(shopName())}</span>`}</h1><button type="button" class="btn srb vb" id="vmic" aria-label="${L('Nghe khách')}" title="${L('Nghe khách')}">${WAVE}</button></div><div class="tr"><nav class="seg tabs" id="tabs"><button data-v="new">${L('Mới')}</button><button data-v="history">${L('Xong')}</button></nav><span class="warn" id="pw" role="status"></span><span class="find sr"><button type="button" class="btn srb" id="fs" aria-label="${L('Tìm món')}"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="11" cy="11" r="6.500"/><path d="M15.800 15.800L20 20"/></svg></button>${findBox('fq', L('Tìm món'), L('Tìm món'), '', '')}</span><button class="btn" id="webb" hidden></button><button class="btn" id="incb" hidden></button><a class="btn srb" id="bank" target="_blank" rel="noopener" aria-label="${L('Ngân hàng')}" title="${L('Ngân hàng')}" hidden><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 9.500L12 4l9 5.500M5 10v8M9.500 10v8M14.500 10v8M19 10v8M3 20.500h18"/></svg></a><button class="btn" id="punch">Check in</button>${inboxBtn()}${meBtn(user, 'dt')}</div></header>
-  <div class="work"><aside class="cart"><div class="seg type" id="type"></div><button class="appr" id="apps"></button><button class="ph back" id="more">‹ ${L('Chọn thêm món')}</button><div class="lines" id="lines"></div><div class="pay"><div id="promo"></div><div class="tot"><span>${L('Tổng')} <small id="qn"></small></span><span class="num" id="sum"></span></div></div></aside>
+  $('#app').innerHTML = `<header class="top"><div class="tl"><button class="btn ph" id="mn" aria-label="${L('Mở menu')}"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 7h16M4 12h16M4 17h16"/></svg></button><h1><span class="dt">${esc(WAITER ? 'Waiter App' : cfg.shop)} </span>${user.role === 'owner' && stores.filter((s) => s.active).length > 1 ? `<button class="btn" id="st" aria-label="${L('Đổi cửa hàng')}">${esc(shopName())} ${ARROW}</button>` : `<span class="mut">${esc(shopName())}</span>`}</h1><button type="button" class="btn srb vb" id="vmic" aria-label="${L('Nghe khách')}" title="${L('Nghe khách')}">${WAVE}</button></div><div class="tr"><nav class="seg tabs" id="tabs"><button data-v="new" aria-label="${L('Mới')}">${pic1('add', L('Mới'))}</button><button data-v="history" aria-label="${L('Xong')}">${pic1('done', L('Xong'))}</button></nav><span class="warn" id="pw" role="status"></span><span class="find sr"><button type="button" class="btn srb" id="fs" aria-label="${L('Tìm món')}"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="11" cy="11" r="6.500"/><path d="M15.800 15.800L20 20"/></svg></button>${findBox('fq', L('Tìm món'), L('Tìm món'), '', '')}</span><button class="btn" id="webb" hidden></button><button class="btn" id="incb" hidden></button><a class="btn srb" id="bank" target="_blank" rel="noopener" aria-label="${L('Ngân hàng')}" title="${L('Ngân hàng')}" hidden><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 9.500L12 4l9 5.500M5 10v8M9.500 10v8M14.500 10v8M19 10v8M3 20.500h18"/></svg></a><button class="btn" id="punch" aria-label="Check in">${pic1('punch', 'Check in')}</button>${inboxBtn()}${meBtn(user, 'dt')}</div></header>
+  <div class="work"><aside class="cart"><div class="kind"><button class="ph back" id="more" aria-label="${L('Chọn thêm món')}">‹ <span>${L('Chọn thêm món')}</span></button><div class="seg type" id="type"></div><button class="appr" id="apps"></button></div><div class="lines" id="lines"></div><div class="pay"><div id="promo"></div><div class="tot"><span>${L('Tổng')} <small id="qn"></small></span><span class="num" id="sum"></span></div></div></aside>
   <section class="menu"><nav class="seg cats" id="cats" aria-label="${L('Nhóm món')}"></nav><div class="grid" id="grid"></div></section>
   <div class="do"><button class="btn" id="who"></button><button class="btn" id="disc"></button><button class="btn" id="fee">${L('Phụ thu')}</button><i></i><button class="btn" id="hold"></button><button class="btn" id="reset">${L('Làm lại')}</button><button class="btn main" id="go">${L('Thanh toán')}</button></div><button class="btn main ph" id="see"></button></div>
   <div class="hist"><nav class="hc" id="hc" aria-label="${L('Kênh bán')}"></nav><section class="hl" id="hl"></section><section class="hd" id="hd"></section></div>`;
@@ -169,7 +172,9 @@ async function countTill() {
 // Tải lại menu: nút biểu tượng cạnh Tất cả
 const reloadMenu = async () => { const b = $('#rl'); b?.classList.add('spin'); try { await load(); if (!online) throw new Error(L('Đang mất mạng, vẫn dùng menu cũ')); draw(); toast(L('Đã cập nhật menu')); } catch (e) { toast(e.message, true); } finally { $('#rl')?.classList.remove('spin'); } };
 // Menu của người bán. Máy tính bảng bấm vào tên, điện thoại bấm ☰.
+const small = () => matchMedia('(max-width: 640px)').matches, countOf = (id) => { const c = $(id + ' .cnt') || $(id + '.cnt'); return c && !c.hidden && c.textContent ? ` <i class="cnt num">${esc(c.textContent)}</i>` : ''; };
 const menu = (e) => dropMenu(e.currentTarget, user, [
+  ...(!WAITER && small() ? [['Check in' + countOf('#punch'), punch], [L('Tin nhắn') + countOf('#inb'), () => inboxOpen()]] : []), // điện thoại: hai nút này nằm trong menu cho thanh trên gọn
   ...(WAITER ? [] : screenLink(user, keepOrder)),
   ...(!WAITER && stores.find((x) => x.id === here)?.bank_url && matchMedia('(max-width: 640px)').matches ? [[L('Ngân hàng'), () => open(stores.find((x) => x.id === here).bank_url, 'gam-bank')]] : []),
   
@@ -191,7 +196,7 @@ function draw() {
   $('#type').innerHTML = kinds.map((k) => [k, k === 'app' ? L('App') : k === 'booking' ? esc(L('Đặt phòng')) : logoImg(channels.find((c) => c.id === k), 'lgs') + esc(L(nameOf(k)))]).map(([k, t]) => `<button class="${k === type ? 'on' : ''}" ${chStyle(k === 'app' ? 'app' : nameOf(k))} data-t="${k}">${t}</button>`).join('');
   document.querySelectorAll('[data-t]').forEach((b) => (b.onclick = () => { if (b.dataset.t === 'app') return pickApp(); type = b.dataset.t; draw(); }));
   $('#type').hidden = false; $('#apps').hidden = type !== 'app'; $('#apps').onclick = pickApp;
-  const tb = needTable(); if (tb) { $('#apps').hidden = false; $('#apps').onclick = pickTable; $('#apps').style.cssText = ''; $('#apps').innerHTML = `<span>${L('Bàn')}</span><b>${tbl ? esc(tbl) : L('Chọn bàn')}</b>`; }
+  const tb = needTable(); if (tb) { $('#apps').hidden = false; $('#apps').onclick = pickTable; $('#apps').style.cssText = ''; $('#apps').classList.toggle('pick', !tbl); $('#apps').innerHTML = `<span>${L('Bàn')}</span><b>${tbl ? esc(tbl) : L('Chọn bàn')}</b>`; }
   if (type === 'app') { const n = nameOf(app); $('#apps').style.cssText = app ? chStyle(n).slice(7, -1) : ''; $('#apps').innerHTML = `${logoImg(channels.find((c) => c.id === app))}<span>${esc(n)}</span><b>${appId ? '#' + esc(appId.replace(/^#/, '')) : ''}${appOff ? ` −${money(appOff)}` : ''}${appFee !== null && appFee !== undefined ? ` <small>${L('app trừ {0}', money(appFee))}</small>` : ''}</b>`; } // nền theo màu của app
   drawCart();
 }
@@ -232,6 +237,8 @@ function drawCart() {
   $('#disc').disabled = !cart.length; $('#disc').textContent = vch ? L('Mã {0}', vch.code) : mine ? mine.name : pick === 'none' ? L('Không giảm') : L('+Giảm giá');
   const kept = held().length, tail = kept ? ` (${kept})` : ''; $('#hold').disabled = !cart.length && !kept; $('#hold').textContent = L('Giữ') + tail;
   $('#reset').disabled = !cart.length && !who && !appId;
+  $('.do').classList.toggle('ico', !tab && !WAITER); $('#who').classList.toggle('set', !!who); $('#disc').classList.toggle('set', !!(vch || mine || pick === 'none')); $('#hold').dataset.k = kept || ''; // điện thoại: nút chỉ có hình, chấm đỏ là đã chọn
+  document.querySelectorAll('.do .btn').forEach((b) => (b.title = b.textContent));
   tabBar(); if (atTables()) { $('#lines').innerHTML = `<p class="mut none">${L('Chọn bàn bên phải để bắt đầu')}</p>`; $('#type').hidden = true; $('#apps').hidden = true; }
   const pr = promo();
   $('#promo').innerHTML = (pr ? `<div class="cut mut"><span>${L('Tạm tính')}</span><span class="num">${money(gross())}</span></div>${pr.cuts.map((c) => `<div class="cut"><span>${esc(c.name === 'Giảm món' ? L(c.name) : c.name)}</span><b class="num">−${money(c.off)}</b></div>`).join('')}` : '');
@@ -280,7 +287,7 @@ function voiceOrder() {
   const gs = Object.values(groups), items = prods.filter((p) => sells(p, now()) && brandOk(p) && !isSvc(p)).map((p) => ({ id: p.id, name: p.name, price: p.price, sizes: p.sizes, rank: best.indexOf(p) < 0 ? 999 : best.indexOf(p), tops: (PTC.partner || []).includes(p.cat) ? [] : topsOf(p, gs).flatMap((g) => g.list) }));
   const put = (r) => { const i = add(prods.find((p) => p.id === r.item.id), r.size || undefined, r.tops, r.note, -1, r.qty); inCart(); return cart[i]?.key; };
   const drop = (key, n) => { const i = cart.findIndex((l) => l.key === key); if (i < 0) return; if (cart[i].qty > n) cart[i].qty -= n; else cart.splice(i, 1); drawCart(); inCart(); };
-  const small = matchMedia('(max-width:640px)').matches, place = (b) => (small ? document.body.append(b) : $('.cart').insertBefore(b, $('.pay')));
+  const place = (b) => $('.cart').insertBefore(b, $('.pay')); // nằm ngay trên tổng tiền, không che món hay nút nào
   // Khách nói mang đi hay uống tại quán thì đổi luôn kênh bán
   const hear = (t) => { const w = /mang (đi|về)|đem (đi|về)|take ?away/i.test(t) ? 'takeaway' : /tại (quán|chỗ|đây)|uống ở đây|ngồi (lại|đây|quán)/i.test(t) ? 'dine_in' : ''; if (w && w !== type && ['takeaway', 'dine_in'].includes(type) && ids(chans()).includes(w)) { type = w; draw(); } return t; };
   voiceLive({ items, add: put, drop, place, hear, btn: $('#vmic'), pop: (note) => voicePop({ items, label: L('Thêm'), note, put }) });
@@ -532,13 +539,13 @@ async function loadWeb() {
 // Có đơn web chờ nhận: nút đổi màu cam và nhấp nháy để thu ngân thấy ngay
 // Hàng kho tổng đang giao tới quán: nút trên đầu trang, bấm để nhận
 let INC = [];
-async function loadInc() { if (WAITER || !can(user, 'receive')) return; try { INC = (await recvList()).filter((x) => x.dst === here); } catch { return; } const b = $('#incb'); if (b) { b.hidden = !INC.length; b.innerHTML = `${L('Hàng đến')} <b class="wn">${INC.length}</b>`; } }
+async function loadInc() { if (WAITER || !can(user, 'receive')) return; try { INC = (await recvList()).filter((x) => x.dst === here); } catch { return; } const b = $('#incb'); if (b) { b.hidden = !INC.length; b.setAttribute('aria-label', L('Hàng đến')); b.innerHTML = `${pic1('inc', L('Hàng đến'))} <b class="wn">${INC.length}</b>`; } }
 function openInc() {
   if (INC.length === 1) return recvPop(INC[0], loadInc);
   const pop = popup({ title: L('Hàng đến'), body: `<div class="list">${INC.map((x, i) => `<button class="row" data-ic="${i}"><span class="g">${esc(x.src_name)} · ${dmS(x.day)} ${timeOf(x.at)}<br><span class="mut">${esc(x.lines.map((l) => l.name).slice(0, 4).join(', '))}${x.lines.length > 4 ? '…' : ''}</span></span><span class="num">${L('{0} mã', x.lines.length)}</span></button>`).join('')}</div>`, buttons: [] });
   pop.main.querySelectorAll('[data-ic]').forEach((b) => (b.onclick = () => { pop.close(); recvPop(INC[+b.dataset.ic], loadInc); }));
 }
-function drawWeb() { const b = $('#webb'); if (!b) return; b.hidden = !webOn && !webs.length; b.classList.toggle('alert', !!webs.length); b.innerHTML = `${L('Đơn web')}${webs.length ? ` <span class="wn">${webs.length}</span>` : ''}`; }
+function drawWeb() { const b = $('#webb'); if (!b) return; b.hidden = !webOn && !webs.length; b.classList.toggle('alert', !!webs.length); b.setAttribute('aria-label', L('Đơn web')); b.classList.toggle('zero', !webs.length); b.innerHTML = `${pic1('web', L('Đơn web'))}${webs.length ? ` <span class="wn">${webs.length}</span>` : ''}`; }
 function openWeb() {
   const pop = popup({ title: L('Đơn web'), onClose: () => { webPop = null; } });
   let shown = ''; const list = () => {
@@ -624,7 +631,7 @@ function checkout() {
 }
 // Check in: nhân viên chọn tên, nhập PIN, rồi check in hoặc check out. Giờ lấy theo máy chủ nên cần có mạng.
 // Số nhân viên đang trong ca ở quán này, trên nút Check in
-function duty(n) { const b = $('#punch'); if (!b || n == null) return; b.innerHTML = `Check in${n ? ` <i class="cnt num">${n}</i>` : ''}`; b.setAttribute('aria-label', n ? `Check in, ${L('{0} người đang trong ca', n)}` : 'Check in'); }
+function duty(n) { const b = $('#punch'); if (!b || n == null) return; b.innerHTML = `${pic1('punch', 'Check in')}${n ? ` <i class="cnt num">${n}</i>` : ''}`; b.setAttribute('aria-label', n ? `Check in, ${L('{0} người đang trong ca', n)}` : 'Check in'); }
 async function punch() {
   const title = 'Check in · ' + (user.role === 'cashier' ? user.name : shopName()), pop = popup({ title, body: `<p class="mut">${L('Đang tải…')}</p>`, onClose: () => cam?.off() });
   let users, cam, cas = [];
