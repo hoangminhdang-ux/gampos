@@ -307,3 +307,4 @@
 -- 1/1/2027 17:35: build 2e99b461 / web 04acc84e: dat mon bang giong noi (Cashier, User App). Khong doi database.
 -- 1/1/2027 18:07: build cdaaff98: Cashier tren dien thoai gon lai, nut hinh. Khong doi database.
 -- 1/1/2027 18:22: build fbf39295 / web a6ac965d: User App noi de order, mon bay vao gio; Cashier hoi lai bang giong. Khong doi database.
+-- 1/1/2027 18:31: build ad59eaaa / web 4444ff37: nghe ten mon tieng Anh. Khong doi database.

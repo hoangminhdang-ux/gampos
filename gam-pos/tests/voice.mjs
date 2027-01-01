@@ -42,3 +42,16 @@ assert.equal([['', '090'], ['090', '123'], ['090123', '4567']].reduce((h, [, d])
 const op = ['Trà Sen Nhãn', 'Trà Sen Vàng', 'Trà Sữa Sen'].map((n) => items.find((i) => i.name === n)), A = [['trà sen vàng', 'Trà Sen Vàng'], ['vàng', 'Trà Sen Vàng'], ['dạ lấy nhãn nha', 'Trà Sen Nhãn'], ['đúng rồi', 'Trà Sen Nhãn'], ['cái thứ hai', 'Trà Sen Vàng'], ['trà sen', null], ['hai bạc xỉu', null], ['vàng thêm một latte', 'Trà Sen Vàng|thêm một latte'], ['trà sữa sen', 'Trà Sữa Sen'], ['không phải', null]];
 for (const [t, want] of A) { const a = vAnswer(t, op); assert.equal(a ? a.item.name + (a.rest ? '|' + a.rest : '') : null, want, t); }
 assert.equal(vParse('ba nước cam', items).rows[0].sure, true); assert.equal(vParse('một bạc xỉu', items).rows[0].sure, true); assert.equal(vParse('ba trà sen', items).rows[0].sure, false); console.log(`Hỏi lại: ${A.length} câu trả lời đúng`);
+
+// Tên tiếng Anh nghe thành chữ Việt
+items.push({ id: 'rom', name: 'Romandica (Ro)', price: 1, sizes: [], rank: 90, tops: [] }, { id: 'oc', name: 'Oat Milk - Cappuccino', price: 1, sizes: [], rank: 91, tops: [] });
+const E = [
+  ['một ca phu chi nô', '1 Cappuccino'], ['hai cáp pu chi nô', '2 Cappuccino'], ['1 cà phê chi nô', '1 Cappuccino'], ['một capuchino', '1 Cappuccino'], ['hai ca bu chi nô', '2 Cappuccino'], ['một cắp bu chi nô', '1 Cappuccino'],
+  ['một an mần lát tê', '1 Almond Latte'], ['một ao mon la tê', '1 Almond Latte'], ['hai almond latte', '2 Almond Latte'], ['một amon latte', '1 Almond Latte'], ['một ăn món latte', '1 Almond Latte'], ['một ormond latte', '1 Almond Latte'], ['2 an mơn lát te', '2 Almond Latte'], ['một anh mon latte', '1 Almond Latte'],
+  ['một lát tê', '1 Latte'], ['ba la tê', '3 Latte'], ['một mát cha lát tê', '1 Matcha Latte'], ['một mát tra latte', '1 Matcha Latte'], ['một cô cô mát cha', '1 Coco Matcha'], ['một mát cha ma ki a tô', '1 Matcha Macchiato'],
+  ['hai a mê ri ca nô', '2 Americano'], ['một ét prét sô', '1 Espresso'], ['một expresso', '1 Espresso'], ['một côn bờ ru tắc', '1 Cold Brew Tắc'], ['một con blue chanh vàng', '1 Cold Brew Chanh Vàng'], ['một cold blue ổi hồng', '1 Cold Brew Ổi hồng'],
+  ['một ốt miu lát tê', '1 Oat Milk - Latte'], ['một oat milk ca pu chi nô', '1 Oat Milk - Cappuccino'], ['một cà phê sô cô la bạc hà', '1 Cà phê Choco Bạc hà:M'], ['một a mon đi ca', '1 "Almondica"'], ['một rô man đi ca', '1 Romandica (Ro)'], ['một bánh oa san phô mai', '1 Bánh Wasan Cheese'],
+  // câu tiếng Việt thường không được nhận nhầm
+  ['cho cô hai cà phê sữa', '2 Cà phê Sữa:M'], ['cho chị một trà lài nhãn', '1 Trà Lài Nhãn'], ['lấy cho em một bạc xỉu', '1 Bạc Xỉu'], ['hai cà phê muối một cà phê đá', '2 Cà phê Muối; 1 Cà phê đá'], ['mình uống tại quán', ''], ['anh muốn coi menu chút', ''], ['một cà phê sữa lắc', '1 Cà phê Sữa Lắc:M'],
+];
+bad = 0; for (const [t, want] of E) { const g = say(t); if (g !== want) { bad++; console.log('SAI', t, '\n  ra  ', g, '\n  cần ', want); } } assert.equal(bad, 0); console.log(`Tên tiếng Anh: ${E.length} câu đúng`);
