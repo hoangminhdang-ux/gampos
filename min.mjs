@@ -1,6 +1,6 @@
 import {createRequire} from 'module';import fs from 'fs';
 // Trước khi đóng gói: thiếu bản dịch hoặc trùng tên giữa các file thì dừng
-{ const { execFileSync } = await import('child_process'); for (const t of ['names', 'lang', 'promo']) execFileSync('node', ['/root/cf/gam-pos/tests/' + t + '.mjs'], { stdio: 'inherit' }); }
+{ const { execFileSync } = await import('child_process'); for (const t of ['names', 'lang', 'promo', 'voice']) execFileSync('node', ['/root/cf/gam-pos/tests/' + t + '.mjs'], { stdio: 'inherit' }); }
 const r=createRequire('/root/cf/gam-pos/');const es=r('esbuild');
 const P='/root/cf/gam-pos/public/',O='/root/cf/live/';
 const js=(c)=>es.transformSync(c,{minify:true,charset:'utf8',legalComments:'none'}).code.trim();

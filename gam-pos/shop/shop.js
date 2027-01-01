@@ -234,9 +234,10 @@ const bookOnly = () => cart.length > 0 && cart.every((l) => l.book);
 const wireHead = () => { if ($('#at')) $('#at').onclick = () => about(); };
 function menu() {
   O = null; PAGE = ''; awake(); clearInterval(timer); document.onvisibilitychange = null; const s = shop();
-  app.innerHTML = `<main class="shp"><header class="sh"><button class="mnu" id="mnu" aria-label="${L('Menu')}">${MENU}</button><h1 class="sht">${MK === 'partner' ? L('Thời trang') : L('Thực đơn')}</h1><span class="sr ${find ? 'open' : ''}"><button type="button" class="srb" id="fs" aria-label="${L('Tìm món')}"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="11" cy="11" r="6.500"/><path d="M15.800 15.800L20 20"/></svg></button>${findBox('fq', L('Tìm món'), L('Tìm món'), find)}</span></header>${MK === 'partner' ? '' : storeHead(s)}<div id="wait"></div><div class="mbody"><div class="mcol"><nav class="cs1" id="cats"></nav><div id="list"></div></div></div></main><div class="bar1" id="bar" hidden></div>`;
+  app.innerHTML = `<main class="shp"><header class="sh"><button class="mnu" id="mnu" aria-label="${L('Menu')}">${MENU}</button><h1 class="sht">${MK === 'partner' ? L('Thời trang') : L('Thực đơn')}</h1><span class="sr ${find ? 'open' : ''}"><button type="button" class="srb" id="fs" aria-label="${L('Tìm món')}"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="11" cy="11" r="6.500"/><path d="M15.800 15.800L20 20"/></svg></button>${findBox('fq', L('Tìm món'), L('Tìm món'), find)}</span>${MK === 'partner' || s.shut ? '' : `<button type="button" class="srb" id="vmic" aria-label="${L('Đọc món')}">${WAVE}</button>`}</header>${MK === 'partner' ? '' : storeHead(s)}<div id="wait"></div><div class="mbody"><div class="mcol"><nav class="cs1" id="cats"></nav><div id="list"></div></div></div></main><div class="bar1" id="bar" hidden></div>`;
   wireHead(); pinMenu(); if (WIDE.matches && (!shop().shut || bookOnly())) { cartPanel(); document.body.classList.add('hascart'); bar(); } else document.body.classList.remove('hascart');
   $('#fq').oninput = (e) => { find = e.target.value; items(); };
+  if ($('#vmic')) $('#vmic').onclick = voiceOrder;
   // Tìm món: chỉ có kính lúp, bấm thì ô tìm mở rộng hết hàng; bỏ trống và bấm ra ngoài thì thu lại
   $('#fs').onclick = () => { $('.sr').classList.add('open'); $('#fq').focus(); };
   $('#fq').onblur = () => setTimeout(() => { if (!$('#fq')?.value && document.activeElement !== $('#fq')) $('.sr')?.classList.remove('open'); }, 150);
@@ -271,6 +272,62 @@ function put(i, z, tops, note, n) {
   if (old) old.qty = Math.min(30, old.qty + n); else cart.push({ key, id: i.id, name: i.name, size: z && { id: z.id, name: z.name }, tops, note, qty: n, unit });
   saveCart(); items(); bar();
 }
+// Khách đặt bằng giọng nói từ đầu tới lúc gửi đơn: món, số lượng, tại quán hay mang đi, cách trả tiền, tên, số điện thoại, "order đi". Quét mã trả tiền thì khách tự làm.
+// Mọi thứ diễn ra ngay trong giỏ: món hiện ra tới đâu thấy tới đó, lệnh nói chỉ bấm giùm đúng các nút có sẵn
+/* say-parse */
+const SAY_NUM = { 'không': 0, khong: 0, 'hông': 0, zero: 0, oh: 0, 'một': 1, mot: 1, 'mốt': 1, one: 1, hai: 2, two: 2, ba: 3, three: 3, 'bốn': 4, bon: 4, 'tư': 4, four: 4, 'năm': 5, 'lăm': 5, nam: 5, five: 5, 'sáu': 6, sau: 6, six: 6, 'bảy': 7, 'bẩy': 7, bay: 7, seven: 7, 'tám': 8, tam: 8, eight: 8, 'chín': 9, chin: 9, nine: 9 };
+const SAY_TAIL = '(?:\\s+(?:đi|luôn|nha|nhé|nhe|nhá|liền|ngay|giúp|dùm|giùm|em|anh|chị|bạn|ạ|thôi|rồi|cho|tôi|mình|món|hàng|đơn|please|now))*\\s*$';
+const SAY_GO = new RegExp('(?:^|\\s)(?:đặt món|đặt hàng|đặt đơn|đặt đi|đặt luôn|lên đơn|gửi đơn|chốt đơn|chốt|order|ọt đơ|oder|place (?:the |my )?order|check ?out)' + SAY_TAIL, 'i'), SAY_OK = new RegExp('^(?:dạ |ừ )?(?:đúng|đúng rồi|chính xác|xác nhận|ok|oke|okay|ô kê|yes|correct|confirm)' + SAY_TAIL, 'i'), SAY_STOP = /(?:^|\s)(tắt mic|dừng nghe|stop listening)\s*$/i;
+// Câu nói → { way, pay, name, digits, go, ok, stop, rest }. ask: đang hỏi tên và số thì câu trống lệnh được hiểu là tên
+function sayParse(text, ask) {
+  let t = ' ' + String(text).normalize('NFC').replace(/[.,!?;:]+(?=\s|$)/g, ' ').replace(/\s+/g, ' ').trim() + ' '; const o = { way: '', pay: '', name: '', digits: '', go: false, ok: false, stop: false };
+  const cut = (re) => { const m = t.match(re); if (m) t = t.replace(re, ' '); return m; };
+  if (cut(SAY_STOP)) o.stop = true;
+  if (cut(/\s(?:mang|đem) (?:đi|về)(?=\s)|\stake ?away(?=\s)|\sto go(?=\s)/i)) o.way = 'takeaway'; else if (cut(/\s(?:uống |ăn |dùng |ngồi )?(?:tại|ở) (?:quán|chỗ|đây)(?=\s)|\sngồi lại(?=\s)|\sfor here(?=\s)|\sdine in(?=\s)/i)) o.way = 'dine_in';
+  if (cut(/\s(?:trả |thanh toán |bằng |qua |chuyển |pay )*(?:chuyển khoản|quét mã|quét qr|mã qr|qr|ngân hàng|banking|bank transfer|transfer)(?=\s)/i)) o.pay = 'transfer'; else if (cut(/\s(?:trả |thanh toán |bằng |pay )*(?:tiền mặt|cash)(?=\s)/i)) o.pay = 'cash';
+  if (SAY_OK.test(t.trim())) { o.ok = true; t = ' '; } else if (cut(SAY_GO)) o.go = true;
+  // Số điện thoại: chuỗi số đọc liền nhau, dạng chữ số hay chữ ("không chín không một…")
+  const ws = t.trim().split(' ').filter(Boolean), runs = []; let run = null;
+  ws.forEach((w, i) => { const l = w.toLowerCase(), d = /^\+?[\d.\-]+$/.test(w) ? w.replace(/\D/g, '') : SAY_NUM[l] != null ? String(SAY_NUM[l]) : null; if (d != null) { if (!run) runs.push((run = { i, n: 0, d: '' })); run.d += d; run.n++; } else run = null; });
+  const best = runs.sort((a, b) => b.d.length - a.d.length)[0];
+  if (best && (best.d.length >= 9 || (ask && best.d.length >= 2))) { o.digits = best.d.replace(/^84(?=\d{9}$)/, '0'); ws.splice(best.i, best.n); }
+  t = ' ' + ws.join(' ').replace(/(?:^|\s)(?:(?:và |với )?(?:số điện thoại|số đt|điện thoại|sđt|phone number|phone|số)(?: (?:của )?(?:tôi|mình|em|anh|chị))?(?: là| is)?)(?=\s|$)/gi, ' ').trim() + ' ';
+  const STOPW = '(?:và|với|số|điện|trả|thanh|lấy|uống|đặt|order|cho|nha|nhé|ạ|nghe|nhận|and|my|muốn|gọi)';
+  const nm = t.match(new RegExp('\\s(?:(?:(?:tôi|mình|em|anh|chị|bạn) )?tên(?: (?:của )?(?:tôi|mình|em|anh|chị))?(?: là)?|(?:tôi|mình|em|anh|chị) là|my name is|name is|i am|i\'m) ((?:(?!' + STOPW + '\\s)\\S+\\s){1,4})', 'i'));
+  let name = nm ? nm[1] : ''; if (nm) t = t.replace(nm[0], ' ');
+  if (!name && ask && !o.ok) { const l = t.trim().replace(new RegExp('\\s(?:nha|nhé|ạ|em|nhe)$', 'i'), ''); if (l && l.split(' ').length <= 4 && /^[\p{L}\s]+$/u.test(l) && !/(^|\s)(thêm|bỏ|đổi|ly|gì|sao|chưa|rồi|được|không|hả|vâng|dạ|ừ)(\s|$)/i.test(l)) { name = l; t = ' '; } }
+  o.name = name.trim().replace(/^(?:anh|chị|em|cô|chú|bạn|mình|là)\s+(?=\S)/i, '').replace(/(^|\s)\p{L}/gu, (c) => c.toUpperCase()).slice(0, 40); o.rest = t.trim(); return o;
+}
+// Nối các đoạn số khách đọc ngắt quãng. Đọc lại từ đầu (bắt đầu bằng 0) thì lấy số mới
+const sayPhone = (had, d) => { const full = (x) => /^0\d{8,10}$/.test(x); if (/^[35789]\d{8}$/.test(d)) d = '0' + d; return full(d) || !had || full(had) || (had + d).length > 11 ? d : had + d; };
+/* say-end */
+const drawItems = () => items();
+let CART = null, SAID = false; // CART: giỏ đang mở; SAID: khách đã nói "order đi", đang chờ đủ tên và số
+function voiceOrder() {
+  if (VLIVE) return VLIVE.stop(); SAID = false;
+  const ok = new Set(D.cats.filter((c) => !c.service && c.ptype !== 'partner').map((c) => c.id)), items = [...D.items].sort((a, b) => (b.n || 0) - (a.n || 0)).filter((i) => ok.has(i.cat)).map((i, rank) => ({ id: i.id, name: i.name, price: i.price, sizes: i.sizes, rank, tops: topsOf(i, D.tops).flatMap((g) => g.list) }));
+  const keyOf = (r) => JSON.stringify([r.item.id, r.size?.id, r.tops.map((t) => t.id).sort(), r.note]), lang = LANG === 'en' ? 'en-US' : 'vi-VN';
+  // Gọi thêm món lúc khung tên và số đang mở: vẽ lại giỏ rồi mở lại khung, giữ tên và số đã đọc
+  let re; const redraw = () => { const f = frm(); if (f) { me = { ...me, name: val(f, 'wn'), phone: val(f, 'wp') }; f.off(); } CART?.lines(); if (f && cart.length) { clearTimeout(re); re = setTimeout(() => { if (!frm()) go()?.click(); setTimeout(() => { document.activeElement?.blur?.(); VLIVE?.draw(); }, 60); }, 120); } };
+  const add = (r) => { put(D.items.find((i) => i.id === r.item.id), r.size || undefined, r.tops, r.note, r.qty); redraw(); return keyOf(r); };
+  const drop = (key, n) => { const i = cart.findIndex((l) => l.key === key); if (i < 0) return; if (cart[i].qty > n) cart[i].qty -= n; else cart.splice(i, 1); saveCart(); items_(); };
+  const items_ = () => { drawItems(); bar(); redraw(); };
+  const go = () => CART && $('footer .main', CART.pop.el), frm = () => $('.frm'), ready = () => !!acct || (frm() ? okWho(frm()) : false);
+  const fill = (name, v) => { const e = $(`.frm [name=${name}]`); if (e) { e.value = v; e.dispatchEvent(new Event('input', { bubbles: true })); } };
+  const hint = () => (!cart.length ? L('Đọc tên món và số lượng…') : !SAID ? L('Chọn xong thì nói “order đi”') : frm() && !val(frm(), 'wn') ? L('Đọc tên của bạn') : frm() && !okWho(frm()) ? L('Đọc số điện thoại') : frm() ? L('Đúng tên và số chưa? Nói “đặt món” để gửi đơn') : L('Nói “order đi” để đặt'));
+  const hear = (t) => {
+    const o = sayParse(t, !!frm()); if (o.stop) { setTimeout(() => VLIVE?.stop()); return ''; }
+    if (o.way && D.ways.some((w) => w.id === o.way)) { way = me.way = o.way; store.set('shop_me', me); if (frm()) CART?.pop.main.querySelectorAll('[data-way]').forEach((b) => b.classList.toggle('on', b.dataset.way === way)); else { CART?.lines(); bar(); } }
+    if (o.pay && CART && !CART.pay(o.pay)) toast(L('Quán chưa nhận chuyển khoản'), true);
+    if (o.name) { me = { ...me, name: o.name }; fill('wn', o.name); } if (o.digits) { const p = sayPhone(frm() ? val(frm(), 'wp') : '', o.digits); if (!frm()) me = { ...me, phone: p }; fill('wp', p); }
+    const had = !!frm() || !!acct;
+    if ((o.go || o.ok) && cart.length && CART) { if (o.go && !had) { const left = o.rest; setTimeout(() => { SAID = true; if (CP) go()?.scrollIntoView({ block: 'end' }); go()?.click(); setTimeout(() => { document.activeElement?.blur?.(); VLIVE?.draw(); }, 60); }, 250); return left; } // lần đầu: mở khung tên và số
+      if (ready() && (o.go || frm())) { VLIVE?.draw(); setTimeout(() => go()?.click(), 250); return ''; } if (frm()) { toast(val(frm(), 'wn') ? L('Còn thiếu số điện thoại') : L('Còn thiếu tên của bạn'), true); return ''; } }
+    return frm() && !/(^|\s)(thêm|bỏ|đổi)\s/i.test(o.rest) ? '' : o.rest;
+  };
+  const start = (place) => voiceLive({ items, add, drop, place, hear, hint, brief: true, lang, btn: $('#vmic'), pop: (note) => { if (!cart.length && !CP) CART?.pop.close(); voicePop({ items, qcls: 'qn s', label: L('Thêm'), lang, note, put: add, done: () => { if (!CP && !CART) openCart(); } }); } });
+  if (!CP) openCart(null, true); const box = CP ? CP.el : $('.pop', CART.pop.el); start((b) => box.insertBefore(b, $('main', box))); CART?.lines();
+}
 // Chi tiết món kiểu Shopee: ảnh nhỏ + tên, số đã bán, giá, số lượng ở trên; mỗi nhóm tuỳ chọn có dải tiêu đề xám và từng dòng có ô chọn bên phải; ghi chú; nút Thêm vào giỏ ở dưới
 function choose(i) {
   const gs = topsOf(i, D.tops), c = D.cats.find((x) => x.id === i.cat); let z = i.sizes[0], n = 1; const on = new Set();
@@ -303,14 +360,15 @@ function cartPanel() {
     buttons(list) { foot.innerHTML = ''; foot.hidden = !list.length; for (const b of list) { const e = document.createElement('button'); e.className = 'btn ' + (b.cls || ''); e.textContent = b.label; e.onclick = async () => { e.disabled = true; try { await b.act(pn); } catch (x) { toast(x.message, true); } e.disabled = false; }; foot.append(e); } } };
   $('.mbody').append(a); CP = pn; openCart(pn); // cột giỏ nằm cạnh danh sách món, ngang hàng với thanh nhóm món
 }
-function openCart(host) {
+function openCart(host, say) {
   // Không hỏi lại quán: quán đang chọn đã ghi rõ ở dòng tên quán dưới ảnh, muốn đổi thì bấm vào đó
   const oid = uid(), body = `<div id="cl"></div>${D.ways.length > 1 ? `<nav class="ways">${D.ways.map((w) => `<button data-way="${esc(w.id)}">${esc(L(w.name))}</button>`).join('')}</nav>` : ''}`;
-  const pop = host || popup({ title: L('Giỏ của bạn'), body }); if (host) { host.set(body); host.refresh = () => lines(); }
+  const pop = host || popup({ title: L('Giỏ của bạn'), body, cls: say ? 'say' : '', onClose: () => { if (CART?.pop === pop) { CART = null; if (!document.querySelector('.cartp .vlive')) VLIVE?.off(); } } }); if (host) { host.set(body); host.refresh = () => lines(); }
   // Cách trả tiền: tiền mặt ở quầy, hoặc chuyển khoản nếu quán có tài khoản ngân hàng
   const pays = shop()?.pays || ['cash']; let pay = 'cash'; // mặc định tiền mặt, đổi ở nút bên trái Đặt món
   const lines = () => {
-    if (!cart.length) return pop.close(); if (host) host.set(body);
+    if (!cart.length && say && VLIVE) { $('#cl', pop.main).innerHTML = `<p class="cempty">${L('Chưa có món nào')}</p>`; if ($('.ways', pop.main)) $('.ways', pop.main).hidden = true; pop.buttons([]); return; }
+    if (!cart.length && !say) return pop.close(); if (!cart.length) return pop.buttons([]); if (host) host.set(body);
     const d = deal(), onlyBk = cart.every((l) => l.book); // giỏ chỉ có đặt chỗ: không hỏi tại quán hay mang đi, nút là Đặt chỗ
     if ($('.ways', pop.main)) $('.ways', pop.main).hidden = onlyBk;
     $('#cl', pop.main).innerHTML = `<div class="list cl1">${cart.map((l, k) => `<div class="row"><span class="g"><b>${esc(itemName({ name: l.name, size: l.size && D.items.find((i) => i.id === l.id)?.sizes.length > 1 ? l.size.name : '' }))}</b>${more(l) ? `<br><span class="mut">${esc(more(l))}</span>` : ''}${okHere(l) ? '' : `<br><span class="err">${L('Món này không bán {0}', esc(wayName().toLowerCase()))}</span>`}<br><span class="num">${money(l.unit * l.qty)}</span></span><span class="qn s"><button data-d="${k}" aria-label="${L('Bớt')}">−</button><b class="num">${l.qty}</b><button data-u="${k}" aria-label="${L('Thêm')}">+</button></span></div>`).join('')}${sumRows({ total: total(), off: d?.off || 0, cuts: d?.cuts || [] })}</div>`;
@@ -344,6 +402,7 @@ function openCart(host) {
     pb.onclick = async () => { const v = await pickAt(pb, [{ v: 'cash', label: L('Tiền mặt') }, { v: 'transfer', label: L('Chuyển khoản'), sub: pays.includes('transfer') ? '' : L('Quán chưa nhận'), off: !pays.includes('transfer') }], pay); if (v) { pay = v; lines(); } };
     $('footer', pop.el).prepend(pb);
   };
+  CART = { pop, lines, pay: (v) => { if (v === 'transfer' && !pays.includes(v)) return false; if (v !== pay) { pay = v; const f = $('.frm'); f ? ($('.pay1 b', pop.el).textContent = v === 'cash' ? L('Tiền mặt') : L('Chuyển khoản')) : lines(); } return true; } };
   lines();
 }
 
@@ -359,7 +418,7 @@ async function waiting() {
   box.innerHTML = on.map((o, i) => `<button class="open1" data-w="${i}">${L('Xem đơn đang chờ {0}', codeOf(o))} →</button>`).join('');
   box.querySelectorAll('[data-w]').forEach((b) => (b.onclick = () => { const o = on[+b.dataset.w]; store.set('shop_order', o.id); track(o); }));
 }
-function track(o) { setTimeout(pinMenu); document.body.classList.remove('hascart');
+function track(o) { VLIVE?.off(); setTimeout(pinMenu); document.body.classList.remove('hascart');
   clearInterval(timer); O = o; drawOrder(); scrollTo(0, 0);
   const again = async () => { if (document.hidden || !O) return; try { const n = await api('GET', '/shop/orders/' + o.id); if (!O) return; if (JSON.stringify(n) !== JSON.stringify(O)) { const was = O.st, wr = O.ready?.length || 0; O = n; drawOrder(); if (n.st === 'ok' && (n.ready?.length || 0) > wr) { ding(); navigator.vibrate?.(200); } if (n.st !== was && n.st === 'done') ready(); } } catch {} };
   timer = setInterval(again, 4000); document.onvisibilitychange = () => { again(); awake(); }; audio(); awake();
@@ -450,3 +509,5 @@ Object.assign(EN, { 'tháng': 'month', 'Đang trống · cho thuê theo tháng':
 
 Object.assign(EN, { 'Quán gửi mã 6 số tới email này. Chưa có tài khoản thì tạo luôn.': 'We email you a 6-digit code. New here? This also creates your account.', 'Dùng số điện thoại và mật khẩu': 'Use phone number and password', 'Dùng email': 'Use email', 'Gửi mã': 'Send code', 'Mã đã gửi tới {0}': 'Code sent to {0}', 'Mã 6 số': '6-digit code', 'Chưa thấy thì xem thư mục Spam.': 'Not there? Check your Spam folder.', 'Gửi lại mã': 'Resend code', 'Đổi email': 'Change email', 'Đã gửi mã mới': 'New code sent', 'Xác nhận': 'Confirm', 'Lần đầu đăng nhập, cho quán xin tên và số điện thoại.': 'First time here: please add your name and phone number.', 'Xong': 'Done', 'Email đăng nhập': 'Sign-in email',
   'Email chưa đúng': 'That email does not look right', 'Quán chưa bật gửi email': 'Email is not set up at this shop', 'Vừa gửi mã rồi, chờ một phút rồi thử lại': 'A code was just sent, wait a minute and try again', 'Gửi mã nhiều lần quá, thử lại sau một giờ': 'Too many codes, try again in an hour', 'Chưa gửi được email': 'The email could not be sent', 'Mã không đúng hoặc đã hết hạn, gửi mã mới giúp nhé': 'Wrong or expired code, please request a new one', 'Mã chưa đúng': 'Wrong code', 'Hết giờ rồi, bạn đăng nhập lại giúp nhé': 'Timed out, please sign in again', 'Email này đã có tài khoản, bạn đăng nhập lại giúp nhé': 'This email already has an account, please sign in again', 'Số này đã có tài khoản. Đăng nhập bằng số điện thoại, thêm email này trong Cài đặt tài khoản, rồi đăng nhập lại bằng email': 'This number already has an account. Sign in with phone and password, add this email in Account settings, then sign in by email', 'Số này đã gắn với một email khác': 'This number is linked to another email', 'Số này đăng nhập bằng email, bấm Đăng nhập': 'This number signs in by email, tap Sign in', 'Số này đăng nhập bằng email': 'This number signs in by email' });
+
+Object.assign(EN, { 'Đọc tên món và số lượng…': 'Say items and quantities…', 'Chọn xong thì nói “order đi”': 'When done, say “place order”', 'Đọc tên của bạn': 'Say your name', 'Đọc số điện thoại': 'Say your phone number', 'Đúng tên và số chưa? Nói “đặt món” để gửi đơn': 'Name and number correct? Say “place order” to send', 'Nói “order đi” để đặt': 'Say “place order” to order', 'Quán chưa nhận chuyển khoản': 'This shop does not take transfers yet', 'Còn thiếu số điện thoại': 'Phone number is missing', 'Còn thiếu tên của bạn': 'Your name is missing', 'Chưa có món nào': 'No items yet' });

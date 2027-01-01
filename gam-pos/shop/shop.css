@@ -286,3 +286,8 @@ body.pinned .mlist section:first-child{padding-top:4px}
 .payb.hold{margin:0;padding:0;box-shadow:none}.payb.hold img{-webkit-touch-callout:default}
 
 .f .otp{font-size:24px;letter-spacing:8px;text-align:center;font-weight:600}
+
+/* Nút đọc món: sóng trắng trên nền xanh */
+.sh #vmic{width:36px;height:36px;margin-left:4px;border-radius:50%;background:#1d5fa8}.sh #vmic svg{width:18px;height:18px;stroke:#fff;stroke-width:2}
+/* Giỏ khi đặt bằng giọng nói: đủ cao để khung tên và số không che thanh nghe */
+dialog.say .pop main{min-height:min(420px,46dvh)}.say .cempty{padding:40px 0;text-align:center;color:var(--mut)}

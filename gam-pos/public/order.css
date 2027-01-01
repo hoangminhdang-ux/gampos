@@ -147,3 +147,7 @@ a.btn{display:inline-flex;align-items:center;justify-content:center;text-decorat
 .waiter .drop p .mut{display:none}.waiter .top .tl{align-items:center}.waiter #mn{display:flex;align-items:center;align-self:center;height:auto;min-height:0;line-height:1;padding:0 4px 0 6px}.waiter #mn svg{width:24px;height:24px;display:block;fill:none;stroke:currentColor;stroke-width:2.2;stroke-linecap:round}.waiter .top h1{display:flex;align-items:center;gap:6px}
 
 /* Nút tin nhắn trên thanh Cashier: tròn 44px như nút tìm, icon giữa */.top .inb{width:44px;min-height:44px;height:44px;padding:0;border-radius:50%;display:grid;place-items:center}.top .inb svg{width:22px;height:22px;stroke-width:2;stroke-linecap:round}
+
+#vmic{flex:none;margin-left:auto}@media(max-width:640px){#vmic{margin-left:0}}
+@media(min-width:641px) and (max-width:1260px){.top .tr{gap:6px;padding-left:10px;padding-right:10px;overflow-x:auto;scrollbar-width:none}.top .tr::-webkit-scrollbar{display:none}.top .tr>*{flex:none}.top .tr .btn{padding:0 11px}.top .tr .btn.srb{padding:0}.top .tr .warn:empty{display:none}.tabs button{min-width:64px}}
+.top .btn.srb.vb{background:#1d5fa8;color:#fff;transition:background .2s,transform .18s,box-shadow .25s}.top .btn.srb.vb svg{width:22px;height:22px;stroke-width:2}.tl:has(.vb.on){z-index:2}@media(max-width:640px){body>.vlive{position:fixed;left:0;right:0;bottom:calc(78px + env(safe-area-inset-bottom));z-index:8}}

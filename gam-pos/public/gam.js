@@ -887,3 +887,163 @@ function paperPrint(html) {
   $('#bill-print')?.remove(); const e = document.createElement('div'); e.id = 'bill-print'; e.className = 'a4'; e.innerHTML = html;
   document.body.append(e); document.body.classList.add('prb'); addEventListener('afterprint', () => setTimeout(() => { e.remove(); document.body.classList.remove('prb'); }, 500), { once: true }); setTimeout(() => print(), 250);
 }
+
+// ---- Đọc món bằng giọng nói: dùng chung cho Cashier (thu ngân đọc hộ khách) và User App (khách tự đọc) ----
+// Máy nghe bằng bộ nghe có sẵn của trình duyệt (Google, Apple), GAMPOS chỉ nhận chữ rồi so với menu, không giữ tiếng.
+// Hình sóng cùng nét với nút giọng nói của PlatformS, tách từng vạch để nhấp nhô khi đang nghe
+const WAVE = '<svg class="wv" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 10v4"/><path d="M8 7v10"/><path d="M12 4v16"/><path d="M16 7v10"/><path d="M20 10v4"/></svg>';
+/* voice-parse */
+const V_NUM = { 'một': 1, mot: 1, hai: 2, ba: 3, 'bốn': 4, bon: 4, 'năm': 5, 'sáu': 6, 'bảy': 7, 'bẩy': 7, 'tám': 8, 'chín': 9, chin: 9, 'mười': 10, 'chục': 10, one: 1, two: 2, three: 3, four: 4, five: 5, six: 6, seven: 7, eight: 8, nine: 9, ten: 10 };
+const V_SKIP = new Set('dạ ạ à ừ ờ ơi nha nhé nhe nhá cho anh chị em mình tôi tao mày bạn với và rồi thêm lấy gọi đặt muốn ly cốc cái phần tách món nữa giúp dùm giùm uống ăn order đơn khách là thì mang đi về tại quán please and of cups cup the i want get me with'.split(' '));
+// Cách đọc khác nhau của cùng một chữ trên menu (đã bỏ dấu). Chữ trong tên món cũng đổi theo bảng này nên hai bên luôn khớp
+const V_SAME = [['ca phe den da', 'caphe da'], ['ca phe den', 'caphe da'], ['cafe den da', 'caphe da'], ['cafe den', 'caphe da'], ['den da', 'caphe da'], ['black coffee', 'caphe da'], ['milk coffee', 'caphe sua'], ['salted coffee', 'caphe muoi'], ['salt coffee', 'caphe muoi'], ['coconut coffee', 'caphe sua dua'], ['ca phe', 'caphe'], ['ca fe', 'caphe'], ['cafe', 'caphe'], ['coffee', 'caphe'], ['cold brew', 'coldbrew'], ['con bru', 'coldbrew'], ['o long', 'oolong'], ['olong', 'oolong'], ['la te', 'latte'], ['lat te', 'latte'], ['late', 'latte'], ['ca pu chi no', 'cappuccino'], ['capuchino', 'cappuccino'], ['capuccino', 'cappuccino'], ['cappuchino', 'cappuccino'], ['mat cha', 'matcha'], ['bac siu', 'bac xiu'], ['so co la', 'choco'], ['socola', 'choco'], ['chocolate', 'choco'], ['dua thom', 'thom'], ['trai thom', 'thom'], ['yen mach', 'oat milk'], ['robusta', 'ro'], ['a me ri ca no', 'americano'], ['ep xo', 'espresso'], ['et pret so', 'espresso'], ['al mon', 'almond'], ['phomai', 'cheese'], ['pho mai', 'cheese']].map(([a, b]) => [a.split(' '), b.split(' ')]);
+const V_WEAK = new Set('caphe tra banh sua da hong vang hat kem chai gao mat ong mo cay den tieu nuoc milk thit xanh rang lac ro com ga sot cam nong gam tui premium coffee'.split(' '));
+const V_NOTE = { 'bo da': 'Không đá', 'khoi da': 'Không đá', 'bo duong': 'Không đường', 'khoi duong': 'Không đường', 'it da': 'Ít đá', 'khong da': 'Không đá', 'nhieu da': 'Nhiều đá', 'da rieng': 'Đá riêng', 'it duong': 'Ít đường', 'khong duong': 'Không đường', 'nhieu duong': 'Nhiều đường', 'it ngot': 'Ít ngọt', 'khong ngot': 'Không ngọt', 'it sua': 'Ít sữa', 'nhieu sua': 'Nhiều sữa', 'less ice': 'Ít đá', 'no ice': 'Không đá', 'less sugar': 'Ít đường', 'no sugar': 'Không đường' };
+const V_RM = new Set(['bỏ', 'khỏi', 'hủy', 'huỷ', 'xóa', 'xoá']), V_SWAP = new Set(['đổi', 'thay']), V_MONEY = new Set(['nghin', 'ngan', 'k', 'dong', 'tram', 'trieu', 'phan']);
+const V_SIZE = { lon: 'L', to: 'L', l: 'L', large: 'L', big: 'L', nho: 'M', vua: 'M', m: 'M', em: 'M', small: 'M', medium: 'M', lo: 'L', s: 'S', xl: 'XL' };
+const vPlain = (s) => s.normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/đ/g, 'd');
+function vWords(text, menu) {
+  const out = [];
+  for (const r of String(text || '').toLowerCase().normalize('NFC').replace(/\([^)]*\d[^)]*\)/g, menu ? ' ' : '$&').replace(/(\d)(?=\p{L})/gu, '$1 ').split(/[^\p{L}\d]+/u)) {
+    if (!r) continue; const n = menu ? null : /^\d+$/.test(r) ? +r : V_NUM[r] ?? null, last = out.at(-1);
+    if (!menu && r === 'mươi' && last?.n) { last.n *= 10; continue; }
+    if (n != null) { if (last?.n && last.n % 10 === 0 && n < 10 && !/\d/.test(r + last.r)) last.n += n; else out.push({ r, n }); continue; }
+    if (!menu && V_SKIP.has(r)) { out.push({ r, skip: true }); continue; }
+    out.push({ r, p: vPlain(r) });
+  }
+  for (let i = 0; i < out.length; i++) for (const [a, b] of V_SAME) if (a.every((w, k) => out[i + k]?.p === w)) { const r = out.slice(i, i + a.length).map((x) => x.r).join(' '); out.splice(i, a.length, ...b.map((p, k) => ({ p, r: k ? '' : r }))); i += b.length - 1; break; }
+  return out;
+}
+// Chữ dài nghe lệch một ký tự vẫn tính là đúng (machiato, macchiato)
+function vEq(a, b) {
+  if (a === b) return true; if (!a || !b || a[0] !== b[0] || Math.min(a.length, b.length) < 5 || Math.abs(a.length - b.length) > 1) return false;
+  let i = 0; while (i < a.length && a[i] === b[i]) i++; let j = 0; while (j < Math.min(a.length, b.length) - i && a.at(-1 - j) === b.at(-1 - j)) j++;
+  return Math.max(a.length, b.length) - i - j <= 1;
+}
+// items: [{id, name, price, sizes, tops, rank}]; last: món vừa đọc ở câu trước, để "size lớn nha" nói sau vẫn hiểu là của món đó.
+// Trả về { rows: [{item, size, sized, qty, num, tops, note, alts, sure, rm, swap, more}], miss, odd (món lạ thật sự), ctx (thêm cho món trước), carry (số đọc dở) }
+function voiceParse(text, items, last = null) {
+  const ws = vWords(text), list = items.map((it) => ({ it, t: vWords(it.name, true).map((w) => w.p).filter(Boolean) })), ev = [], miss = [], odd = [], ctx = last ? { it: last, ctx: true, tops: [], note: [] } : null; let bad = [], i = 0, rm = '', more = false; if (ctx) ev.push(ctx);
+  const flush = () => { if (bad.some((w) => !V_WEAK.has(w.p)) || bad.some((w) => ['caphe', 'tra', 'banh'].includes(w.p))) { const t = bad.map((w) => w.r).filter(Boolean).join(' '), named = bad.some((w) => ['caphe', 'tra', 'banh'].includes(w.p)) && bad.length > 1; miss.push(t); if (named || (ev.at(-1)?.n && bad.length > 1)) { odd.push(t); if (ev.at(-1)?.n) ev.pop(); } } bad = []; };
+  const lastItem = () => ev.findLast((e) => e.it), full = (t, at) => t.length > 0 && t.every((w, k) => vEq(ws[at + k]?.p, w));
+  while (i < ws.length) {
+    const w = ws[i]; if (w.skip) { flush(); if (w.r === 'thêm') more = true; if (w.r === 'nữa' && ev.at(-1)?.it && !ev.at(-1).ctx) ev.at(-1).more = true; i++; continue; }
+    if (w.n != null) { flush(); if (w.n <= 50 && !V_MONEY.has(ws[i + 1]?.p)) ev.push({ n: w.n }); i++; continue; }
+    if (w.r === 'không' && ws[i + 1]?.r === 'lấy') { flush(); rm = 'rm'; i += 2; continue; }
+    const two = w.p + ' ' + (ws[i + 1]?.p || ''), host = ev.at(-1)?.it ? ev.at(-1) : null;
+    // size: "size L", "ly lớn". Đứng sau món thì của món đó, đứng giữa số lượng và món thì của món sắp đọc
+    const sz = w.p === 'size' ? V_SIZE[ws[i + 1]?.p] : V_SIZE[w.p]; if (sz && !list.some((x) => vEq(x.t[0], w.p))) { flush(); if (host) host.size = sz; else ev.push({ size: sz }); i += w.p === 'size' ? 2 : 1; continue; }
+    const top = lastItem() && ev.at(-1).it && (host.it.tops || []).map((a) => [a, vWords(a.name, true).map((x) => x.p).filter(Boolean)]).filter(([, t]) => full(t, i)).sort((a, b) => b[1].length - a[1].length)[0];
+    if (top) { flush(); if (!host.tops.includes(top[0])) host.tops.push(top[0]); i += top[1].length; continue; }
+    if (V_NOTE[two]) { flush(); if (host) host.note.push(V_NOTE[two]); i += 2; continue; }
+    if (V_RM.has(w.r) || V_SWAP.has(w.r)) { flush(); rm = V_RM.has(w.r) ? 'rm' : 'swap'; i++; continue; }
+    if (['thành', 'sang', 'qua'].includes(w.r)) { flush(); i++; continue; }
+    if (w.r === 'không' && host && !host.ctx && (!ws[i + 1] || ws[i + 1].skip)) { flush(); ev.pop(); i++; continue; } // "có lấy latte không ạ": thu ngân đang hỏi, không phải khách gọi
+    const hits = [];
+    for (const x of list) { let best = null; for (let s = 0; s < x.t.length; s++) { let k = 0, j = s, gap = 0; while (ws[i + k]?.p && !ws[i + k].skip) { let q = j; while (q < x.t.length && !vEq(ws[i + k].p, x.t[q])) q++; if (q === x.t.length || (k === 0 && q !== s)) break; gap += q - j; j = q + 1; k++; } if (k && (!best || k > best.k)) best = { k, s, gap }; }
+      if (best && (best.k > 1 || x.t.length === 1 || !V_WEAK.has(w.p))) hits.push({ it: x.it, k: best.k, miss: x.t.length - best.k, sc: best.k * 10 - (x.t.length - best.k) - best.s / 2 - best.gap * 0.8 }); }
+    hits.sort((a, b) => b.sc - a.sc || (a.it.rank ?? 999) - (b.it.rank ?? 999));
+    if (hits[0]) { flush(); const h = hits[0], near = hits.filter((x) => x !== h && x.k >= h.k - 1); ev.push({ it: h.it, tops: [], note: [], alts: near.slice(0, 6).map((x) => x.it), sure: !h.miss, rm, more }); rm = ''; more = false; i += h.k; continue; }
+    if (w.p === 'nong' && host) host.note.push('Nóng'); else { bad.push(w); rm = ''; } i++;
+  }
+  flush();
+  // Số đọc trước món ("hai bạc xỉu") hay sau món ("bạc xỉu hai ly"): nhìn đầu và cuối câu để biết
+  if (ctx) ev.shift(); const core = ev.filter((e) => e.it || e.n != null), after = core[0]?.it && core.at(-1)?.n != null; let n = null, size = null, prev = null; const rows = [];
+  for (const e of ev) {
+    if (e.size && !e.it) size = e.size;
+    else if (e.n != null) { if (after || (e === core.at(-1) && prev && !prev.num)) { if (prev) { prev.qty = e.n; prev.num = true; } } else n = e.n; }
+    else { const want = e.size || size, zs = e.it.sizes || [], z = zs.find((x) => x.name.trim().toUpperCase() === want) || (want === 'L' ? zs.at(-1) : zs[0]); rows.push((prev = { item: e.it, size: z || null, sized: !!want, qty: n ?? 1, num: n != null, tops: e.tops, note: e.note.join(', '), alts: e.alts, sure: e.sure, rm: !!e.rm, swap: e.rm === 'swap', more: !!e.more })); n = size = null; }
+  }
+  return { rows: rows.map((r) => ({ ...r, qty: Math.max(1, Math.min(30, r.qty)) })), miss, odd, ctx: ctx && (ctx.size || ctx.note.length || ctx.tops.length) ? ctx : null, carry: n, loose: size };
+}
+// Gộp câu mới vào danh sách đã nghe. Nhắc lại món của câu trước là sửa số lượng, không cộng dồn (thu ngân hay lặp lại lời khách); "thêm", "nữa" mới là gọi thêm.
+// Trả về { out: dòng phải rút ra, in: dòng phải đưa vào }
+function voiceMerge(got, r) {
+  const old = [...got], out = new Set(), inn = new Set(), same = (g, x) => g.note === x.note && g.tops.map((t) => t.id).join() === x.tops.map((t) => t.id).join(), plainRow = (x) => !x.note && !x.tops.length; let keep = 0;
+  const touch = (g) => { if (!inn.has(g)) out.add({ ...g, src: g }); inn.add(g); };
+  if (r.ctx && got.length) { const g = got.at(-1); touch(g); if (r.ctx.size) { const zs = g.item.sizes; g.size = zs.find((x) => x.name.trim().toUpperCase() === r.ctx.size) || (r.ctx.size === 'L' ? zs.at(-1) : zs[0]) || null; g.sized = true; } for (const t of r.ctx.tops) if (!g.tops.includes(t)) g.tops = [...g.tops, t]; g.note = [...new Set([g.note, ...r.ctx.note].filter(Boolean))].join(', '); }
+  for (const x of r.rows) {
+    if (x.rm) { const g = got.findLast((y) => y.item === x.item && (!x.sized || y.size === x.size)); if (g) { if (!inn.has(g) || old.includes(g)) out.add({ ...g, src: g }); inn.delete(g); got.splice(got.indexOf(g), 1); if (x.swap) keep = g.qty; } continue; }
+    if (keep && !x.num) x.qty = keep; keep = 0;
+    const g = x.more ? null : old.findLast((y) => got.includes(y) && y.item === x.item && (!x.sized || !y.sized || y.size === x.size) && (plainRow(x) || plainRow(y) || same(x, y)));
+    if (g) { touch(g); if (x.num) { g.qty = x.qty; g.num = true; } if (x.sized) { g.size = x.size; g.sized = true; } if (!plainRow(x)) { g.note = x.note; g.tops = x.tops; } } else { got.push(x); inn.add(x); }
+  }
+  let carry = r.carry;
+  if (r.loose && !r.rows.length && got.length) { // "một ly size lớn" nói sau "hai cà phê sữa": tách một ly ra size lớn
+    const g = got.at(-1), zs = g.item.sizes, z = zs.find((x) => x.name.trim().toUpperCase() === r.loose) || (r.loose === 'L' ? zs.at(-1) : zs[0]) || null; touch(g);
+    if (carry && carry < g.qty) { g.qty -= carry; const x = { ...g, qty: carry, num: true, size: z, sized: true, key: null }; got.push(x); inn.add(x); } else { g.size = z; g.sized = true; if (carry) g.qty = carry; } carry = null;
+  }
+  if (carry != null && !r.rows.length && got.length && !got.at(-1).num) { const g = got.at(-1); touch(g); g.qty = Math.min(30, carry); g.num = true; carry = null; } // "mấy ly ạ?" "hai ly"
+  return { out: [...out], in: [...inn], carry };
+}
+/* voice-end */
+const V_IDLE = 2500; // im lặng chừng này thì coi như đọc xong
+// items như trên; put(row) đưa từng dòng vào bill hay giỏ; done() chạy sau khi đưa hết
+function voicePop({ items, put, done, label, qcls = 'qty', lang = 'vi-VN', note = '' }) {
+  const SR = window.SpeechRecognition || window.webkitSpeechRecognition; let got = [], miss = [], heard = '', on = false, typed = !SR || !!note, why = '', rec = null, idle, base = '';
+  const pop = popup({ title: L('Đọc món'), cls: 'vo', onClose: () => { clearTimeout(idle); on = false; rec?.abort(); } });
+  const price = (r) => (r.size ? r.size.price : r.item.price) + r.tops.reduce((s, t) => s + t.price, 0), nameOfRow = (it, z) => it.name + (z && it.sizes.length > 1 ? ` (${z.name})` : '');
+  const take = (t) => { const r = voiceParse(t, items, got.at(-1)?.item); voiceMerge(got, r); miss = r.miss; };
+  const draw = () => {
+    if (!pop.el.isConnected) return; const sum = got.reduce((s, r) => s + price(r) * r.qty, 0);
+    pop.set(`${typed ? `<label class="f"><span>${L('Gõ tên món và số lượng, hoặc bấm mic trên bàn phím để đọc')}</span><textarea name="vt" rows="2" placeholder="${L('Ví dụ: 2 cà phê sữa, 1 bạc xỉu ít đá')}">${esc(heard)}</textarea></label>` : `<div class="vmic"><button type="button" class="vbtn ${on ? 'on' : ''}" data-mic aria-label="${on ? L('Dừng') : L('Đọc món')}">${WAVE}</button><p aria-live="polite">${heard ? esc(heard) : on ? L('Đang nghe. Đọc tên món và số lượng…') : L('Bấm nút rồi đọc, ví dụ: 2 cà phê sữa, 1 bạc xỉu ít đá')}</p></div>`}${
+      why ? `<p class="mut">${why}</p>` : ''}${got.length ? `<div class="list">${got.map((r, k) => `<div class="row"><span class="g"><button type="button" class="vn" data-alt="${k}"><b>${esc(nameOfRow(r.item, r.size))}</b>${r.alts.length || r.item.sizes.length > 1 ? ARROW : ''}</button>${r.tops.length || r.note ? `<span class="mut">${esc([...r.tops.map((t) => '+ ' + t.name), r.note].filter(Boolean).join(', '))}</span>` : ''}${r.sure ? '' : `<span class="vq">${L('Món gần giống nhất, bấm tên món để đổi')}</span>`}<span class="num">${money(price(r) * r.qty)}</span></span><span class="${qcls}"><button type="button" data-vd="${k}" aria-label="${L('Bớt')}">−</button><b class="num">${r.qty}</b><button type="button" data-vu="${k}" aria-label="${L('Thêm')}">+</button></span></div>`).join('')}</div>` : ''}${
+      miss.length ? `<p class="vq">${L('Chưa tìm ra trên menu: {0}', esc(miss.join(', ')))}</p>` : ''}`);
+    pop.main.querySelectorAll('[data-vd]').forEach((b) => (b.onclick = () => { const r = got[b.dataset.vd]; --r.qty || got.splice(b.dataset.vd, 1); draw(); }));
+    pop.main.querySelectorAll('[data-vu]').forEach((b) => (b.onclick = () => { const r = got[b.dataset.vu]; r.qty = Math.min(30, r.qty + 1); draw(); }));
+    pop.main.querySelectorAll('[data-alt]').forEach((b) => (b.onclick = async () => {
+      const r = got[b.dataset.alt], opts = [r.item, ...r.alts].flatMap((it, a) => (it.sizes.length ? it.sizes : [null]).map((z) => ({ v: a + '|' + (z?.id || ''), it, z, label: nameOfRow(it, z), sub: money(z ? z.price : it.price) }))); if (opts.length < 2) return;
+      const v = await pickAt(b, opts, '0|' + (r.size?.id || '')); const o = opts.find((x) => x.v === v); if (!o) return;
+      if (o.it !== r.item) { r.alts = [r.item, ...r.alts.filter((x) => x !== o.it)]; r.item = o.it; r.tops = r.tops.filter((t) => (o.it.tops || []).some((x) => x.id === t.id)); } r.size = o.z; r.sure = true; draw();
+    }));
+    const m = $('[data-mic]', pop.main); if (m) m.onclick = () => (on ? rec?.stop() : listen());
+    const ta = $('[name=vt]', pop.main); if (ta) ta.onchange = ta.oninput = () => { heard = ta.value; };
+    pop.buttons([...(typed ? [{ label: L('Tìm món'), cls: got.length ? '' : 'main', act: () => { const t = heard.trim(); if (!t) throw new Error(L('Chưa có chữ nào')); take(t); if (got.length) heard = ''; draw(); } }] : on ? [{ label: L('Đọc xong'), cls: 'main', act: () => rec?.stop() }] : got.length ? [{ label: L('Đọc thêm'), act: () => listen() }] : []),
+      ...(got.length && !on ? [{ label: `${label} · ${money(sum)}`, cls: 'main', act: () => { const l = got; pop.close(); l.forEach(put); done?.(l); } }] : [])]);
+  };
+  function listen() {
+    why = ''; miss = []; heard = base = ''; on = true; rec = new SR(); const me = rec; rec.lang = lang; rec.interimResults = true; rec.continuous = !/Android/i.test(navigator.userAgent); // Android nghe liền mạch bị lặp chữ
+    const wait = (ms) => { clearTimeout(idle); idle = setTimeout(() => me.stop(), ms); };
+    rec.onresult = (e) => { heard = [...e.results].map((r) => r[0].transcript.trim()).join(' '); const p = $('.vmic p', pop.main); if (p) p.textContent = heard; vHot($('.vbtn', pop.main)); wait(V_IDLE); };
+    rec.onerror = (e) => { if (e.error === 'aborted') return; if (e.error === 'no-speech') why = L('Chưa nghe thấy gì, bấm nút đọc lại'); else { typed = true; why = e.error === 'not-allowed' ? L('Máy chưa cho dùng mic. Mở quyền mic cho trang này, hoặc gõ món ở trên') : L('Máy này chưa nghe được giọng nói, gõ món ở trên'); } };
+    rec.onend = () => { clearTimeout(idle); if (!pop.el.isConnected || me !== rec) return; on = false; if (heard) { take(heard); if (!got.length && !miss.length) why = L('Chưa nghe ra món nào, bấm nút đọc lại'); } else if (!why) why = L('Chưa nghe thấy gì, bấm nút đọc lại'); draw(); };
+    draw(); wait(12000); try { rec.start(); } catch { on = false; typed = true; draw(); }
+  }
+  if (typed) { why = note; draw(); } else listen();
+}
+// Có tiếng thì nút bùng đỏ lên một nhịp
+const vHot = (b) => { if (!b) return; b.classList.add('hot'); clearTimeout(b.hotT); b.hotT = setTimeout(() => b.classList.remove('hot'), 650); };
+
+// Cashier: bấm một lần rồi để khách nói. Mỗi câu nghe xong là món vào bill ngay, thu ngân không phải đọc lại; bấm lần nữa thì dừng.
+// add(row) đưa dòng vào bill và trả về mã dòng; drop(mã, số lượng) rút ra khi khách đổi ý. host: chỗ đặt thanh nghe
+let VLIVE = null;
+// hear(câu, nói xong): lọc lệnh ra khỏi câu, trả về phần còn lại để tìm món. hint(): câu gợi ý bước kế. place(box): chỗ đặt thanh nghe
+function voiceLive({ items, add, drop, place, btn, pop, hear, hint, brief, lang = 'vi-VN' }) {
+  if (VLIVE) return VLIVE.stop(); const SR = window.SpeechRecognition || window.webkitSpeechRecognition; if (!SR) return pop('');
+  const got = [], box = document.createElement('div'); box.className = 'vlive'; box.setAttribute('aria-live', 'polite'); let on = true, rec = null, used = 0, words = [], carry = null, odd = [], news = [], idle, quiet, said = '';
+  const nm = (r) => r.item.name + (r.size && r.item.sizes.length > 1 ? ` (${r.size.name})` : ''), sync = (m) => { m.out.forEach((o) => { if (o.src.key) drop(o.src.key, o.qty); o.src.key = null; }); m.in.forEach((r) => (r.key = add(r))); };
+  const draw = () => {
+    const weak = got.filter((r) => !r.sure); if (!on && !weak.length && !odd.length) return box.remove();
+    box.innerHTML = `<div class="vl1"><button type="button" class="vbtn ${on ? 'on' : ''}" data-vs aria-label="${on ? L('Dừng nghe') : L('Nghe khách')}">${WAVE}</button><p>${said ? esc(said) : on ? hint?.() || L('Đang nghe khách…') : L('Đã dừng nghe')}</p>${on ? '' : `<button type="button" class="vx" aria-label="${L('Đóng')}">×</button>`}</div>${
+      said && on && hint?.() ? `<p class="vh">${hint()}</p>` : ''}${news.length && !brief ? `<p class="vok">${news.map((r) => `+ ${r.qty} ${esc(nm(r))}`).join('<br>')}</p>` : ''}${weak.map((r) => `<button type="button" class="vwk" data-w="${got.indexOf(r)}"><span>${L('Có phải {0}?', `<b>${esc(nm(r))}</b>`)}</span>${ARROW}</button>`).join('')}${odd.length ? `<p class="vq">${L('Không có trên menu: {0}', esc(odd.join(', ')))}</p>` : ''}`;
+    $('[data-vs]', box).onclick = () => (on ? stop() : (box.remove(), voiceLive({ items, add, drop, place, btn, pop, hear, hint, brief, lang }))); if ($('.vx', box)) $('.vx', box).onclick = () => box.remove();
+    box.querySelectorAll('[data-w]').forEach((b) => (b.onclick = async () => {
+      const r = got[b.dataset.w], opts = [r.item, ...r.alts].flatMap((it, a) => (it.sizes.length ? it.sizes : [null]).map((z) => ({ v: a + '|' + (z?.id || ''), it, z, label: nm({ item: it, size: z }), sub: money(z ? z.price : it.price) })));
+      const v = await pickAt(b, opts, '0|' + (r.size?.id || '')), c = opts.find((x) => x.v === v); if (!c) return;
+      const was = { ...r, src: r }; if (c.it !== r.item) { r.alts = [r.item, ...r.alts.filter((x) => x !== c.it)]; r.item = c.it; r.tops = r.tops.filter((t) => c.it.tops.some((x) => x.id === t.id)); } r.size = c.z; r.sized = true; r.sure = true; news = [r]; sync({ out: [was], in: [r] }); draw();
+    }));
+  };
+  const commit = () => { clearTimeout(idle); const t = words.slice(used).join(' '); used = words.length; if (!t) return; const left = hear ? hear((carry ? carry + ' ' : '') + t) : (carry ? carry + ' ' : '') + t; if (!box.isConnected && !on) return; if (!left) { carry = null; return draw(); } const r = voiceParse(left, items, got.at(-1)?.item), m = voiceMerge(got, r); carry = m.carry; if (r.odd.length) odd = [...new Set([...odd, ...r.odd])].slice(-3); if (m.in.length || m.out.length) { news = m.in; sync(m); } draw(); };
+  const hush = () => { clearTimeout(quiet); quiet = setTimeout(() => stop(), 30000); }; // nửa phút không ai nói thì tự tắt
+  function stop() { if (!on) return; commit(); on = false; clearTimeout(quiet); VLIVE = null; btn?.classList.remove('on', 'hot'); const x = rec; rec = null; x?.abort(); draw(); }
+  function run() {
+    rec = new SR(); const me = rec; used = 0; words = []; rec.lang = lang; rec.interimResults = true; rec.continuous = !/Android/i.test(navigator.userAgent);
+    rec.onresult = (e) => { if (me !== rec) return; if (!box.isConnected) return stop(); const l = [...e.results]; words = l.map((x) => x[0].transcript.trim()).join(' ').split(/\s+/).filter(Boolean); const t = words.slice(used).join(' '); if (!t) return; said = t; const p = $('.vl1 p', box); if (p) p.textContent = t; vHot($('.vbtn', box)); vHot(btn); hush(); clearTimeout(idle); idle = setTimeout(commit, l.at(-1).isFinal ? 300 : 1400); };
+    rec.onerror = (e) => { if (['not-allowed', 'service-not-allowed', 'audio-capture', 'language-not-supported'].includes(e.error)) { stop(); box.remove(); pop(e.error === 'not-allowed' ? L('Máy chưa cho dùng mic. Mở quyền mic cho trang này, hoặc gõ món ở trên') : L('Máy này chưa nghe được giọng nói, gõ món ở trên')); } };
+    rec.onend = () => { if (me !== rec) return; commit(); if (on && box.isConnected) setTimeout(() => { if (on && me === rec) try { run(); } catch { stop(); } }, 150); else stop(); };
+    rec.start();
+  }
+  VLIVE = { stop, draw, off: () => { stop(); box.remove(); } }; place(box); btn?.classList.add('on'); draw(); hush(); try { run(); } catch { stop(); box.remove(); pop(L('Máy này chưa nghe được giọng nói, gõ món ở trên')); }
+}
+Object.assign(EN, { 'Dừng nghe': 'Stop listening', 'Nghe khách': 'Listen to the customer', 'Đang nghe khách…': 'Listening to the customer…', 'Đã dừng nghe': 'Stopped listening', 'Có phải {0}?': 'Is it {0}?', 'Không có trên menu: {0}': 'Not on the menu: {0}' });
+Object.assign(EN, { 'Đọc món': 'Voice order', 'Đọc xong': 'Done', 'Đọc thêm': 'Add more', 'Gõ tên món và số lượng, hoặc bấm mic trên bàn phím để đọc': 'Type items and quantities, or use the mic on your keyboard', 'Ví dụ: 2 cà phê sữa, 1 bạc xỉu ít đá': 'e.g. 2 cà phê sữa, 1 bạc xỉu less ice', 'Đang nghe. Đọc tên món và số lượng…': 'Listening. Say items and quantities…', 'Bấm nút rồi đọc, ví dụ: 2 cà phê sữa, 1 bạc xỉu ít đá': 'Tap the button and speak, e.g. 2 cà phê sữa, 1 bạc xỉu less ice', 'Món gần giống nhất, bấm tên món để đổi': 'Closest match, tap the name to change', 'Chưa tìm ra trên menu: {0}': 'Not found on the menu: {0}', 'Chưa có chữ nào': 'Nothing typed yet', 'Chưa nghe thấy gì, bấm nút đọc lại': 'Heard nothing, tap the button to try again', 'Chưa nghe ra món nào, bấm nút đọc lại': 'No items recognised, tap the button to try again', 'Máy chưa cho dùng mic. Mở quyền mic cho trang này, hoặc gõ món ở trên': 'Microphone is blocked. Allow it for this page, or type above', 'Máy này chưa nghe được giọng nói, gõ món ở trên': 'Voice is not available on this device, type above' });

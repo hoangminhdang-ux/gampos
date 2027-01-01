@@ -78,7 +78,7 @@ function pickStore() {
 const shopName = () => stores.find((s) => s.id === here)?.name || '';
 function shell() {
   $('#app').classList.toggle('waiter', WAITER); document.body.classList.toggle('waiter', WAITER);
-  $('#app').innerHTML = `<header class="top"><div class="tl"><button class="btn ph" id="mn" aria-label="${L('Mở menu')}">${WAITER ? '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 7h16M4 12h16M4 17h16"/></svg>' : '☰'}</button><h1><span class="dt">${esc(WAITER ? 'Waiter App' : cfg.shop)} </span>${user.role === 'owner' && stores.filter((s) => s.active).length > 1 ? `<button class="btn" id="st" aria-label="${L('Đổi cửa hàng')}">${esc(shopName())} ${ARROW}</button>` : `<span class="mut">${esc(shopName())}</span>`}</h1></div><div class="tr"><nav class="seg tabs" id="tabs"><button data-v="new">${L('Mới')}</button><button data-v="history">${L('Xong')}</button></nav><span class="warn" id="pw" role="status"></span><span class="find sr"><button type="button" class="btn srb" id="fs" aria-label="${L('Tìm món')}"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="11" cy="11" r="6.500"/><path d="M15.800 15.800L20 20"/></svg></button>${findBox('fq', L('Tìm món'), L('Tìm món'), '', '')}</span><button class="btn" id="webb" hidden></button><button class="btn" id="incb" hidden></button><a class="btn srb" id="bank" target="_blank" rel="noopener" aria-label="${L('Ngân hàng')}" title="${L('Ngân hàng')}" hidden><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 9.500L12 4l9 5.500M5 10v8M9.500 10v8M14.500 10v8M19 10v8M3 20.500h18"/></svg></a><button class="btn" id="punch">Check in</button>${inboxBtn()}${meBtn(user, 'dt')}</div></header>
+  $('#app').innerHTML = `<header class="top"><div class="tl"><button class="btn ph" id="mn" aria-label="${L('Mở menu')}">${WAITER ? '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 7h16M4 12h16M4 17h16"/></svg>' : '☰'}</button><h1><span class="dt">${esc(WAITER ? 'Waiter App' : cfg.shop)} </span>${user.role === 'owner' && stores.filter((s) => s.active).length > 1 ? `<button class="btn" id="st" aria-label="${L('Đổi cửa hàng')}">${esc(shopName())} ${ARROW}</button>` : `<span class="mut">${esc(shopName())}</span>`}</h1><button type="button" class="btn srb vb" id="vmic" aria-label="${L('Nghe khách')}" title="${L('Nghe khách')}">${WAVE}</button></div><div class="tr"><nav class="seg tabs" id="tabs"><button data-v="new">${L('Mới')}</button><button data-v="history">${L('Xong')}</button></nav><span class="warn" id="pw" role="status"></span><span class="find sr"><button type="button" class="btn srb" id="fs" aria-label="${L('Tìm món')}"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="11" cy="11" r="6.500"/><path d="M15.800 15.800L20 20"/></svg></button>${findBox('fq', L('Tìm món'), L('Tìm món'), '', '')}</span><button class="btn" id="webb" hidden></button><button class="btn" id="incb" hidden></button><a class="btn srb" id="bank" target="_blank" rel="noopener" aria-label="${L('Ngân hàng')}" title="${L('Ngân hàng')}" hidden><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 9.500L12 4l9 5.500M5 10v8M9.500 10v8M14.500 10v8M19 10v8M3 20.500h18"/></svg></a><button class="btn" id="punch">Check in</button>${inboxBtn()}${meBtn(user, 'dt')}</div></header>
   <div class="work"><aside class="cart"><div class="seg type" id="type"></div><button class="appr" id="apps"></button><button class="ph back" id="more">‹ ${L('Chọn thêm món')}</button><div class="lines" id="lines"></div><div class="pay"><div id="promo"></div><div class="tot"><span>${L('Tổng')} <small id="qn"></small></span><span class="num" id="sum"></span></div></div></aside>
   <section class="menu"><nav class="seg cats" id="cats" aria-label="${L('Nhóm món')}"></nav><div class="grid" id="grid"></div></section>
   <div class="do"><button class="btn" id="who"></button><button class="btn" id="disc"></button><button class="btn" id="fee">${L('Phụ thu')}</button><i></i><button class="btn" id="hold"></button><button class="btn" id="reset">${L('Làm lại')}</button><button class="btn main" id="go">${L('Thanh toán')}</button></div><button class="btn main ph" id="see"></button></div>
@@ -93,6 +93,7 @@ function shell() {
   $('#fs').onclick = () => { $('.sr').classList.add('open'); $('#fq').focus(); };
   $('#fq').onblur = () => setTimeout(() => { if (!$('#fq')?.value && document.activeElement !== $('#fq')) $('.sr')?.classList.remove('open'); }, 150);
   $('#incb').onclick = openInc; loadInc();
+  $('#vmic').onclick = voiceOrder;
   $('#webb').onclick = openWeb; drawWeb(); $('#punch').onclick = punch; api('GET', '/print-status?store=' + here).then((r) => duty(r.on)).catch(() => {}); if ($('#st')) $('#st').onclick = changeStore;
   document.querySelectorAll('[data-v]').forEach((b) => (b.onclick = () => go(b.dataset.v)));
   $('#go').onclick = checkout;
@@ -240,7 +241,7 @@ function drawCart() {
   $('#see').hidden = !cart.length && !kept; if (!cart.length) cartView(false);
   $('#see').innerHTML = !cart.length ? `<span>${L('Đơn giữ')}${tail}</span>` : `<span>${L('Xem giỏ · {0} món', count(cart))}</span>${WAITER ? '' : `<span class="num">${money(sum())}</span>`}`; // Order App không hiện tiền, thu tiền ở quầy
 }
-const clearOrder = () => { web = null; tab = null; cart = []; type = app = appId = pick = tbl = ''; appOff = 0; appFee = null; who = null; vch = null; draw(); };
+const clearOrder = () => { VLIVE?.off(); web = null; tab = null; cart = []; type = app = appId = pick = tbl = ''; appOff = 0; appFee = null; who = null; vch = null; draw(); };
 function reset() {
   if (!cart.length) return clearOrder();
   const pop = popup({ title: L('Làm lại đơn đang làm?'), body: `<p>${L('{0} món, {1}. Đơn chưa thanh toán sẽ bị xoá.', count(cart), money(sum()))}</p>`, buttons: [{ label: L('Làm lại'), cls: 'bad', act: () => { pop.close(); clearOrder(); } }, { label: L('Giữ lại'), cls: 'main', act: () => pop.close() }] });
@@ -273,6 +274,18 @@ function add(p, size, addons = [], note = '', at = -1, n = 0) {
   drawCart(); if (at < 0) $('#lines').scrollTop = 1e6;
   return cart.findIndex((l) => l.key === key);
 }
+// Bấm nút sóng rồi để khách nói, món vào bill ngay. Máy không nghe được thì mở ô gõ món
+function voiceOrder() {
+  if (atTables()) return toast(L('Chọn bàn trước'), true);
+  const gs = Object.values(groups), items = prods.filter((p) => sells(p, now()) && brandOk(p) && !isSvc(p)).map((p) => ({ id: p.id, name: p.name, price: p.price, sizes: p.sizes, rank: best.indexOf(p) < 0 ? 999 : best.indexOf(p), tops: (PTC.partner || []).includes(p.cat) ? [] : topsOf(p, gs).flatMap((g) => g.list) }));
+  const put = (r) => { const i = add(prods.find((p) => p.id === r.item.id), r.size || undefined, r.tops, r.note, -1, r.qty); inCart(); return cart[i]?.key; };
+  const drop = (key, n) => { const i = cart.findIndex((l) => l.key === key); if (i < 0) return; if (cart[i].qty > n) cart[i].qty -= n; else cart.splice(i, 1); drawCart(); inCart(); };
+  const small = matchMedia('(max-width:640px)').matches, place = (b) => (small ? document.body.append(b) : $('.cart').insertBefore(b, $('.pay')));
+  // Khách nói mang đi hay uống tại quán thì đổi luôn kênh bán
+  const hear = (t) => { const w = /mang (đi|về)|đem (đi|về)|take ?away/i.test(t) ? 'takeaway' : /tại (quán|chỗ|đây)|uống ở đây|ngồi (lại|đây|quán)/i.test(t) ? 'dine_in' : ''; if (w && w !== type && ['takeaway', 'dine_in'].includes(type) && ids(chans()).includes(w)) { type = w; draw(); } return t; };
+  voiceLive({ items, add: put, drop, place, hear, btn: $('#vmic'), pop: (note) => voicePop({ items, label: L('Thêm'), note, put }) });
+}
+Object.assign(EN, { 'Chọn bàn trước': 'Pick a table first' });
 // Món có size hoặc topping thì mở popup để chọn rồi mới vào giỏ; món không có gì để chọn thì vào giỏ ngay. Bấm vào dòng món trong giỏ để sửa.
 // Phòng, thiết bị theo giờ: mở form đặt phòng như Admin (ngày, giờ, số giờ, khách), giữ chỗ trên lịch, rồi vào thu tiền ngay để in bill cho khách; chưa trả thì đơn nằm ở Đơn web, thu sau
 function bookHere(p) {
@@ -548,6 +561,7 @@ function refuseWeb(o) {
   chipTaps(pop.main);
 }
 function checkout() {
+  VLIVE?.off();
   if (tab && cart.some((l, i) => i >= tab.sent)) return sendKitchen(checkout); // món chưa gửi bếp thì gửi trước rồi mới thu tiền
   if (type === 'app' && !app) return toast(L('Chọn app giao hàng'), true);
   if (type === 'app' && !appId.trim() && !noId(app)) return pickApp();
