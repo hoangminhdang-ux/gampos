@@ -32,7 +32,11 @@
    "al mon đi ca latte",
    "al mon đi ca lát tê",
    "al mon đi ca la tê",
-   "al mon đi ca lát te"
+   "al mon đi ca lát te",
+   "almondica sữa",
+   "almondica có sữa",
+   "almondica with milk",
+   "almondica milk"
   ],
   "Almond Latte": [
    "a mình lắc tay",
@@ -74,7 +78,52 @@
    "lát te ôm môn",
    "an mần",
    "on mần",
-   "an mân"
+   "an mân",
+   "cà phê hạnh nhân",
+   "cà phê hạt nhân",
+   "cà phê hạt hạnh nhân",
+   "cafe hạnh nhân",
+   "cafe hạt nhân",
+   "cafe hạt hạnh nhân",
+   "coffee hạnh nhân",
+   "coffee hạt nhân",
+   "coffee hạt hạnh nhân",
+   "cà fe hạnh nhân",
+   "cà fe hạt nhân",
+   "cà fe hạt hạnh nhân",
+   "cà phê latte hạnh nhân",
+   "cà phê latte hạt nhân",
+   "cà phê latte hạt hạnh nhân",
+   "cafe latte hạnh nhân",
+   "cafe latte hạt nhân",
+   "cafe latte hạt hạnh nhân",
+   "cà phê sữa hạnh nhân",
+   "cà phê sữa hạt nhân",
+   "cà phê sữa hạt hạnh nhân",
+   "cafe sữa hạnh nhân",
+   "cafe sữa hạt nhân",
+   "cafe sữa hạt hạnh nhân",
+   "lát tê hạt nhân",
+   "lát tê hạt hạnh nhân",
+   "hạnh nhân latte",
+   "hạt nhân latte",
+   "hạt hạnh nhân latte",
+   "hạt nhân lát tê",
+   "hạt hạnh nhân lát tê",
+   "sữa hạnh nhân latte",
+   "sữa hạt nhân latte",
+   "sữa hạt hạnh nhân latte",
+   "latte sữa hạnh nhân",
+   "latte sữa hạt nhân",
+   "latte sữa hạt hạnh nhân",
+   "cà phê sữa tươi hạnh nhân",
+   "cà phê sữa tươi hạt nhân",
+   "cà phê sữa tươi hạt hạnh nhân",
+   "almond milk latte",
+   "almond milk coffee",
+   "almond coffee latte",
+   "almond cafe latte",
+   "latte with almond"
   ],
   "Cà phê sữa Dừa": [
    "cà phê sữa dừa",
@@ -95,7 +144,15 @@
    "cà fe nước cốt dừa",
    "coconut coffee",
    "coffee coconut",
-   "cô cô nớt cóp phi"
+   "cô cô nớt cóp phi",
+   "coconut milk coffee",
+   "coffee with coconut milk",
+   "coconut coffee with milk",
+   "coconut latte",
+   "latte dừa",
+   "cà phê latte dừa",
+   "iced coconut coffee",
+   "coconut cafe"
   ],
   "Cà phê đá": [
    "cà phê đá",
@@ -119,7 +176,15 @@
    "black coffee",
    "iced black coffee",
    "iced coffee",
-   "ice coffee"
+   "ice coffee",
+   "black coffee with ice",
+   "vietnamese black coffee",
+   "vietnamese iced coffee",
+   "iced black",
+   "cold black coffee",
+   "hot black coffee",
+   "cà phê đen không sữa",
+   "cà phê nguyên chất"
   ],
   "\"Almondica\"": [
    "almondica",
@@ -129,7 +194,15 @@
    "ông môn đi ca",
    "on mần đi ca",
    "a môn đi ca",
-   "al mon đi ca"
+   "al mon đi ca",
+   "almond americano",
+   "americano hạnh nhân",
+   "americano hạt nhân",
+   "americano hạt hạnh nhân",
+   "americano almond",
+   "cà phê đen hạnh nhân",
+   "cà phê đen hạt nhân",
+   "cà phê đen hạt hạnh nhân"
   ],
   "Cà phê Choco Bạc hà": [
    "cà phê choco bạc hà",
@@ -171,7 +244,17 @@
    "coffee chô cô",
    "cà fe chocolate",
    "cà fe sô cô lát",
-   "cà fe chô cô"
+   "cà fe chô cô",
+   "mint choco coffee",
+   "choco mint coffee",
+   "chocolate mint coffee",
+   "mint chocolate coffee",
+   "peppermint mocha",
+   "mint mocha",
+   "mocha bạc hà",
+   "mocha mint",
+   "cà phê mocha bạc hà",
+   "mocha"
   ],
   "Cà phê Sữa": [
    "cà phê sữa",
@@ -202,7 +285,16 @@
    "cà phê sữa Việt Nam",
    "cafe sữa Việt Nam",
    "coffee sữa Việt Nam",
-   "cà fe sữa Việt Nam"
+   "cà fe sữa Việt Nam",
+   "coffee with condensed milk",
+   "condensed milk coffee",
+   "hot milk coffee",
+   "iced coffee with milk",
+   "vietnamese coffee with milk",
+   "vietnamese iced milk coffee",
+   "cà phê sữa đặc",
+   "cà phê sữa ông thọ",
+   "milk coffee hot"
   ],
   "Cà phê Muối": [
    "cà phê muối",
@@ -226,7 +318,16 @@
    "cà phê muối Huế",
    "cafe muối Huế",
    "coffee muối Huế",
-   "cà fe muối Huế"
+   "cà fe muối Huế",
+   "sea salt coffee",
+   "salted cream coffee",
+   "salt cream coffee",
+   "salt foam coffee",
+   "sea salt cream coffee",
+   "vietnamese salt coffee",
+   "cà phê kem mặn",
+   "cà phê mặn",
+   "cà phê kem biển"
   ],
   "Cà phê Sữa Lắc": [
    "cà phê sữa lắc",
@@ -250,7 +351,14 @@
    "cà phê sữa shake",
    "cafe sữa shake",
    "coffee sữa shake",
-   "cà fe sữa shake"
+   "cà fe sữa shake",
+   "shaken milk coffee",
+   "iced shaken coffee",
+   "shaken iced milk coffee",
+   "milk coffee shake",
+   "shaken vietnamese coffee",
+   "cà phê lắc sữa",
+   "cà phê sữa đá lắc"
   ],
   "Bạc Xỉu": [
    "bạc xỉu",
@@ -263,7 +371,17 @@
    "bặc xỉu",
    "bạc siêu",
    "white coffee",
-   "nhiều sữa ít cà phê"
+   "nhiều sữa ít cà phê",
+   "saigon white coffee",
+   "vietnamese white coffee",
+   "white milk coffee",
+   "milk with coffee",
+   "more milk less coffee",
+   "sữa cà phê",
+   "sữa nhiều cà phê ít",
+   "iced white coffee",
+   "cà phê trắng",
+   "nhiều sữa ít cafe"
   ],
   "Almond Latte (Ro)": [
    "almond latte ro",
@@ -305,7 +423,20 @@
    "ôm môn lát tê roll",
    "ôm môn lát te robusta",
    "hạnh nhân lát tê ro",
-   "hạnh nhân la tê rô bu sta"
+   "hạnh nhân la tê rô bu sta",
+   "cà phê latte hạnh nhân robusta",
+   "cà phê latte hạt nhân robusta",
+   "cà phê latte hạt hạnh nhân robusta",
+   "latte hạnh nhân robusta",
+   "latte hạt nhân robusta",
+   "latte hạt hạnh nhân robusta",
+   "latte hạnh nhân ro",
+   "latte hạt nhân ro",
+   "latte hạt hạnh nhân ro",
+   "robusta almond latte",
+   "cà phê sữa hạnh nhân robusta",
+   "cà phê sữa hạt nhân robusta",
+   "cà phê sữa hạt hạnh nhân robusta"
   ],
   "Bạc Xỉu (Ro)": [
    "bạc xỉu ro",
@@ -327,7 +458,10 @@
    "white coffee rô",
    "white coffee robusta",
    "white coffee rô bu sta",
-   "white coffee roll"
+   "white coffee roll",
+   "robusta white coffee",
+   "white milk coffee robusta",
+   "cà phê trắng robusta"
   ],
   "Cafe Choco Bạc hà (Ro)": [
    "cà phê choco bạc hà ro",
@@ -369,7 +503,11 @@
    "chô cô bạc hà rô",
    "cà phê bạc hà robusta",
    "cafe bạc hà rô bu sta",
-   "coffee bạc hà roll"
+   "coffee bạc hà roll",
+   "robusta mint chocolate coffee",
+   "robusta choco mint",
+   "choco mint coffee robusta",
+   "mint mocha robusta"
   ],
   "Cafe Muối (Ro)": [
    "cà phê muối ro",
@@ -411,7 +549,11 @@
    "salted coffee ro",
    "salted coffee rô",
    "salted coffee rô bu sta",
-   "salted coffee roll"
+   "salted coffee roll",
+   "robusta salt coffee",
+   "robusta salted coffee",
+   "sea salt coffee robusta",
+   "cà phê mặn robusta"
   ],
   "Cafe Sữa (Ro)": [
    "cà phê sữa ro",
@@ -453,7 +595,12 @@
    "nâu đá robusta",
    "nâu đá roll",
    "milk coffee rô",
-   "milk coffee rô bu sta"
+   "milk coffee rô bu sta",
+   "robusta milk coffee",
+   "robusta coffee with milk",
+   "iced milk coffee robusta",
+   "cà phê sữa hạt robusta",
+   "robusta sữa"
   ],
   "Cafe Sữa Dừa (Ro)": [
    "cà phê sữa dừa ro",
@@ -495,7 +642,11 @@
    "cà fe cốt dừa rô bu sta",
    "coconut coffee ro",
    "coconut coffee robusta",
-   "coconut coffee roll"
+   "coconut coffee roll",
+   "robusta coconut coffee",
+   "robusta coconut milk coffee",
+   "coconut milk coffee robusta",
+   "cà phê dừa hạt robusta"
   ],
   "Cafe Sữa Lắc (Ro)": [
    "cà phê sữa lắc ro",
@@ -537,7 +688,11 @@
    "shaken coffee rô",
    "shaken coffee robusta",
    "shaken coffee rô bu sta",
-   "shaken coffee roll"
+   "shaken coffee roll",
+   "robusta shaken coffee",
+   "robusta shaken milk coffee",
+   "shaken milk coffee robusta",
+   "cà phê lắc sữa robusta"
   ],
   "Cafe Đá (Ro)": [
    "cà phê đá ro",
@@ -579,7 +734,13 @@
    "black coffee rô",
    "black coffee rô bu sta",
    "iced coffee rô",
-   "iced coffee rô bu sta"
+   "iced coffee rô bu sta",
+   "robusta black coffee",
+   "robusta iced coffee",
+   "iced robusta",
+   "black robusta",
+   "iced black coffee robusta",
+   "cà phê đen hạt robusta"
   ],
   "Romandica (Ro)": [
    "romandica",
@@ -597,7 +758,17 @@
    "ro man đi ca ro",
    "lô man đi ca ro",
    "rô man ti ca ro",
-   "romantica ro"
+   "romantica ro",
+   "robusta almond americano",
+   "robusta almondica",
+   "almondica robusta",
+   "almondica ro",
+   "cà phê đen hạnh nhân robusta",
+   "cà phê đen hạt nhân robusta",
+   "cà phê đen hạt hạnh nhân robusta",
+   "americano hạnh nhân robusta",
+   "americano hạt nhân robusta",
+   "americano hạt hạnh nhân robusta"
   ],
   "Romandica - Latte ( Ro)": [
    "romandica latte",
@@ -639,7 +810,12 @@
    "rô man ti ca lát tê ro",
    "rô man ti ca lát te ro",
    "romantica lát tê ro",
-   "romantica lát te ro"
+   "romantica lát te ro",
+   "romandica sữa",
+   "romandica with milk",
+   "almondica latte robusta",
+   "robusta almondica latte",
+   "romandica có sữa"
   ],
   "Latte": [
    "latte",
@@ -660,7 +836,19 @@
    "cà fe lát tê",
    "lát tế",
    "lác tê",
-   "lạc tê"
+   "lạc tê",
+   "cafe latte",
+   "coffee latte",
+   "caffe latte",
+   "milk latte",
+   "cà phê sữa tươi",
+   "cà phê với sữa tươi",
+   "cà phê ý sữa tươi",
+   "espresso sữa tươi",
+   "coffee with fresh milk",
+   "espresso with milk",
+   "plain latte",
+   "latte thường"
   ],
   "Cappuccino": [
    "cappuccino",
@@ -685,7 +873,16 @@
    "cà phê cáp pu chi nô",
    "cafe cáp pu chi nô",
    "coffee cáp pu chi nô",
-   "cà fe cáp pu chi nô"
+   "cà fe cáp pu chi nô",
+   "cà phê bọt sữa",
+   "cà phê sữa bọt",
+   "cà phê sữa bọt kiểu ý",
+   "cà phê kem bọt",
+   "cà phê ý bọt sữa",
+   "hot cappuccino",
+   "iced cappuccino",
+   "coffee with milk foam",
+   "cappuccino sữa thường"
   ],
   "Espresso": [
    "espresso",
@@ -705,7 +902,15 @@
    "coffee espresso",
    "cà fe espresso",
    "ép rét sô",
-   "sì prét xô"
+   "sì prét xô",
+   "cà phê đậm đặc",
+   "cà phê cô đặc",
+   "cà phê ý",
+   "cà phê pha máy",
+   "single espresso",
+   "double espresso",
+   "hot espresso",
+   "espresso đôi"
   ],
   "Americano": [
    "americano",
@@ -732,7 +937,16 @@
    "coffee mỹ",
    "cà fe mỹ",
    "hot americano",
-   "iced americano"
+   "iced americano",
+   "cà phê đen mỹ",
+   "cà phê kiểu mỹ",
+   "cà phê loãng",
+   "cà phê đen pha máy",
+   "cà phê đen loãng",
+   "american coffee",
+   "long black",
+   "hot americano coffee",
+   "black americano"
   ],
   "Coldbrew Y": [
    "cold brew",
@@ -770,7 +984,17 @@
    "con bru y",
    "cold blue y",
    "côn brêu y",
-   "cà phê ủ lạnh y"
+   "cà phê ủ lạnh y",
+   "cà phê ngâm lạnh",
+   "cà phê lạnh ủ",
+   "cà phê ủ",
+   "original cold brew",
+   "classic cold brew",
+   "plain cold brew",
+   "black cold brew",
+   "cold brew coffee",
+   "cà phê pha lạnh",
+   "cà phê ngâm"
   ],
   "Coldbrew Y Chai": [
    "cold brew chai",
@@ -810,7 +1034,14 @@
    "côn brêu mang về chai",
    "cà phê ủ lạnh mang về chai",
    "bottle cold brew",
-   "cold brew bottle"
+   "cold brew bottle",
+   "cà phê ủ lạnh đóng chai",
+   "cà phê đóng chai",
+   "bottled cold brew",
+   "cold brew in bottle",
+   "cold brew to go bottle",
+   "cà phê ngâm lạnh chai",
+   "cà phê chai"
   ],
   "Oat Milk - Cafe Sữa hạt": [
    "cà phê sữa hạt",
@@ -852,7 +1083,19 @@
    "yến mạch coffee",
    "oat cafe",
    "oat cà fe",
-   "coffee sữa oat"
+   "coffee sữa oat",
+   "coffee with oat milk",
+   "oat coffee",
+   "iced oat milk coffee",
+   "cà phê với sữa hạt",
+   "cà phê với sữa yến mạch",
+   "cà phê với yến mạch",
+   "cafe sữa yến mạch",
+   "cà phê sữa thực vật",
+   "plant milk coffee",
+   "vegan milk coffee",
+   "vegan coffee",
+   "cà phê chay"
   ],
   "Oat Milk - Cappuccino": [
    "oat milk cappuccino",
@@ -894,7 +1137,19 @@
    "cáp bu ốt meo",
    "ca bu oat",
    "capo ốt miu",
-   "ca pô sữa yến mạch"
+   "ca pô sữa yến mạch",
+   "cappuccino with oat milk",
+   "oat cappuccino",
+   "cappuccino sữa hạt",
+   "cappuccino sữa yến mạch",
+   "cappuccino yến mạch",
+   "cappuccino với sữa hạt",
+   "cappuccino với sữa yến mạch",
+   "cappuccino với yến mạch",
+   "cà phê bọt sữa hạt",
+   "vegan cappuccino",
+   "cappuccino sữa thực vật",
+   "cappuccino chay"
   ],
   "Oat Milk - Latte": [
    "oat milk latte",
@@ -936,7 +1191,22 @@
    "lát te oat milk",
    "lát te ốt miu",
    "lát te ốt mịt",
-   "lát te yến mạch"
+   "lát te yến mạch",
+   "latte with oat milk",
+   "oat latte",
+   "cà phê latte sữa hạt",
+   "cà phê latte sữa yến mạch",
+   "cà phê latte yến mạch",
+   "cafe latte sữa hạt",
+   "cafe latte sữa yến mạch",
+   "cafe latte yến mạch",
+   "latte với sữa hạt",
+   "latte với sữa yến mạch",
+   "latte với yến mạch",
+   "vegan latte",
+   "latte sữa thực vật",
+   "latte chay",
+   "oat milk cafe latte"
   ],
   "Cold Brew Ổi hồng": [
    "cold brew ổi hồng",
@@ -966,7 +1236,14 @@
    "cold blue guava",
    "côn brêu guava",
    "cà phê ủ lạnh guava",
-   "guava cold brew"
+   "guava cold brew",
+   "pink guava cold brew",
+   "cold brew pink guava",
+   "cold brew with guava",
+   "cà phê ổi hồng",
+   "cà phê ổi",
+   "guava coffee",
+   "pink guava coffee"
   ],
   "Cold Brew Chanh Vàng": [
    "cold brew chanh vàng",
@@ -996,7 +1273,13 @@
    "cold blue lemon",
    "côn brêu lemon",
    "cà phê ủ lạnh lemon",
-   "lemon cold brew"
+   "lemon cold brew",
+   "yellow lemon cold brew",
+   "cold brew with lemon",
+   "lemon coffee",
+   "cà phê chanh vàng",
+   "cà phê chanh",
+   "iced lemon coffee"
   ],
   "Cold Brew Tắc": [
    "cold brew tắc",
@@ -1026,7 +1309,15 @@
    "cold blue quất",
    "côn brêu quất",
    "cà phê ủ lạnh quất",
-   "kumquat cold brew"
+   "kumquat cold brew",
+   "cold brew kumquat",
+   "cold brew calamansi",
+   "calamansi cold brew",
+   "calamansi coffee",
+   "kumquat coffee",
+   "cà phê tắc",
+   "cà phê quất",
+   "cold brew with kumquat"
   ],
   "Trà Oolong Nhãn": [
    "trà oolong nhãn",
@@ -1050,7 +1341,11 @@
    "ồ lông trái nhãn",
    "u long trái nhãn",
    "longan oolong tea",
-   "oolong longan"
+   "oolong longan",
+   "longan oolong",
+   "oolong tea with longan",
+   "oolong longan tea",
+   "oolong tea longan"
   ],
   "Trà Oolong Táo": [
    "trà oolong táo",
@@ -1070,7 +1365,11 @@
    "ồ lông táo",
    "u long táo",
    "apple oolong tea",
-   "oolong apple"
+   "oolong apple",
+   "apple oolong",
+   "oolong tea with apple",
+   "oolong apple tea",
+   "oolong tea apple"
   ],
   "Trà Sen Nhãn": [
    "trà sen nhãn",
@@ -1081,7 +1380,12 @@
    "chè sen trái nhãn",
    "tea sen trái nhãn",
    "lotus longan tea",
-   "lotus longan"
+   "lotus longan",
+   "lotus tea with longan",
+   "longan lotus tea",
+   "lotus tea longan",
+   "trà hoa sen nhãn",
+   "trà nhãn sen"
   ],
   "Trà Oolong Ổi Hồng.": [
    "trà oolong ổi hồng",
@@ -1117,7 +1421,12 @@
    "tea ồ lông ổi",
    "tea u long ổi",
    "guava oolong tea",
-   "oolong guava"
+   "oolong guava",
+   "pink guava oolong tea",
+   "pink guava oolong",
+   "guava oolong",
+   "oolong tea with guava",
+   "oolong pink guava"
   ],
   "Hồng Trà Kem Muối": [
    "hồng trà kem muối",
@@ -1127,7 +1436,16 @@
    "chè kem muối",
    "tea kem muối",
    "black tea salted cream",
-   "hồng chà kem muối"
+   "hồng chà kem muối",
+   "salted cream black tea",
+   "salt cream black tea",
+   "black tea with salted cream",
+   "sea salt cream tea",
+   "salted cream tea",
+   "cheese foam black tea",
+   "trà đen kem muối",
+   "trà kem mặn",
+   "trà đỏ kem muối"
   ],
   "Trà Oolong Bưởi hồng": [
    "trà oolong bưởi hồng",
@@ -1163,7 +1481,13 @@
    "tea ồ lông bưởi",
    "tea u long bưởi",
    "grapefruit oolong tea",
-   "oolong grapefruit"
+   "oolong grapefruit",
+   "pink grapefruit oolong tea",
+   "pink grapefruit oolong",
+   "grapefruit oolong",
+   "oolong tea with grapefruit",
+   "pomelo oolong tea",
+   "oolong pomelo"
   ],
   "Trà Lài Táo": [
    "trà lài táo",
@@ -1174,7 +1498,12 @@
    "chè nhài táo",
    "tea nhài táo",
    "apple jasmine tea",
-   "jasmine apple"
+   "jasmine apple",
+   "jasmine apple tea",
+   "jasmine tea with apple",
+   "apple jasmine",
+   "trà hoa nhài táo",
+   "trà hoa lài táo"
   ],
   "Trà Lài Nhãn": [
    "trà lài nhãn",
@@ -1185,7 +1514,12 @@
    "chè nhài nhãn",
    "tea nhài nhãn",
    "longan jasmine tea",
-   "jasmine longan"
+   "jasmine longan",
+   "jasmine longan tea",
+   "jasmine tea with longan",
+   "longan jasmine",
+   "trà hoa nhài nhãn",
+   "trà hoa lài nhãn"
   ],
   "Trà Lài Bưởi hồng": [
    "trà lài bưởi hồng",
@@ -1200,7 +1534,15 @@
    "chè nhài bưởi",
    "tea nhài bưởi",
    "grapefruit jasmine tea",
-   "jasmine grapefruit"
+   "jasmine grapefruit",
+   "pink grapefruit jasmine tea",
+   "jasmine grapefruit tea",
+   "jasmine tea with grapefruit",
+   "grapefruit jasmine",
+   "jasmine pomelo tea",
+   "trà hoa nhài bưởi",
+   "trà hoa lài bưởi hồng",
+   "trà hoa lài bưởi"
   ],
   "Trà sữa Lài": [
    "trà sữa lài",
@@ -1213,7 +1555,13 @@
    "chè sữa hoa lài",
    "tea sữa hoa lài",
    "sữa lài",
-   "jasmine milk tea"
+   "jasmine milk tea",
+   "milk tea jasmine",
+   "jasmine milk",
+   "jasmine green milk tea",
+   "trà sữa hoa nhài",
+   "trà lài sữa",
+   "trà nhài sữa"
   ],
   "Ổi Hồng Chanh Vàng": [
    "ổi hồng chanh vàng",
@@ -1222,7 +1570,17 @@
    "ổi chanh",
    "guava lemon",
    "lemon guava",
-   "nước ổi hồng chanh vàng"
+   "nước ổi hồng chanh vàng",
+   "pink guava lemon",
+   "pink guava lemonade",
+   "guava lemonade",
+   "lemon pink guava",
+   "guava lemon juice",
+   "guava juice",
+   "pink guava juice",
+   "nước ổi hồng",
+   "nước ổi",
+   "ép ổi"
   ],
   "Hồng Trà Chanh Vàng": [
    "hồng trà chanh vàng",
@@ -1235,7 +1593,15 @@
    "tea chanh",
    "lemon tea",
    "lemon black tea",
-   "hồng chà chanh vàng"
+   "hồng chà chanh vàng",
+   "black tea with lemon",
+   "black tea lemon",
+   "iced lemon tea",
+   "ice lemon tea",
+   "hot lemon tea",
+   "trà đen chanh",
+   "trà đen chanh vàng",
+   "trà đỏ chanh"
   ],
   "Hồng Trà Tắc": [
    "hồng trà tắc",
@@ -1247,7 +1613,15 @@
    "tea quất",
    "kumquat tea",
    "hồng chà tắc",
-   "hồng trà quất"
+   "hồng trà quất",
+   "kumquat black tea",
+   "black tea kumquat",
+   "calamansi tea",
+   "calamansi black tea",
+   "trà đen tắc",
+   "trà đỏ tắc",
+   "trà trái tắc",
+   "iced kumquat tea"
   ],
   "Trà Sữa Truyền thống": [
    "trà sữa truyền thống",
@@ -1267,7 +1641,16 @@
    "classic milk tea",
    "trà sữa hồng trà",
    "chè sữa hồng trà",
-   "tea sữa hồng trà"
+   "tea sữa hồng trà",
+   "original milk tea",
+   "black milk tea",
+   "black tea milk tea",
+   "regular milk tea",
+   "iced milk tea",
+   "milk tea original",
+   "trà sữa nguyên bản",
+   "trà sữa truyền thống hồng trà",
+   "trà đen sữa"
   ],
   "Trà Sữa Matcha": [
    "trà sữa matcha",
@@ -1303,7 +1686,12 @@
    "matcha milk tea",
    "trà sữa trà xanh",
    "chè sữa trà xanh",
-   "tea sữa trà xanh"
+   "tea sữa trà xanh",
+   "green tea milk tea",
+   "milk tea matcha",
+   "milk tea green tea",
+   "trà sữa vị trà xanh",
+   "trà sữa vị matcha"
   ],
   "Trà Sữa Sen": [
    "trà sữa sen",
@@ -1313,7 +1701,11 @@
    "trà sen sữa",
    "chè sen sữa",
    "tea sen sữa",
-   "lotus milk tea"
+   "lotus milk tea",
+   "milk tea lotus",
+   "lotus flower milk tea",
+   "trà sữa hoa sen",
+   "trà sữa vị sen"
   ],
   "Trà sữa Oolong gạo rang": [
    "trà sữa oolong gạo rang",
@@ -1353,7 +1745,16 @@
    "ồ lông sữa",
    "u long sữa",
    "oolong milk tea",
-   "roasted rice oolong"
+   "roasted rice oolong",
+   "roasted rice oolong milk tea",
+   "toasted rice oolong milk tea",
+   "toasted rice milk tea",
+   "roasted rice milk tea",
+   "genmaicha milk tea",
+   "milk tea oolong",
+   "oolong milk tea roasted rice",
+   "trà sữa gạo rang ô long",
+   "trà sữa vị gạo rang"
   ],
   "Trà Sen Vàng": [
    "trà sen vàng",
@@ -1364,7 +1765,14 @@
    "chè sen hạt sen",
    "tea sen hạt sen",
    "golden lotus tea",
-   "lotus tea"
+   "lotus tea",
+   "golden lotus",
+   "golden lotus seed tea",
+   "lotus seed tea",
+   "lotus tea with milk foam",
+   "trà hạt sen",
+   "trà hoa sen vàng",
+   "trà sen kem sữa"
   ],
   "Coco Matcha": [
    "coco matcha",
@@ -1406,7 +1814,18 @@
    "mát cha dừa",
    "mát chà dừa",
    "má cha dừa",
-   "matcha coconut"
+   "matcha coconut",
+   "trà xanh dừa",
+   "matcha dừa",
+   "trà xanh cốt dừa",
+   "matcha cốt dừa",
+   "trà xanh nước dừa",
+   "coconut green tea",
+   "matcha with coconut",
+   "iced coconut matcha",
+   "matcha coconut latte",
+   "coconut matcha latte",
+   "trà xanh coco"
   ],
   "Matcha Latte": [
    "matcha latte",
@@ -1441,7 +1860,16 @@
    "mát trà đá",
    "mát chà đá",
    "má cha đá",
-   "latte matcha"
+   "latte matcha",
+   "trà xanh sữa tươi",
+   "matcha sữa tươi",
+   "trà xanh sữa",
+   "iced matcha latte",
+   "hot matcha latte",
+   "matcha with milk",
+   "matcha milk",
+   "latte trà xanh",
+   "green tea with milk"
   ],
   "Matcha Latte (Sữa hạt)": [
    "matcha latte sữa hạt",
@@ -1483,7 +1911,16 @@
    "oat milk mát trà",
    "ốt miu mát chà",
    "ốt meo má cha",
-   "yến mạch matcha"
+   "yến mạch matcha",
+   "trà xanh latte sữa hạt",
+   "trà xanh sữa hạt",
+   "matcha latte with oat milk",
+   "oat matcha latte",
+   "matcha with oat milk",
+   "oat milk green tea latte",
+   "trà xanh sữa yến mạch",
+   "latte trà xanh sữa hạt",
+   "vegan matcha latte"
   ],
   "Matcha Macchiato": [
    "matcha macchiato",
@@ -1525,7 +1962,15 @@
    "mác chi mát chà",
    "macchiato",
    "ma ki a tô",
-   "mác chi a tô"
+   "mác chi a tô",
+   "trà xanh macchiato",
+   "green tea macchiato",
+   "trà xanh kem sữa",
+   "matcha kem sữa",
+   "matcha macchiato foam",
+   "matcha milk foam",
+   "matcha cream",
+   "matcha kem"
   ],
   "Ép Thơm Hạt Đác": [
    "ép thơm hạt đác",
@@ -1539,7 +1984,15 @@
    "nước dứa",
    "pineapple juice",
    "ép khóm",
-   "nước ép khóm"
+   "nước ép khóm",
+   "pineapple juice with palm seeds",
+   "pineapple palm seed juice",
+   "pineapple juice palm seed",
+   "nước thơm hạt đác",
+   "nước dứa hạt đác",
+   "nước khóm",
+   "fresh pineapple juice",
+   "pineapple"
   ],
   "Lài Đác Thơm": [
    "lài đác thơm",
@@ -1553,7 +2006,17 @@
    "tea lài thơm",
    "lài thơm",
    "lài thơm hạt đác",
-   "lài đát thơm"
+   "lài đát thơm",
+   "jasmine pineapple tea",
+   "pineapple jasmine tea",
+   "jasmine tea with pineapple",
+   "jasmine pineapple palm seed",
+   "jasmine pineapple",
+   "trà lài dứa",
+   "trà nhài dứa",
+   "trà hoa lài thơm",
+   "trà lài đác dứa",
+   "pineapple tea"
   ],
   "Chanh Vàng Mật ong": [
    "chanh vàng mật ong",
@@ -1564,7 +2027,17 @@
    "lemon honey",
    "chanh vàng",
    "nước chanh",
-   "lemonade"
+   "lemonade",
+   "lemon with honey",
+   "honey lemonade",
+   "lemon honey drink",
+   "honey lemon juice",
+   "hot honey lemon",
+   "honey lemon tea",
+   "lemon juice",
+   "nước chanh vàng mật ong",
+   "nước chanh vàng",
+   "nước mật ong chanh"
   ],
   "Nước Cam Mật Ong": [
    "nước cam mật ong",
@@ -1576,7 +2049,16 @@
    "orange juice",
    "honey orange",
    "mật ong cam",
-   "cam tươi"
+   "cam tươi",
+   "orange juice with honey",
+   "honey orange juice",
+   "orange honey",
+   "fresh orange juice",
+   "orange honey juice",
+   "fresh orange",
+   "nước cam tươi",
+   "nước cam ép",
+   "cam tươi mật ong"
   ],
   "Bánh mì mè HQ": [
    "bánh mì mè",
@@ -1584,7 +2066,15 @@
    "bánh mì hàn quốc",
    "bánh mè",
    "sesame bread",
-   "korean sesame bread"
+   "korean sesame bread",
+   "korean bread",
+   "korean sesame bun",
+   "sesame bun",
+   "black sesame bread",
+   "bánh mì mè đen",
+   "bánh mì mè đen hàn quốc",
+   "bánh mì vừng",
+   "bánh vừng hàn quốc"
   ],
   "Bánh Wasan Chocolate": [
    "bánh wasan choco",
@@ -1622,7 +2112,15 @@
    "croissant sô cô la",
    "croissant sô cô lát",
    "croissant sô cô",
-   "croissant chô cô"
+   "croissant chô cô",
+   "chocolate croissant",
+   "bánh sừng trâu sô cô la",
+   "bánh croissant sô cô la",
+   "bánh croissant chocolate",
+   "bánh sừng bò nhân sô cô la",
+   "bánh sô cô la",
+   "bánh chocolate",
+   "pain au chocolat"
   ],
   "Puff Táo Nho": [
    "puff táo nho",
@@ -1634,7 +2132,16 @@
    "bánh táo nho khô",
    "apple raisin puff",
    "apple puff",
-   "pớp táo nho"
+   "pớp táo nho",
+   "apple pie",
+   "apple turnover",
+   "apple pastry",
+   "apple and raisin puff",
+   "apple raisin pastry",
+   "bánh xốp táo nho",
+   "bánh ngàn lớp táo",
+   "bánh ngàn lớp táo nho",
+   "bánh nhân táo"
   ],
   "Bánh Wasan Cheese": [
    "bánh wasan cheese",
@@ -1660,7 +2167,14 @@
    "bánh sừng bò phô mai",
    "croissant phô mai",
    "croissant cheese",
-   "cheese croissant"
+   "cheese croissant",
+   "bánh sừng trâu phô mai",
+   "bánh croissant phô mai",
+   "bánh croissant cheese",
+   "bánh phô mai",
+   "bánh sừng bò nhân phô mai",
+   "bánh mặn phô mai",
+   "croissant with cheese"
   ],
   "Pateso Thịt": [
    "pateso thịt",
@@ -1672,7 +2186,19 @@
    "ba tê sô",
    "pa tê xô",
    "bánh pa tê",
-   "bánh thịt"
+   "bánh thịt",
+   "pate chaud",
+   "meat pie",
+   "pork puff",
+   "meat puff pastry",
+   "savory puff pastry",
+   "pork pie",
+   "meat pastry",
+   "bánh ba tê sô",
+   "bánh pa tê sô thịt",
+   "bánh xốp nhân thịt",
+   "bánh nhân thịt",
+   "bánh ngàn lớp thịt"
   ],
   "Bánh Wasan Trà Xanh": [
    "bánh wasan trà xanh",
@@ -1691,7 +2217,14 @@
    "bánh sừng bò trà xanh",
    "croissant trà xanh",
    "croissant matcha",
-   "matcha croissant"
+   "matcha croissant",
+   "green tea croissant",
+   "bánh sừng trâu trà xanh",
+   "bánh croissant trà xanh",
+   "bánh croissant matcha",
+   "bánh trà xanh",
+   "bánh matcha",
+   "bánh sừng bò matcha"
   ],
   "Bánh Wasan Khoai Môn": [
    "bánh wasan khoai môn",
@@ -1701,7 +2234,13 @@
    "bánh sừng bò khoai môn",
    "croissant khoai môn",
    "taro croissant",
-   "wasan taro"
+   "wasan taro",
+   "croissant taro",
+   "bánh sừng trâu khoai môn",
+   "bánh croissant khoai môn",
+   "bánh taro",
+   "taro pastry",
+   "bánh sừng bò nhân khoai môn"
   ],
   "Cơm Gà Sốt Chua Cay": [
    "cơm gà sốt chua cay",
@@ -1709,7 +2248,14 @@
    "cơm chua cay",
    "gà chua cay",
    "cơm gà cay",
-   "cơm gà sốt cay"
+   "cơm gà sốt cay",
+   "sweet and spicy chicken rice",
+   "spicy chicken rice",
+   "hot and sour chicken rice",
+   "rice with spicy chicken",
+   "spicy chicken with rice",
+   "cơm gà sốt thái",
+   "gà sốt chua cay"
   ],
   "Cơm Gà Sốt Tiêu Đen": [
    "cơm gà sốt tiêu đen",
@@ -1718,7 +2264,13 @@
    "gà tiêu đen",
    "cơm gà sốt tiêu",
    "cơm gà tiêu",
-   "black pepper chicken rice"
+   "black pepper chicken rice",
+   "black pepper chicken with rice",
+   "pepper chicken rice",
+   "rice with black pepper chicken",
+   "black pepper chicken",
+   "gà sốt tiêu đen",
+   "cơm gà tiêu đen sốt"
   ],
   "Nước Suối": [
    "nước suối",
@@ -1729,50 +2281,99 @@
    "water",
    "mineral water",
    "a qua",
-   "la vie"
+   "la vie",
+   "bottled water",
+   "bottle of water",
+   "still water",
+   "drinking water",
+   "pure water",
+   "cold water",
+   "nước tinh khiết",
+   "nước đóng chai",
+   "chai nước lọc",
+   "nước trắng"
   ],
   "Cà phê hạt rang GAM (250gr)": [
    "cà phê hạt rang gam",
    "cà phê hạt",
    "hạt cà phê",
    "cà phê rang",
-   "coffee beans"
+   "coffee beans",
+   "roasted coffee beans",
+   "whole bean coffee",
+   "coffee bean",
+   "bag of coffee beans",
+   "gam coffee beans",
+   "cà phê nguyên hạt",
+   "hạt cà phê rang",
+   "túi cà phê hạt",
+   "cà phê hạt gam",
+   "cà phê rang xay"
   ],
   "Hạt Whishky Vanilla (250g)": [
    "hạt whisky vanilla",
    "cà phê hạt whisky",
    "hạt quít ki",
-   "hạt uýt ki va ni"
+   "hạt uýt ki va ni",
+   "whisky vanilla beans",
+   "whisky vanilla coffee beans",
+   "whiskey vanilla beans",
+   "cà phê hạt whisky vanilla",
+   "hạt cà phê whisky"
   ],
   "Espresso - Whishky Vanilla": [
    "espresso whisky",
    "espresso whisky vanilla",
    "espresso uýt ki",
-   "espresso quít ki"
+   "espresso quít ki",
+   "whisky espresso",
+   "whisky vanilla espresso",
+   "whiskey espresso",
+   "espresso hạt whisky"
   ],
   "Cappuccino - Whishky Vanilla": [
    "cappuccino whisky",
    "cappuccino whisky vanilla",
    "cappuccino uýt ki",
-   "cappuccino quít ki"
+   "cappuccino quít ki",
+   "whisky cappuccino",
+   "whisky vanilla cappuccino",
+   "whiskey cappuccino",
+   "cappuccino hạt whisky"
   ],
   "Latte - Whishky Vanilla": [
    "latte whisky",
    "latte whisky vanilla",
    "latte uýt ki",
-   "latte quít ki"
+   "latte quít ki",
+   "whisky latte",
+   "whisky vanilla latte",
+   "whiskey latte",
+   "latte hạt whisky",
+   "vanilla latte",
+   "latte vanilla",
+   "latte va ni"
   ],
   "Americano - Whishky Vanilla": [
    "americano whisky",
    "americano whisky vanilla",
    "americano uýt ki",
-   "americano quít ki"
+   "americano quít ki",
+   "whisky americano",
+   "whisky vanilla americano",
+   "whiskey americano",
+   "americano hạt whisky"
   ],
   "Milk Coffee - Whishky Vanilla": [
    "cà phê sữa whisky",
    "milk coffee whisky",
    "cà phê sữa uýt ki",
-   "cà phê sữa quít ki"
+   "cà phê sữa quít ki",
+   "whisky milk coffee",
+   "whisky vanilla milk coffee",
+   "whiskey milk coffee",
+   "cà phê sữa hạt whisky",
+   "cà phê sữa whisky vanilla"
   ]
  },
  "tops": {
@@ -1784,7 +2385,13 @@
    "hot",
    "hót",
    "nóng hổi",
-   "nóng nha"
+   "nóng nha",
+   "nóng giãy",
+   "hâm nóng",
+   "served hot",
+   "make it hot",
+   "warm",
+   "ấm"
   ],
   "Ít Đá": [
    "ít đá",
@@ -1794,7 +2401,12 @@
    "less ice",
    "lét ai",
    "light ice",
-   "một ít đá"
+   "một ít đá",
+   "a little ice",
+   "little ice",
+   "half ice",
+   "nửa đá",
+   "ít viên đá"
   ],
   "Không Đá": [
    "không đá",
@@ -1805,7 +2417,10 @@
    "không có đá",
    "no ice",
    "nâu ai",
-   "without ice"
+   "without ice",
+   "zero ice",
+   "hold the ice",
+   "không viên đá"
   ],
   "Đá riêng": [
    "đá riêng",
@@ -1815,7 +2430,11 @@
    "đá để ngoài",
    "ly đá riêng",
    "ice on the side",
-   "đá bỏ riêng"
+   "đá bỏ riêng",
+   "separate ice",
+   "ice separate",
+   "ice separately",
+   "đá ly riêng"
   ],
   "Không đường": [
    "không đường",
@@ -1828,7 +2447,12 @@
    "no sugar",
    "nâu su gà",
    "sugar free",
-   "without sugar"
+   "without sugar",
+   "unsweetened",
+   "zero sugar",
+   "no sweet",
+   "hold the sugar",
+   "không cho đường"
   ],
   "Ít Ngọt": [
    "ít ngọt",
@@ -1844,7 +2468,14 @@
    "less sugar",
    "less sweet",
    "half sugar",
-   "năm mươi phần trăm đường"
+   "năm mươi phần trăm đường",
+   "a little sugar",
+   "little sugar",
+   "light sugar",
+   "half sweet",
+   "slightly sweet",
+   "not too sweet",
+   "ít ngọt thôi"
   ],
   "Ngọt nhiều": [
    "ngọt nhiều",
@@ -1858,7 +2489,12 @@
    "ngọt lên",
    "more sugar",
    "extra sugar",
-   "extra sweet"
+   "extra sweet",
+   "more sweet",
+   "very sweet",
+   "sweeter",
+   "full sugar",
+   "ngọt lịm"
   ],
   "Ít Cà Phê": [
    "ít cà phê",
@@ -1867,7 +2503,10 @@
    "cà phê ít",
    "nhạt cà phê",
    "ít cafe",
-   "less coffee"
+   "less coffee",
+   "light coffee",
+   "a little coffee",
+   "weak coffee"
   ],
   "Nhiều sữa": [
    "nhiều sữa",
@@ -1876,7 +2515,10 @@
    "béo nhiều",
    "nhiều sữa lên",
    "more milk",
-   "extra milk"
+   "extra milk",
+   "lots of milk",
+   "more milky",
+   "thêm nhiều sữa"
   ],
   "Không kem": [
    "không kem",
@@ -1884,7 +2526,10 @@
    "khỏi kem",
    "không lấy kem",
    "no cream",
-   "without cream"
+   "without cream",
+   "no foam",
+   "hold the cream",
+   "không lớp kem"
   ],
   "Hạt Đác": [
    "hạt đác",
@@ -1893,7 +2538,11 @@
    "topping đác",
    "hạt đát",
    "hột đác",
-   "đác"
+   "đác",
+   "palm seeds",
+   "palm seed",
+   "sugar palm seeds",
+   "add palm seeds"
   ],
   "Trân Châu Trắng": [
    "trân châu trắng",
@@ -1906,7 +2555,14 @@
    "pearl",
    "white pearl",
    "bubble",
-   "boba"
+   "boba",
+   "white boba",
+   "white bubble",
+   "tapioca",
+   "tapioca pearls",
+   "white tapioca",
+   "add boba",
+   "add pearls"
   ],
   "Extra Cafe": [
    "extra cafe",
@@ -1918,7 +2574,12 @@
    "gấp đôi cà phê",
    "double shot",
    "đậm cà phê",
-   "ếch tra cafe"
+   "ếch tra cafe",
+   "more coffee",
+   "add a shot",
+   "one more shot",
+   "stronger coffee",
+   "thêm cafe"
   ],
   "Extra Matcha (TS)": [
    "extra matcha",
@@ -1926,7 +2587,9 @@
    "nhiều matcha",
    "đậm matcha",
    "thêm mát cha",
-   "ếch tra matcha"
+   "ếch tra matcha",
+   "more matcha",
+   "add matcha"
   ],
   "Extra Matcha Latte": [
    "thêm matcha latte"

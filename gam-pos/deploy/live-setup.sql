@@ -316,3 +316,4 @@
 -- 2027-01-01 20:33 build 3cc2dad4 / web a8446773: voice Q&A, milk/bean swap (settings voice_swaps), option popup by voice, talk-back clips, kitchen reminders; items.says += Almond Latte 4, Latte 3 phrases
 -- 20:36 web 7ddde01e: gamcoffee.com also serves say-lost/menu/none/pick.mp3
 -- 2027-01-01 21:03 build ec07886e / web 8de45fde: cashier voice echoes item, asks size/hot-iced/sweetness, confirms; partner+rental items excluded from voice; Xong button moved to Admin voice training; say-pack.json; items.says += Cappuccino 3 phrases (capo, ca pô, cáp pô)
+-- 2027-01-01 21:16 build 04fdf22a / web d009ef24: voice popup closes when item complete; VN-EN name table merged into items.says/tops (seed_voice_says_2)
