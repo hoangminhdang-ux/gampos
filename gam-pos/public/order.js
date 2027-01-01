@@ -286,13 +286,13 @@ function add(p, size, addons = [], note = '', at = -1, n = 0) {
 // Bấm nút sóng rồi để khách nói, món vào bill ngay. Máy không nghe được thì mở ô gõ món
 function voiceOrder() {
   if (atTables()) return toast(L('Chọn bàn trước'), true);
-  const gs = Object.values(groups), items = prods.filter((p) => sells(p, now()) && brandOk(p) && !isSvc(p)).map((p) => ({ id: p.id, name: p.name, price: p.price, sizes: p.sizes, says: p.says, rank: best.indexOf(p) < 0 ? 999 : best.indexOf(p), tops: (PTC.partner || []).includes(p.cat) ? [] : topsOf(p, gs).flatMap((g) => g.list.map((t) => (g.one ? { ...t, g: g.id } : t))) }));
+  const gs = Object.values(groups), items = prods.filter((p) => sells(p, now()) && brandOk(p) && (PTC.food || []).includes(p.cat)).map((p) => ({ id: p.id, name: p.name, price: p.price, sizes: p.sizes, says: p.says, rank: best.indexOf(p) < 0 ? 999 : best.indexOf(p), tops: topsOf(p, gs).flatMap((g) => g.list.map((t) => (g.one ? { ...t, g: g.id } : t))) })); // chỉ đồ ăn uống: hàng thời trang, phòng cho thuê không gọi bằng giọng
   const put = (r) => { const i = add(prods.find((p) => p.id === r.item.id), r.size || undefined, r.tops, r.note, -1, r.qty); inCart(); return cart[i]?.key; };
   const drop = (key, n) => { const i = cart.findIndex((l, k) => l.key === key && !(tab && k < tab.sent)); if (i < 0) return; if (cart[i].qty > n) cart[i].qty -= n; else cart.splice(i, 1); drawCart(); inCart(); };
   const place = (b) => (VPOP ? $('.pop', VPOP.el).insertBefore(b, VPOP.main) : $('.cart').insertBefore(b, $('.pay'))); // nằm ngay trên tổng tiền, không che món hay nút nào
   // Khách nói mang đi hay uống tại quán thì đổi luôn kênh bán
   const hear = (t) => { if (VPOP && /^\s*(dạ |ok |vâng )*(xong|ok|oke|được rồi|đủ rồi|đóng|vậy thôi|hết rồi)( rồi| nha| nhé| ạ| em)*\s*$/i.test(t.normalize('NFC'))) { VPOP.close(); return ''; } const v = voiceAsk(t).t, w = /mang (đi|về)|đem (đi|về)|take ?away/i.test(v) ? 'takeaway' : /tại (quán|chỗ|đây)|uống ở đây|ngồi (lại|đây|quán)/i.test(v) ? 'dine_in' : ''; if (w && w !== type && ['takeaway', 'dine_in'].includes(type) && ids(chans()).includes(w)) { type = w; draw(); } return t; };
-  voiceLive({ items, add: put, drop, lines: () => cart.filter((l, i) => !(tab && i < tab.sent) && !l.cut && !l.hour).map((l) => ({ key: l.key, item: l.id, size: l.size?.id, tops: l.addons, note: l.note, qty: l.qty })), show: (key) => showLive(key, place), place, hear, talk: true, btn: $('#vmic'), pop: (note) => voicePop({ items, label: L('Thêm'), note, put }) });
+  voiceLive({ items, add: put, drop, lines: () => cart.filter((l, i) => !(tab && i < tab.sent) && !l.cut && !l.hour).map((l) => ({ key: l.key, item: l.id, size: l.size?.id, tops: l.addons, note: l.note, qty: l.qty })), show: (key) => showLive(key, place), place, hear, talk: true, quiz: (key) => { if (VPOP?.key === key) VPOP.nap(12000); else showLive(key, place); }, btn: $('#vmic'), pop: (note) => voicePop({ items, label: L('Thêm'), note, put }) });
 }
 Object.assign(EN, { 'Chọn bàn trước': 'Pick a table first' });
 // Nghe ra món nào thì mở luôn bảng lựa chọn của món đó, giống như vừa bấm vào món. Khách nói tiếp "ít ngọt" thì ô đó sáng lên; bấm tay cũng được. Mọi thay đổi vào bill ngay, 6 giây không đổi gì thì tự đóng
@@ -330,7 +330,7 @@ function tap(p, at = -1, live = false) {
   const nap = (ms) => { clearTimeout(pop.t); pop.t = setTimeout(() => pop.close(), ms); }, tapped = () => { paint(); if (live) { apply(); nap(12000); } };
   function apply() { const i = cart.findIndex((l, k) => l.key === pop.key && !(tab && k < tab.sent)); if (i < 0) return; const j = add(p, s, all.filter((a) => picked.has(a.id)), val(pop.main, 'note'), i, q); pop.key = cart[j].key; }
   if (live) {
-    pop.key = cur.key; pop.pid = p.id; VPOP = pop; nap(6000); const n = $('[name=note]', pop.main); if (n) { n.onfocus = () => clearTimeout(pop.t); n.onchange = () => { apply(); nap(12000); }; }
+    pop.key = cur.key; pop.pid = p.id; VPOP = pop; pop.nap = nap; nap(6000); const n = $('[name=note]', pop.main); if (n) { n.onfocus = () => clearTimeout(pop.t); n.onchange = () => { apply(); nap(12000); }; }
     pop.load = (key) => {
       const l = cart.find((x) => x.key === key); if (!l) return; const had = new Set(picked), s0 = s; pop.key = key; s = sz.find((v) => v.id === l.size?.id) || sz[0]; q = l.qty; picked.clear(); l.addons.forEach((a) => picked.add(a.id)); if (n) n.value = l.note || ''; paint(); nap(6000);
       pop.main.querySelectorAll('[data-a], [data-s]').forEach((b) => { if (b.dataset.a ? picked.has(b.dataset.a) && !had.has(b.dataset.a) : sz[b.dataset.s] === s && s !== s0) { b.classList.remove('vhit'); void b.offsetWidth; b.classList.add('vhit'); b.scrollIntoView({ block: 'nearest', behavior: 'smooth' }); } });

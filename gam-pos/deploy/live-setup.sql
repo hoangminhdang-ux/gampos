@@ -315,3 +315,4 @@
 -- 2027-01-01: build 7af84eb8 / web e4ef7bc7: popup món 4 tab (ảnh, tên đứng yên), Sửa topping 2 tab, giữ giá vốn khi không gửi. Không đổi database.
 -- 2027-01-01 20:33 build 3cc2dad4 / web a8446773: voice Q&A, milk/bean swap (settings voice_swaps), option popup by voice, talk-back clips, kitchen reminders; items.says += Almond Latte 4, Latte 3 phrases
 -- 20:36 web 7ddde01e: gamcoffee.com also serves say-lost/menu/none/pick.mp3
+-- 2027-01-01 21:03 build ec07886e / web 8de45fde: cashier voice echoes item, asks size/hot-iced/sweetness, confirms; partner+rental items excluded from voice; Xong button moved to Admin voice training; say-pack.json; items.says += Cappuccino 3 phrases (capo, ca pô, cáp pô)

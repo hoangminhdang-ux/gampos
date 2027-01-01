@@ -6,7 +6,7 @@ for (const f of ['gam.css', 'lang.js', 'promo.js', 'terms.js', 'help.js', 'gam.j
 for (const f of ['sql-asm.js', 'mock.js', 'kho-data.js', 'index.html']) fs.copyFileSync(dir + f, out + f);
 // index.html là khung xem thử, trang thật nằm ở app.html
 fs.writeFileSync(out + 'app.html', fs.readFileSync(pub + 'index.html', 'utf8').replace(/<link rel="manifest"[^>]*>/, '').replace(', viewport-fit=cover', '').replaceAll("'promo.js', ", '').replace('<body>', '<body><script src="promo.js"></script><script src="sql-asm.js"></script><script src="server.js"></script><script src="kho-data.js"></script><script src="mock.js"></script>'));
-for (const f of fs.readdirSync(pub)) if (f.endsWith('.mp3')) fs.copyFileSync(pub + f, out + f);
+for (const f of fs.readdirSync(pub)) if (f.endsWith('.mp3') || f === 'say-pack.json') fs.copyFileSync(pub + f, out + f);
 // Trang khách tự gọi món (gamcoffee.com/order), chạy chung database mẫu với Cashier
 for (const f of ['shop.js', 'shop.css']) fs.copyFileSync(dir + '../shop/' + f, out + f);
 fs.cpSync(dir + '../../gam-web/public/img', out + 'img', { recursive: true });
