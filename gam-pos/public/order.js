@@ -290,7 +290,7 @@ function voiceOrder() {
   const place = (b) => $('.cart').insertBefore(b, $('.pay')); // nằm ngay trên tổng tiền, không che món hay nút nào
   // Khách nói mang đi hay uống tại quán thì đổi luôn kênh bán
   const hear = (t) => { const w = /mang (đi|về)|đem (đi|về)|take ?away/i.test(t) ? 'takeaway' : /tại (quán|chỗ|đây)|uống ở đây|ngồi (lại|đây|quán)/i.test(t) ? 'dine_in' : ''; if (w && w !== type && ['takeaway', 'dine_in'].includes(type) && ids(chans()).includes(w)) { type = w; draw(); } return t; };
-  voiceLive({ items, add: put, drop, place, hear, btn: $('#vmic'), pop: (note) => voicePop({ items, label: L('Thêm'), note, put }) });
+  voiceLive({ items, add: put, drop, place, hear, talk: true, btn: $('#vmic'), pop: (note) => voicePop({ items, label: L('Thêm'), note, put }) });
 }
 Object.assign(EN, { 'Chọn bàn trước': 'Pick a table first' });
 // Món có size hoặc topping thì mở popup để chọn rồi mới vào giỏ; món không có gì để chọn thì vào giỏ ngay. Bấm vào dòng món trong giỏ để sửa.

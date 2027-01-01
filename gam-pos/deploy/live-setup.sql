@@ -306,3 +306,4 @@
 -- 01/01/2027 11:30: build 11bd3457, web e6c311dc (đăng nhập email). Migration 0112, bookmark trước khi đổi 000001c3-00001af0-00005153-1c8300d6aa75c32d364374da108fbce0. gam-web thêm binding EMAIL.
 -- 1/1/2027 17:35: build 2e99b461 / web 04acc84e: dat mon bang giong noi (Cashier, User App). Khong doi database.
 -- 1/1/2027 18:07: build cdaaff98: Cashier tren dien thoai gon lai, nut hinh. Khong doi database.
+-- 1/1/2027 18:22: build fbf39295 / web a6ac965d: User App noi de order, mon bay vao gio; Cashier hoi lai bang giong. Khong doi database.

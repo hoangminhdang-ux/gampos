@@ -289,5 +289,13 @@ body.pinned .mlist section:first-child{padding-top:4px}
 
 /* Nút đọc món: sóng trắng trên nền xanh */
 .sh #vmic{width:36px;height:36px;margin-left:4px;border-radius:50%;background:#1d5fa8}.sh #vmic svg{width:18px;height:18px;stroke:#fff;stroke-width:2}
-/* Giỏ khi đặt bằng giọng nói: đủ cao để khung tên và số không che thanh nghe */
-dialog.say .pop main{min-height:min(420px,46dvh)}.say .cempty{padding:40px 0;text-align:center;color:var(--mut)}
+/* Khung "Nói để order" thả xuống dưới nút giọng nói */
+.vtip{position:fixed;z-index:12;width:min(340px,calc(100vw - 20px));margin:0!important;padding:12px 14px;border-radius:18px;background:#fff;box-shadow:0 10px 34px #0000003d,0 0 0 1px #0000000d;animation:vtip .2s ease-out}.vtip .vl1 .vbtn{display:none}.vtip .vl1 p{font-weight:500}.vtip .vh{margin-top:4px}.vtip::before{content:'';position:absolute;top:-7px;right:15px;width:15px;height:15px;border-radius:3px 0 0;background:#fff;box-shadow:-1px -1px 0 #0000000d;transform:rotate(45deg)}@keyframes vtip{from{opacity:0;transform:translateY(-10px)}}
+.sh #vmic{transition:background .2s,transform .18s,box-shadow .25s}.sh #vmic.on{background:#e5342a;box-shadow:0 0 0 4px #e5342a2e}.sh #vmic.on.hot{background:#ff2414;transform:scale(1.1);box-shadow:0 0 0 7px #ff241438,0 0 22px 6px #ff24148c}
+@media(max-width:600px){dialog.say .pop{min-height:80dvh}}
+.rst{margin-left:auto;min-height:40px;padding:0 10px;color:#1d5fa8;font-size:15px;font-weight:600}.rst[hidden]{display:none}.cartp header:has(.rst){display:flex;align-items:center}
+/* Giỏ nhỏ ở đáy màn hình: cao lên theo số món, tối đa khoảng ba món rưỡi rồi cuộn trong giỏ */
+.shp:not(.one){padding-bottom:calc(var(--barh,0px) + 24px + env(safe-area-inset-bottom))}.bar1{border-radius:18px 18px 0 0}
+.bar1>.mini{display:block;max-width:720px;margin:0 auto;padding:0;overflow:hidden}.mini header{display:flex;align-items:center;padding:8px 6px 0 16px}.mini header b{flex:none;font-size:15px;color:inherit;text-align:left}.ml{position:relative;max-height:172px;overflow:auto;overscroll-behavior:contain;padding:0 16px;border-bottom:1px solid #f1f0ee}
+.ml .row{display:flex;align-items:center;gap:10px;min-height:48px;padding:0}.ml .row+.row{border-top:1px solid #f1f0ee}.ml .g{flex:1;min-width:0;font-size:15px;font-weight:500;line-height:1.3}.ml small{color:var(--mut);font-weight:400}.ml .row>.num{font-size:14px;color:var(--mut)}.ml .qn.s{gap:0}.ml .qn.s button{width:32px;height:32px;border-radius:10px;font-size:18px}.ml .qn.s b{flex:none;min-width:24px;font-size:15px;color:inherit}.ml .row.new{animation:mnew 1.1s ease-out}@keyframes mnew{0%{background:#d6e5f7;transform:translateY(10px)}30%{transform:none}100%{background:#fff0}}
+.flyp{position:fixed;z-index:40;display:grid;place-items:center;width:34px;height:34px;border-radius:10px;background:#1d5fa8;color:#fff;pointer-events:none}.flyp svg{width:17px;height:17px;fill:none;stroke:currentColor;stroke-width:1.6;stroke-linecap:round}
