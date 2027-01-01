@@ -235,34 +235,37 @@ async function look(env, oid) {
 }
 // path: phần sau /api/shop
 // ---- Nghe khách gọi món: nhận một câu (wav 16k), trả về chữ. Không lưu tiếng, không lưu chữ ----
-const HEAR_MODEL = '@cf/openai/whisper-large-v3-turbo', HEAR_MAX = 420000, HEAR_TEXT = new WeakMap(); // nhớ theo từng database, để menu của thương hiệu này không lẫn sang thương hiệu khác
-// Câu mớm cho bộ nghe: các câu gọi món mẫu ghép từ menu, tên tiếng Anh đặt cuối vì bộ nghe nhớ phần cuối nhất. Không đưa câu lệnh (order đi, mang đi) vào đây để nó khỏi tự bịa ra
+// Đang tắt (1/1/2027): AI lúc nhanh lúc chậm (0,5 tới 7 giây) và có lúc tự thêm món khách không gọi, nên quay về bộ nghe của máy. Đổi thành true là mở lại
+const HEAR_ON = false, HEAR_MODEL = '@cf/openai/whisper-large-v3-turbo', HEAR_MAX = 420000, HEAR_TEXT = new WeakMap(); // nhớ theo từng database, để menu của thương hiệu này không lẫn sang thương hiệu khác
+// Câu mớm cho bộ nghe: tên món trong menu, tên tiếng Anh đặt cuối vì bộ nghe nhớ phần cuối nhất. Càng ngắn càng nhanh và càng đúng, nên chỉ lấy khoảng 300 chữ cái
 async function hearHint(env, now) {
   const c = HEAR_TEXT.get(env.DB); if (c && now - c.at < 3e5) return c.t;
   const rows = (await env.DB.prepare("SELECT i.name FROM items i JOIN cats c ON c.id = i.cat WHERE i.sale = 1 AND i.gone = 0 AND i.rd = '' AND c.service = 0 AND c.ptype <> 'partner'").all().catch(async () => env.DB.prepare('SELECT name FROM items WHERE sale = 1').all())).results;
-  const names = [...new Set(rows.map((r) => r.name.replace(/\(.*?\)|["“”]|premium/gi, ' ').replace(/\s*-\s*/g, ' ').replace(/[.\s]+/g, ' ').trim()).filter((n) => n.length > 2 && n.length < 32))], eng = /latte|cappu|espress|americ|cold ?brew|oat|matcha|macchi|almond|romand|choco|mocha|caramel|cheese|croissant|wasan|puff|smoothie|soda|yogurt/i;
-  const say = ['Cho một {} nóng', 'hai {} ít đá', 'một {} size L', 'ba {} ít ngọt', 'một {}', 'hai {} không đường'], pick = (l, max) => { let t = ''; l.forEach((n, i) => { const x = say[i % say.length].replace('{}', n); if ((t + x).length < max) t += (t ? ', ' : '') + x; }); return t; };
-  const t = `${pick(names.filter((n) => !eng.test(n)), 170)}. ${pick(names.filter((n) => eng.test(n)), 330)}.`; HEAR_TEXT.set(env.DB, { t, at: now }); return t;
+  const plain = (n) => n.replace(/\(.*?\)|["“”]|premium/gi, ' ').replace(/\s*-\s*/g, ' ').replace(/[.\s]+/g, ' ').trim(), names = [...new Set(rows.map((r) => plain(r.name)))].filter((n) => n.length > 2 && n.length < 26 && !/whis|grab|250/i.test(n));
+  const eng = names.filter((n) => /latte|cappu|espress|americ|cold ?brew|matcha|macchi|almond|oat|romand|mocha|caramel|croissant|wasan|smoothie|soda/i.test(n)), viet = names.filter((n) => !eng.includes(n)), seen = new Set(), take = (l, max) => { let t = ''; for (const n of l) { const w = n.toLowerCase().split(' '); if ((t + n).length < max && w.some((x) => !seen.has(x))) { w.forEach((x) => seen.add(x)); t += (t ? ', ' : '') + n; } } return t; }; // mỗi tên phải góp ít nhất một chữ mới
+  const t = `Cho một ly nóng, hai ly ít đá, ba ly ít ngọt. ${take(viet, 110)}, ${take(eng, 200)}.`; HEAR_TEXT.set(env.DB, { t, at: now }); return t;
 }
 async function hearOne(req, env, now) {
-  if (!env.AI) throw new No(503, 'Chưa bật bộ nghe'); const len = Number(req.headers.get('Content-Length') || 0); if (len > HEAR_MAX) throw new No(413, 'Câu nói dài quá');
+  if (!HEAR_ON || !env.AI) throw new No(503, 'Chưa bật bộ nghe'); const len = Number(req.headers.get('Content-Length') || 0); if (len > HEAR_MAX) throw new No(413, 'Câu nói dài quá');
   const buf = new Uint8Array(await req.arrayBuffer()); if (buf.length > HEAR_MAX || buf.length < 4000 || String.fromCharCode(...buf.slice(0, 4)) !== 'RIFF') throw new No(400, 'Tiếng ghi không đúng');
   // Chặn phá: mỗi mạng 150 câu trong 10 phút, cả hệ thống 6000 câu một ngày
   const ip = req.headers.get('CF-Connecting-IP') || '', hit = async (k, max) => { const r = await env.DB.prepare('INSERT INTO otps (k, at, n) VALUES (?1, ?2, 1) ON CONFLICT(k) DO UPDATE SET n = n + 1 RETURNING n').bind(k, now).first(); if (r.n > max) throw new No(429, 'Nói hơi nhiều, thử lại sau ít phút'); };
-  await hit(`ear:${ip}:${Math.floor(now / 6e5)}`, 150); await hit(`ear:${dayOf(now)}`, 6000); if (Math.random() < 0.02) await env.DB.prepare("DELETE FROM otps WHERE k LIKE 'ear:%' AND at < ?").bind(now - 2 * 864e5).run();
+  const gate = Promise.all([hit(`ear:${ip}:${Math.floor(now / 6e5)}`, 150), hit(`ear:${dayOf(now)}`, 6000), Math.random() < 0.02 && env.DB.prepare("DELETE FROM otps WHERE k LIKE 'ear:%' AND at < ?").bind(now - 2 * 864e5).run()]); // đếm lượt cùng lúc với nghe cho khỏi chờ
   let bin = ''; for (let i = 0; i < buf.length; i += 32768) bin += String.fromCharCode(...buf.subarray(i, i + 32768));
-  const lang = new URL(req.url).searchParams.get('lang') === 'en' ? 'en' : 'vi', r = await Promise.race([env.AI.run(HEAR_MODEL, { audio: btoa(bin), language: lang, initial_prompt: await hearHint(env, now), vad_filter: true, condition_on_previous_text: false }), new Promise((_, no) => setTimeout(() => no(new No(504, 'Bộ nghe chậm quá')), 10000))]);
+  const lang = new URL(req.url).searchParams.get('lang') === 'en' ? 'en' : 'vi', hint = await hearHint(env, now), [r] = await Promise.all([Promise.race([env.AI.run(HEAR_MODEL, { audio: btoa(bin), language: lang, initial_prompt: hint, beam_size: 1, condition_on_previous_text: false }), new Promise((_, no) => setTimeout(() => no(new No(504, 'Bộ nghe chậm quá')), 10000))]), gate]);
   const text = String(r?.text || '').replace(/\s+/g, ' ').trim(), sec = (buf.length - 44) / 32000, seg = r?.segments?.[0];
   // Bộ nghe hay tự bịa khi chỉ có tiếng ồn: câu quen của video, câu dài vô lý so với thời lượng, hoặc nó tự báo là không có tiếng người
   if (/subscribe|đăng ký kênh|theo dõi|la la school|ghiền mì gõ|video hấp dẫn|cảm ơn các bạn/i.test(text) || text.split(' ').length > sec * 7 + 3 || seg?.no_speech_prob > 0.8) return { text: '' };
-  return { text: text.slice(0, 300) };
+  // Chỉ có tiếng ồn thì nó hay chép lại câu mớm: trúng nguyên một đoạn từ 3 món trở lên là bỏ
+  const flat = (x) => x.toLowerCase().replace(/[^\p{L}\d]+/gu, ' ').trim(); if (text.split(',').length > 2 && flat(hint).includes(flat(text))) return { text: '' };
+  return { text: text.slice(0, 300), ms: Date.now() - now };
 }
 export async function shopApi(req, env, path) {
   try {
     const now = Date.now(), url = new URL(req.url), [, a, oid, act] = path.split('/');
     if (req.method === 'POST') { const o = req.headers.get('Origin'); if (o && new URL(o).host !== url.host) throw new No(403, 'Sai nguồn truy cập'); }
     if (a === 'menu' && req.method === 'GET') return json(await menu(env, url.searchParams.get('store') || '', now));
-    if (a === 'hear') { if (req.method === 'GET') return json({ on: !!env.AI }); if (req.method === 'POST') return json(await hearOne(req, env, now)); }
+    if (a === 'hear') { if (req.method === 'GET') return json({ on: HEAR_ON && !!env.AI }); if (req.method === 'POST') return json(await hearOne(req, env, now)); }
     if (a === 'busy' && req.method === 'GET') { // giờ đã có người đặt của một dịch vụ trong một ngày
       const d = url.searchParams.get('day') || '', it = url.searchParams.get('item') || ''; if (!/^\d{4}-\d{2}-\d{2}$/.test(d)) throw new No(400, 'Ngày không hợp lệ');
       const t0 = Date.parse(d + 'T00:00:00+07:00'), { results } = await env.DB.prepare("SELECT k.t1, k.t2 FROM bookings k JOIN web_orders w ON w.id = k.oid WHERE k.item = ?1 AND k.t1 < ?3 AND k.t2 > ?2 AND (?4 = '' OR k.store = ?4) AND w.st <> 'no' ORDER BY k.t1").bind(it, t0, t0 + 864e5, url.searchParams.get('store') || '').all();

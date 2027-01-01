@@ -248,7 +248,7 @@ function drawCart() {
   $('#see').hidden = !cart.length && !kept; if (!cart.length) cartView(false);
   $('#see').innerHTML = !cart.length ? `<span>${L('Đơn giữ')}${tail}</span>` : `<span>${L('Xem giỏ · {0} món', count(cart))}</span>${WAITER ? '' : `<span class="num">${money(sum())}</span>`}`; // Order App không hiện tiền, thu tiền ở quầy
 }
-const clearOrder = () => { VLIVE?.off(); web = null; tab = null; cart = []; type = app = appId = pick = tbl = ''; appOff = 0; appFee = null; who = null; vch = null; draw(); };
+const clearOrder = () => { VLIVE?.off(); VLAST = null; web = null; tab = null; cart = []; type = app = appId = pick = tbl = ''; appOff = 0; appFee = null; who = null; vch = null; draw(); };
 function reset() {
   if (!cart.length) return clearOrder();
   const pop = popup({ title: L('Làm lại đơn đang làm?'), body: `<p>${L('{0} món, {1}. Đơn chưa thanh toán sẽ bị xoá.', count(cart), money(sum()))}</p>`, buttons: [{ label: L('Làm lại'), cls: 'bad', act: () => { pop.close(); clearOrder(); } }, { label: L('Giữ lại'), cls: 'main', act: () => pop.close() }] });
@@ -290,7 +290,7 @@ function voiceOrder() {
   const place = (b) => $('.cart').insertBefore(b, $('.pay')); // nằm ngay trên tổng tiền, không che món hay nút nào
   // Khách nói mang đi hay uống tại quán thì đổi luôn kênh bán
   const hear = (t) => { const w = /mang (đi|về)|đem (đi|về)|take ?away/i.test(t) ? 'takeaway' : /tại (quán|chỗ|đây)|uống ở đây|ngồi (lại|đây|quán)/i.test(t) ? 'dine_in' : ''; if (w && w !== type && ['takeaway', 'dine_in'].includes(type) && ids(chans()).includes(w)) { type = w; draw(); } return t; };
-  voiceLive({ items, add: put, drop, place, hear, talk: true, btn: $('#vmic'), pop: (note) => voicePop({ items, label: L('Thêm'), note, put }) });
+  voiceLive({ items, add: put, drop, has: (key) => cart.some((l) => l.key === key), place, hear, talk: true, btn: $('#vmic'), pop: (note) => voicePop({ items, label: L('Thêm'), note, put }) });
 }
 Object.assign(EN, { 'Chọn bàn trước': 'Pick a table first' });
 // Món có size hoặc topping thì mở popup để chọn rồi mới vào giỏ; món không có gì để chọn thì vào giỏ ngay. Bấm vào dòng món trong giỏ để sửa.

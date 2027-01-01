@@ -23,6 +23,7 @@ const C = [
   [['hai', 'cà phê muối'], '2 Cà phê Muối'], [['cà phê muối', 'mấy ly ạ', 'hai ly'], '2 Cà phê Muối'], [['hai bạc xỉu một latte', 'à thôi bỏ latte'], '2 Bạc Xỉu'], [['hai bạc xỉu', 'đổi bạc xỉu thành latte'], '2 Latte'],
   [['một latte', 'anh có lấy bánh wasan cheese không ạ', 'không em'], '1 Latte'], [['hai latte', 'của mình một trăm nghìn ạ', '110 nghìn nha'], '2 Latte'], [['một latte', 'thêm một latte nữa'], '1 Latte; 1 Latte'],
   [['một cà phê sữa', 'à hai cà phê sữa'], '2 Cà phê Sữa:M'], [['một cà phê sữa không đường một cà phê sữa'], '1 Cà phê Sữa:M [Không đường]; 1 Cà phê Sữa:M'], [['một trà đào', 'hôm nay trời nóng quá'], ' ?trà đào'], [['anh muốn uống gì', 'dạ cho anh coi menu'], ''],
+  [['một ly espresso, một ly espresso, một ly espresso'], '1 Espresso'], [['một ly espresso', 'một ly espresso', 'một espresso nha'], '1 Espresso'], [['một latte thêm một latte nữa'], '1 Latte; 1 Latte'],
   [['một bạc xỉu ba', 'nước cam'], '1 Bạc Xỉu; 3 Nước Cam Mật Ong'], [['hai cà phê sữa', 'một ly size lớn'], '1 Cà phê Sữa:M; 1 Cà phê Sữa:L'],
 ];
 bad = 0; for (const [l, want] of C) { const g = talk(...l); if (g !== want) { bad++; console.log('SAI', l.join(' / '), '\n  ra  ', g, '\n  cần ', want); } }

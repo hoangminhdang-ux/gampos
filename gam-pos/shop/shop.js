@@ -266,7 +266,7 @@ addEventListener('scroll', () => requestAnimationFrame(spy), { passive: true });
 const BAG = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 8h14l-1 12.500H6zM8.500 10.500V7a3.500 3.500 0 0 1 7 0v3.500"/></svg>';
 // Tăng giảm một dòng trong giỏ, dùng chung cho giỏ nhỏ ở đáy màn hình và giỏ đầy đủ
 function step(k, d) { const l = cart[k]; if (!l) return; if (l.book && d > 0) return toast(L('Muốn đổi giờ thì bỏ ra rồi đặt lại')); if (l.book) cart.splice(k, 1); else { l.qty = Math.min(30, l.qty + d); if (l.qty < 1) cart.splice(k, 1); } saveCart(); items(); bar(); CART?.lines(); }
-const clearCart = async (at) => { if (!(await pickAt(at, [{ v: 1, label: L('Bỏ hết món trong giỏ') }]))) return false; $('.frm')?.off(); cart = []; SAID = false; saveCart(); VLIVE?.clear(); items(); bar(); return true; };
+const clearCart = async (at) => { if (!(await pickAt(at, [{ v: 1, label: L('Bỏ hết món trong giỏ') }]))) return false; $('.frm')?.off(); cart = []; SAID = false; saveCart(); VLAST = null; VLIVE?.clear(); items(); bar(); return true; };
 // Giỏ ở đáy màn hình (điện thoại): thêm món thì giỏ cao lên, thấy các món vừa chọn mà thực đơn phía trên vẫn lướt được. Bấm hình giỏ để thu lại hay mở ra
 let MINI = true;
 function bar(fresh) {
@@ -347,7 +347,7 @@ function voiceOrder() {
       if (ready() && (o.go || frm())) { VLIVE?.draw(); setTimeout(() => go()?.click(), 250); return ''; } if (frm()) { toast(val(frm(), 'wn') ? L('Còn thiếu số điện thoại') : L('Còn thiếu tên của bạn'), true); return ''; } }
     return frm() && !/(^|\s)(thêm|bỏ|đổi)\s/i.test(o.rest) ? '' : o.rest;
   };
-  voiceLive({ items, add, drop, place: tip, hear, hint, brief: true, lang, btn: $('#vmic'), pop: (note) => voicePop({ items, qcls: 'qn s', label: L('Thêm'), lang, note, put: add }) });
+  voiceLive({ items, add, drop, has: (key) => cart.some((l) => l.key === key), place: tip, hear, hint, brief: true, lang, btn: $('#vmic'), pop: (note) => voicePop({ items, qcls: 'qn s', label: L('Thêm'), lang, note, put: add }) });
 }
 // Khung "Nói để order" thả xuống ngay dưới nút giọng nói, không che và không khoá thực đơn
 function tip(b) { document.querySelectorAll('.vlive').forEach((x) => x !== b && x.remove()); if (CP) return CP.el.insertBefore(b, CP.main); /* máy tính: cột giỏ luôn mở cạnh thực đơn nên khung nằm trong giỏ */ const q = $('#vmic')?.getBoundingClientRect(); b.classList.add('vtip'); b.style.cssText = q ? `top:${q.bottom + 10}px;right:${Math.max(10, document.documentElement.clientWidth - q.right - 4)}px` : ''; document.body.append(b); }
@@ -442,7 +442,7 @@ async function waiting() {
   box.innerHTML = on.map((o, i) => `<button class="open1" data-w="${i}">${L('Xem đơn đang chờ {0}', codeOf(o))} →</button>`).join('');
   box.querySelectorAll('[data-w]').forEach((b) => (b.onclick = () => { const o = on[+b.dataset.w]; store.set('shop_order', o.id); track(o); }));
 }
-function track(o) { VLIVE?.off(); setTimeout(pinMenu); document.body.classList.remove('hascart');
+function track(o) { VLIVE?.off(); VLAST = null; setTimeout(pinMenu); document.body.classList.remove('hascart');
   clearInterval(timer); O = o; drawOrder(); scrollTo(0, 0);
   const again = async () => { if (document.hidden || !O) return; try { const n = await api('GET', '/shop/orders/' + o.id); if (!O) return; if (JSON.stringify(n) !== JSON.stringify(O)) { const was = O.st, wr = O.ready?.length || 0; O = n; drawOrder(); if (n.st === 'ok' && (n.ready?.length || 0) > wr) { ding(); navigator.vibrate?.(200); } if (n.st !== was && n.st === 'done') ready(); } } catch {} };
   timer = setInterval(again, 4000); document.onvisibilitychange = () => { again(); awake(); }; audio(); awake();
