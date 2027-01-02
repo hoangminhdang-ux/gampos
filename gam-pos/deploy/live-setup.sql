@@ -317,3 +317,6 @@
 -- 20:36 web 7ddde01e: gamcoffee.com also serves say-lost/menu/none/pick.mp3
 -- 2027-01-01 21:03 build ec07886e / web 8de45fde: cashier voice echoes item, asks size/hot-iced/sweetness, confirms; partner+rental items excluded from voice; Xong button moved to Admin voice training; say-pack.json; items.says += Cappuccino 3 phrases (capo, ca pô, cáp pô)
 -- 2027-01-01 21:16 build 04fdf22a / web d009ef24: voice popup closes when item complete; VN-EN name table merged into items.says/tops (seed_voice_says_2)
+-- 01/01/2027 23:10: đọc MePOS 1/1/2027: 151 bill, 9.751.203đ (C10 46, TQD 41, NGT 64). Bookmark trước 000001c3-00002c18-00005153-bcdffa71e768794cef12bd762db25ff7. Bản 04c60bfd / 76ba108a đã đặt lên trang deploy, chờ trang đó mở để chạy (cập nhật man.json sau khi build đổi).
+-- 2027-01-02 06:38 build 9fe47409 / web 0ed60bf1 live: giọng đọc thu lại (say-pack0..7.json), nhãn món trong bill, MePOS bỏ dấu chấm cuối tên món, seed_voice_says_3
+-- 2027-01-02 07:50 build f90b2fe6 / web 81a219c6: voice đoán món gần đúng, hỏi lại, khách đồng ý mới vào bill; sửa 'anh một latte' bị hiểu thành Almond Latte; seed_voice_says_4

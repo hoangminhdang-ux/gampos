@@ -83,10 +83,10 @@ const n = (v) => Math.round(Number(v) || 0);
 
 // Khớp món MePOS với món GAM theo tên không dấu. "Trà Sữa Sen (Ly)" cũng khớp "Trà Sữa Sen"; "(Size L)" khớp size.
 function matcher(items) {
-  const by = new Map(); for (const it of items) by.set(plain(it.name), it);
+  const by = new Map(); const dot = (s) => plain(s).replace(/[.\s]+$/, ''); for (const it of items) by.set(dot(it.name), it); // tên MePOS hay dư dấu chấm cuối
   const strip = (s) => s.replace(/\s*\([^)]*\)\s*$/, '');
   return (dish) => {
-    const p = plain(dish); let it = by.get(p), size = '';
+    const p = dot(dish); let it = by.get(p), size = '';
     if (!it) { const m = /^(.*?)\s*\(([^)]*)\)\s*$/.exec(p); if (m) { it = by.get(m[1].trim()); if (it) { const sz = JSON.parse(it.sizes || '[]').find((x) => plain(x.name) === m[2].trim()); if (sz) size = sz; } } }
     if (!it) it = by.get(strip(p));
     return { it, size };
