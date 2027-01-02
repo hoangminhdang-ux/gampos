@@ -1,0 +1,346 @@
+<!doctype html>
+<html lang="vi">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>GAM Print Bridge</title>
+<style>
+  :root { --ink:#1c1b1a; --mute:#5d5954; --line:#dde3ee; --edge:#cfcac4; --bg:#f2f6fd; --card:#fff; --ok:#12805c; --okbg:#e3f6ee; --bad:#b3261e; --badbg:#fde8e6; --warn:#9a6700; --warnbg:#fff4d6; --pri:#1c1b1a; --blue:#1e55f5; }
+  * { box-sizing: border-box; }
+  body { margin:0; font:15px/1.45 "Segoe UI", system-ui, sans-serif; color:var(--ink); background:var(--bg); }
+  header { background:#fff; padding:14px 20px 8px; display:flex; align-items:center; gap:12px; flex-wrap:wrap; }
+  header svg { flex:none; }
+  nav { background:#fff; border-bottom:1px solid var(--line); padding:0 10px; display:flex; gap:6px; overflow-x:auto; }
+  nav button { border:0; border-radius:0; background:none; font-weight:700; color:var(--mute); padding:9px 11px 8px; border-bottom:3px solid transparent; white-space:nowrap; }
+  nav button:hover { background:none; color:var(--ink); } nav button.on { color:var(--ink); border-bottom-color:var(--blue); }
+  header h1 { font-size:19px; font-weight:800; margin:0; }
+  header .meta { color:var(--mute); font-size:14px; margin-left:auto; }
+  main { max-width:1080px; margin:0 auto; padding:18px 18px 60px; }
+  section { background:var(--card); border:1px solid var(--line); border-radius:14px; padding:20px 22px; min-width:0; display:none; }
+  section.on { display:block; }
+  h2 { font-size:20px; font-weight:800; margin:0 0 14px; }
+  .pill { display:inline-block; padding:5px 13px; font-weight:700; border-radius:999px; font-size:14px; background:var(--warnbg); color:var(--warn); }
+  .pill.ok { background:var(--okbg); color:var(--ok); } .pill.bad { background:var(--badbg); color:var(--bad); }
+  .row { display:flex; gap:10px; align-items:center; flex-wrap:wrap; }
+  .grow { flex:1 1 260px; }
+  input, select { font:inherit; padding:7px 9px; border:1px solid #c9d0db; border-radius:7px; background:#fff; color:inherit; min-width:0; }
+  input:focus, select:focus, button:focus-visible { outline:2px solid var(--blue); outline-offset:1px; }
+  button { font:inherit; font-weight:700; padding:8px 16px; border:1px solid var(--edge); border-radius:12px; background:#fff; color:inherit; cursor:pointer; }
+  button:hover { background:var(--bg); border-color:#a9bdf0; } button:disabled { opacity:.55; cursor:default; }
+  button.pri { background:var(--pri); border-color:var(--pri); color:#fff; } button.pri:hover { background:#3a3836; border-color:#3a3836; }
+  button.danger { color:var(--bad); } button.small { padding:5px 11px; font-size:13px; border-radius:10px; }
+  .hint { color:var(--mute); font-size:13px; margin:8px 0 0; }
+  .msg { font-size:13px; margin:8px 0 0; min-height:18px; } .msg.bad { color:var(--bad); } .msg.ok { color:var(--ok); }
+  table { width:100%; border-collapse:collapse; font-size:14px; }
+  th { text-align:left; font-weight:600; color:var(--mute); font-size:12.5px; padding:6px 8px; border-bottom:1px solid var(--line); white-space:nowrap; }
+  td { padding:8px; border-bottom:1px solid var(--line); vertical-align:middle; }
+  tr:last-child td { border-bottom:0; }
+  td.actions { white-space:nowrap; text-align:right; } td.actions button { margin-left:4px; }
+  .empty { color:var(--mute); padding:10px 0; }
+  .mono { font-family:Consolas, monospace; font-size:13px; }
+  .tag { font-size:12px; padding:2px 7px; border-radius:5px; background:#eef1f6; color:#3b4658; white-space:nowrap; }
+  .tag.ok { background:var(--okbg); color:var(--ok); } .tag.bad { background:var(--badbg); color:var(--bad); } .tag.warn { background:var(--warnbg); color:var(--warn); }
+  .thumb { height:44px; max-width:120px; border:1px solid var(--line); background:#fff; cursor:zoom-in; display:block; image-rendering:pixelated; }
+  .scroll { overflow-x:auto; }
+  #logs { max-height:260px; overflow:auto; font-family:Consolas, monospace; font-size:12.5px; }
+  #logs div { padding:2px 0; white-space:pre-wrap; word-break:break-word; } #logs .error { color:var(--bad); } #logs .warn { color:var(--warn); }
+  dialog { border:0; border-radius:12px; padding:0; width:min(560px, 94vw); box-shadow:0 20px 60px rgba(0,0,0,.3); color:inherit; }
+  dialog::backdrop { background:rgba(20,28,40,.45); }
+  dialog form { padding:18px 20px; display:grid; gap:12px; }
+  dialog h3 { margin:0; font-size:18px; font-weight:800; }
+  label.f { display:grid; gap:4px; font-size:13px; color:var(--mute); } label.f > * { color:var(--ink); }
+  .cols { display:grid; grid-template-columns:repeat(auto-fit, minmax(110px, 1fr)); gap:10px; }
+  .end { display:flex; justify-content:flex-end; gap:8px; }
+  #zoom { width:auto; max-width:94vw; } #zoom img { display:block; max-width:90vw; max-height:84vh; image-rendering:pixelated; }
+  [hidden] { display:none !important; }
+</style>
+</head>
+<body>
+<header>
+  <svg width="32" height="32" viewBox="0 0 32 32" aria-hidden="true"><rect width="32" height="32" rx="8" fill="#1e55f5"/><rect x="10" y="6" width="12" height="5" fill="#fff"/><rect x="6" y="12" width="20" height="9" fill="#fff"/><rect x="10" y="17" width="12" height="4" fill="#1e55f5"/><rect x="10" y="19" width="12" height="8" fill="#fff"/></svg>
+  <h1>GAM Print Bridge</h1>
+  <span class="meta" id="meta"></span>
+  <span id="link" class="pill">Đang tải…</span>
+</header>
+<nav id="nav" aria-label="Mục">
+  <button type="button">Kết nối GAMPOS</button><button type="button">Máy in</button><button type="button">Job gần đây</button><button type="button">Nhật ký</button>
+</nav>
+<main>
+  <section>
+    <h2>Mã kết nối của cửa hàng</h2>
+    <div id="paired" class="row" hidden>
+      <span class="mono" id="conn"></span>
+      <button class="danger" id="unpair">Xóa mã</button>
+    </div>
+    <form id="pair" class="row" hidden autocomplete="off">
+      <input class="grow" id="code" type="password" autocomplete="off" spellcheck="false" placeholder="Dán mã kết nối: https://…gampos.com/api/pc/…" aria-label="Mã kết nối">
+      <button class="pri" type="submit">Kết nối</button>
+    </form>
+    <p class="msg" id="connMsg"></p>
+    <p class="hint">Chép mã tại GAMPOS Admin › Thiết lập › Cửa hàng › Máy in. Mỗi mã chỉ dùng cho một bridge: hai máy cùng mã sẽ tranh job của nhau. Mã được mã hoá trên máy này và không hiển thị lại.</p>
+  </section>
+
+  <section>
+    <div class="row" style="margin-bottom:10px">
+      <h2 style="margin:0">Máy in</h2>
+      <span style="margin-left:auto"></span>
+      <button id="addBill">Thêm máy in bill</button>
+      <button id="addTem">Thêm máy in tem</button>
+    </div>
+    <div class="scroll"><table id="printers"></table></div>
+    <p class="msg" id="printerMsg"></p>
+    <p class="hint">GAMPOS chỉ phân biệt hai loại: bill (kèm phiếu bếp, két tiền) và tem dán ly. Mỗi loại dùng máy in đang bật đầu tiên trong danh sách.</p>
+    <div class="row" style="margin-top:12px">
+      <label for="mode">Chế độ in</label>
+      <select id="mode">
+        <option value="real">Máy in thật</option>
+        <option value="dry_run">Chạy thử: nhận job nhưng không gửi tới máy in</option>
+      </select>
+    </div>
+  </section>
+
+  <section>
+    <h2>Job gần đây <span class="hint" id="counters" style="font-weight:400"></span></h2>
+    <div class="scroll"><table id="jobs"></table></div>
+    <p class="msg" id="jobMsg"></p>
+  </section>
+
+  <section>
+    <h2>Nhật ký</h2>
+    <div id="logs"></div>
+  </section>
+</main>
+
+<dialog id="dlg">
+  <form id="form" method="dialog" autocomplete="off">
+    <h3 id="dlgTitle"></h3>
+    <label class="f">Tên <input id="fName" required maxlength="80"></label>
+    <label class="f">Kết nối
+      <select id="fTransport">
+        <option value="tcp">Mạng LAN (địa chỉ IP, cổng 9100)</option>
+        <option value="windows">Máy in đã cài trong Windows (USB, LPT, chia sẻ)</option>
+      </select>
+    </label>
+    <div class="cols" id="boxTcp">
+      <label class="f" style="grid-column:span 2">Địa chỉ IP hoặc tên máy <input id="fHost" placeholder="192.168.1.50"></label>
+      <label class="f">Cổng <input id="fPort" type="number" min="1" max="65535"></label>
+      <div style="grid-column:1/-1">
+        <button type="button" class="small" id="scan">Tìm máy in trong mạng</button>
+        <span class="hint" id="scanMsg"></span>
+        <div id="scanList" class="row" style="margin-top:8px"></div>
+      </div>
+    </div>
+    <div id="boxWin">
+      <label class="f">Máy in Windows
+        <span class="row"><select class="grow" id="fQueue"></select><button type="button" class="small" id="reloadQueues">Tải lại</button></span>
+      </label>
+      <p class="hint">Service chỉ thấy máy in cài cho cả máy. Máy in mạng thêm riêng cho một tài khoản Windows sẽ không có ở đây.</p>
+    </div>
+    <label class="f">Ngôn ngữ máy in
+      <select id="fProtocol"></select>
+    </label>
+    <p class="hint" id="protoHint" style="margin-top:-6px"></p>
+    <div id="boxLabel">
+      <div class="cols">
+        <label class="f">Tem rộng (mm) <input id="fW" type="number" step="0.1" min="10" max="200"></label>
+        <label class="f">Tem cao (mm) <input id="fH" type="number" step="0.1" min="10" max="300"></label>
+        <label class="f">Khe hở (mm) <input id="fGap" type="number" step="0.1" min="0" max="20"></label>
+        <label class="f">DPI <input id="fDpi" type="number" min="100" max="600"></label>
+        <label class="f" id="boxLeft">Lề trái (mm) <input id="fLeft" type="number" step="0.1" min="0"></label>
+      </div>
+      <p class="hint" id="leftHint">Lề trái: để 0 nếu tem in đúng chỗ. Nếu ảnh bị lệch ngang (ví dụ APOS 420B với cuộn 40 mm), nhập khoảng cách từ mép trái đầu in tới mép trái con tem.</p>
+    </div>
+    <label class="row"><input type="checkbox" id="fEnabled"> Đang dùng máy in này</label>
+    <p class="msg bad" id="formMsg"></p>
+    <div class="end">
+      <button type="button" id="cancel">Hủy</button>
+      <button class="pri" type="submit">Lưu</button>
+    </div>
+  </form>
+</dialog>
+<dialog id="zoom"><img id="zoomImg" alt="Ảnh xem trước của job"></dialog>
+
+<script>
+'use strict';
+const $ = (id) => document.getElementById(id);
+function el(tag, props, ...kids) {
+  const n = document.createElement(tag);
+  for (const k in (props || {})) { if (k === 'class') n.className = props[k]; else if (k.startsWith('on')) n.addEventListener(k.slice(2), props[k]); else if (k in n) n[k] = props[k]; else n.setAttribute(k, props[k]); }
+  for (const c of kids) if (c != null) n.append(c);
+  return n;
+}
+async function api(method, path, body) {
+  const r = await fetch(path, { method, headers: { 'Content-Type': 'application/json', 'X-Print-Bridge': '1' }, body: body === undefined ? undefined : JSON.stringify(body) });
+  const j = await r.json().catch(() => ({}));
+  if (!r.ok) throw new Error(j.error || ('HTTP ' + r.status));
+  return j;
+}
+function say(id, text, bad) { const m = $(id); m.textContent = text || ''; m.className = 'msg ' + (bad ? 'bad' : 'ok'); }
+const time = (ms) => ms ? new Date(ms).toLocaleTimeString('vi-VN', { hour12: false }) : '';
+const KIND = (k) => k === 'tem' ? 'Tem dán ly' : 'Bill, phiếu bếp';
+const LINK = { no_code: ['Chưa có mã kết nối', ''], connecting: ['Đang kết nối…', ''], connected: ['Đã kết nối', 'ok'], wrong_code: ['Mã kết nối không đúng', 'bad'], offline: ['Mất kết nối, đang thử lại', 'bad'] };
+const STATUS = { printed: ['Đã in', 'ok'], failed: ['Lỗi', 'bad'], printing: ['Đang in', 'warn'], unprintable: ['Không in được', 'bad'] };
+const PROTO = { tspl: 'TSPL', escpos: 'ESC/POS', zpl: 'ZPL', driver: 'Driver Windows' };
+
+let state = null, editing = null, last = {};
+
+function render(s) {
+  state = s;
+  const [text, cls] = LINK[s.link] || [s.link, ''];
+  $('link').textContent = text + (s.store ? ' · Cửa hàng: ' + s.store : (s.error ? ' · ' + s.error : '')); $('link').className = 'pill ' + cls;
+  $('meta').textContent = 'v' + s.version + ' · ' + (s.mode === 'service' ? 'Windows Service' : 'chạy thử trong console') + (s.dev ? ' · dev' : '') + (s.pauses ? ' · bị tạm dừng ' + s.pauses + ' lần (máy tính ngủ)' : '');
+  $('paired').hidden = !s.has_code; $('pair').hidden = s.has_code;
+  $('conn').textContent = s.connection || '';
+  if (document.activeElement !== $('mode')) $('mode').value = s.print_mode;
+  const c = s.counters;
+  $('counters').textContent = '· đã in ' + c.printed + ' · lỗi ' + c.failed + ' · trùng ' + c.duplicates + ' · chờ báo máy chủ ' + s.pending_acks;
+  once('printers', s.printers.concat([s.print_mode]), renderPrinters);
+  once('jobs', s.jobs, renderJobs);
+  once('logs', s.logs.length ? s.logs[0].t + ':' + s.logs.length : '', renderLogs);
+}
+function once(key, data, fn) { const j = JSON.stringify(data); if (last[key] !== j) { last[key] = j; fn(); } }
+
+function renderPrinters() {
+  const t = $('printers'); t.replaceChildren();
+  if (!state.printers.length) { t.append(el('tr', null, el('td', { class: 'empty' }, 'Chưa có máy in nào. Thêm máy in bill hoặc máy in tem để bridge bắt đầu nhận job.'))); return; }
+  t.append(el('tr', null, ...['Tên', 'Loại', 'Kết nối', 'Ngôn ngữ', 'Trạng thái', ''].map((h) => el('th', null, h))));
+  const used = {};
+  for (const p of state.printers) {
+    const active = p.enabled && !used[p.kind]; if (active) used[p.kind] = true;
+    const where = p.transport === 'windows' ? 'Windows: ' + p.queue : p.host + ':' + p.port + (p.ident ? ' · tự tìm lại khi IP đổi' : '');
+    const size = p.role === 'label' && p.protocol !== 'escpos' ? ' · ' + p.label_size_mm.width + '×' + p.label_size_mm.height + ' mm' : '';
+    t.append(el('tr', null,
+      el('td', null, p.name), el('td', null, KIND(p.kind)), el('td', { class: 'mono' }, where), el('td', null, (PROTO[p.protocol] || p.protocol) + size),
+      el('td', null, el('span', { class: 'tag ' + (active ? 'ok' : '') }, active ? 'Đang dùng' : (p.enabled ? 'Dự phòng' : 'Tắt'))),
+      el('td', { class: 'actions' },
+        el('button', { class: 'small', onclick: (e) => testPrint(p, e.target) }, 'In thử'),
+        el('button', { class: 'small', onclick: () => openForm(p) }, 'Sửa'),
+        el('button', { class: 'small danger', onclick: () => removePrinter(p) }, 'Xóa'))));
+  }
+}
+
+function renderJobs() {
+  const t = $('jobs'); t.replaceChildren();
+  if (!state.jobs.length) { t.append(el('tr', null, el('td', { class: 'empty' }, 'Chưa nhận job nào.'))); return; }
+  t.append(el('tr', null, ...['Giờ', 'Loại', 'Job', 'Ảnh', 'Trạng thái', 'Chi tiết', ''].map((h) => el('th', null, h))));
+  for (const j of state.jobs) {
+    const [text, cls] = STATUS[j.status] || [j.status, ''];
+    const d = j.detail || {};
+    const info = j.error || (d.protocol ? [(PROTO[d.protocol] || d.protocol), d.bytes ? d.bytes + ' byte' : null, d.target, d.duration_ms != null ? d.duration_ms + ' ms' : null, d.drawer ? 'mở két' : null, d.mode === 'dry_run' ? 'chạy thử' : null].filter(Boolean).join(' · ') : '');
+    const src = '/api/jobs/' + encodeURIComponent(j.id) + '/preview';
+    const img = j.pages > 0 ? el('img', { class: 'thumb', src, alt: 'Ảnh job ' + j.id, loading: 'lazy', onclick: () => { $('zoomImg').src = src; $('zoom').showModal(); }, onerror: (e) => e.target.remove() }) : null;
+    const extra = (j.attempts > 1 ? ' · lần ' + j.attempts : '') + (j.duplicates ? ' · máy chủ gửi lại ' + j.duplicates : '');
+    const can = j.status === 'printed' && d.protocol && d.protocol !== 'driver';
+    t.append(el('tr', null,
+      el('td', null, time(j.updated_at)), el('td', null, KIND(j.kind)),
+      el('td', { class: 'mono' }, j.id, el('div', { class: 'hint', style: 'margin:0' }, j.pages + ' trang' + (j.width ? ' · ' + j.width + ' px' : '') + extra)),
+      el('td', null, img), el('td', null, el('span', { class: 'tag ' + cls }, text)), el('td', null, info),
+      el('td', { class: 'actions' }, can ? el('button', { class: 'small', onclick: (e) => reprint(j, e.target) }, 'In lại') : null)));
+  }
+}
+
+function renderLogs() {
+  $('logs').replaceChildren(...state.logs.map((l) => el('div', { class: l.level }, time(l.t) + '  [' + l.tag + '] ' + l.msg)));
+}
+
+async function refresh() { try { render(await api('GET', '/api/state')); } catch (e) { $('link').textContent = 'Bridge không phản hồi'; $('link').className = 'pill bad'; } }
+
+$('pair').addEventListener('submit', async (e) => {
+  e.preventDefault();
+  try { await api('POST', '/api/connection', { code: $('code').value }); $('code').value = ''; say('connMsg', 'Đã lưu mã, đang kết nối…'); refresh(); }
+  catch (err) { say('connMsg', err.message, true); }
+});
+$('unpair').addEventListener('click', async () => {
+  if (!confirm('Xóa mã kết nối? Bridge sẽ ngừng nhận job cho tới khi dán mã mới.')) return;
+  try { await api('DELETE', '/api/connection'); say('connMsg', 'Đã xóa mã kết nối.'); refresh(); } catch (err) { say('connMsg', err.message, true); }
+});
+$('mode').addEventListener('change', async () => {
+  try { await api('POST', '/api/settings', { print_mode: $('mode').value }); refresh(); } catch (err) { say('printerMsg', err.message, true); }
+});
+
+async function testPrint(p, btn) {
+  btn.disabled = true; say('printerMsg', 'Đang in thử ' + p.name + '…');
+  try { const d = await api('POST', '/api/printers/' + p.id + '/test'); say('printerMsg', d.mode === 'dry_run' ? 'Đang ở chế độ chạy thử: đã tạo lệnh nhưng không gửi tới máy in.' : 'Đã gửi trang in thử tới ' + p.name + ' (' + d.duration_ms + ' ms). Kiểm tra giấy ra từ máy in.'); }
+  catch (err) { say('printerMsg', 'In thử ' + p.name + ' thất bại: ' + err.message, true); }
+  btn.disabled = false; refresh();
+}
+async function removePrinter(p) {
+  if (!confirm('Xóa máy in "' + p.name + '"?')) return;
+  try { await api('DELETE', '/api/printers/' + p.id); say('printerMsg', 'Đã xóa ' + p.name + '.'); refresh(); } catch (err) { say('printerMsg', err.message, true); }
+}
+async function reprint(j, btn) {
+  if (!confirm('In lại job ' + j.id + ' ra máy in?')) return;
+  btn.disabled = true;
+  try { await api('POST', '/api/jobs/' + encodeURIComponent(j.id) + '/reprint'); say('jobMsg', 'Đã gửi lại job ' + j.id + ' tới máy in.'); }
+  catch (err) { say('jobMsg', 'In lại thất bại: ' + err.message, true); }
+  btn.disabled = false; refresh();
+}
+
+// ---- Form máy in ----
+async function loadQueues(selected) {
+  const sel = $('fQueue'); sel.replaceChildren(el('option', { value: '' }, 'Đang tải…'));
+  let names = [];
+  try { names = (await api('GET', '/api/windows-printers')).printers; } catch (e) { }
+  if (selected && !names.includes(selected)) names.unshift(selected);
+  sel.replaceChildren(...(names.length ? names.map((n) => el('option', { value: n }, n)) : [el('option', { value: '' }, 'Không thấy máy in nào trong Windows')]));
+  if (selected) sel.value = selected;
+}
+function syncForm() {
+  const win = $('fTransport').value === 'windows', label = editing.role === 'label';
+  $('boxTcp').hidden = win; $('boxWin').hidden = !win;
+  const options = label ? ['tspl', 'zpl', 'escpos'] : ['escpos'];
+  if (win) options.push('driver');
+  const cur = $('fProtocol').value || editing.protocol;
+  $('fProtocol').replaceChildren(...options.map((o) => el('option', { value: o }, PROTO[o] + (o === 'tspl' ? ' (APOS, Xprinter, TSC, Gprinter…)' : o === 'zpl' ? ' (Zebra)' : o === 'escpos' ? (label ? ' (máy in bill dùng in tem)' : ' (hầu hết máy in bill nhiệt)') : ' (để driver vẽ, như GAM Print)'))));
+  $('fProtocol').value = options.includes(cur) ? cur : options[0];
+  const proto = $('fProtocol').value;
+  $('protoHint').textContent = proto === 'driver' ? 'Bridge đưa ảnh cho driver Windows in. Dùng khi máy in không nhận lệnh trực tiếp; khổ giấy đặt trong driver của máy in.' : (win ? 'Bridge gửi thẳng lệnh ' + PROTO[proto] + ' qua hàng đợi in của Windows, không qua driver.' : '');
+  $('boxLabel').hidden = !(proto === 'tspl' || proto === 'zpl');
+  $('boxLeft').hidden = $('leftHint').hidden = proto !== 'tspl';
+}
+function openForm(p) {
+  editing = p;
+  $('dlgTitle').textContent = (p.id ? 'Sửa ' : 'Thêm ') + (p.role === 'label' ? 'máy in tem' : 'máy in bill');
+  $('fName').value = p.name; $('fTransport').value = p.transport; $('fHost').value = p.host; $('fPort').value = p.port;
+  $('fProtocol').replaceChildren(); $('fW').value = p.label_size_mm.width; $('fH').value = p.label_size_mm.height; $('fGap').value = p.gap_mm; $('fDpi').value = p.dpi; $('fLeft').value = p.left_mm;
+  $('fEnabled').checked = p.enabled; $('formMsg').textContent = '';
+  syncForm(); loadQueues(p.queue); $('dlg').showModal();
+}
+const blank = (role) => ({ id: '', name: role === 'label' ? 'Máy in tem' : 'Máy in bill', role, transport: 'tcp', host: '', port: 9100, queue: '', protocol: role === 'label' ? 'tspl' : 'escpos', label_size_mm: { width: 40, height: 30 }, gap_mm: 2, dpi: 203, left_mm: 0, head_mm: 104, enabled: true });
+$('addBill').addEventListener('click', () => openForm(blank('receipt')));
+$('addTem').addEventListener('click', () => openForm(blank('label')));
+$('fTransport').addEventListener('change', syncForm);
+$('fProtocol').addEventListener('change', syncForm);
+$('scan').addEventListener('click', async () => {
+  const btn = $('scan'), port = parseInt($('fPort').value, 10) || 9100;
+  btn.disabled = true; $('scanList').replaceChildren(); $('scanMsg').textContent = 'Đang quét cổng ' + port + ', mất vài giây…';
+  try {
+    const r = await api('POST', '/api/scan', { port });
+    const nets = r.subnets.map((n) => n + '.x').join(', ');
+    $('scanMsg').textContent = !r.subnets.length ? 'Máy này không nối mạng nội bộ nào.' : r.found.length ? 'Thấy ' + r.found.length + ' thiết bị mở cổng ' + port + ' trong ' + nets + '. Bấm để chọn, rồi In thử để biết đúng máy.' : 'Không thấy thiết bị nào mở cổng ' + port + ' trong ' + nets + '. Kiểm tra máy in đã bật và cắm cùng mạng.';
+    $('scanList').replaceChildren(...r.found.map((f) => el('button', { type: 'button', class: 'small mono', title: f.mac ? 'MAC ' + f.mac : '', onclick: () => { $('fHost').value = f.ip; } }, f.ip + (f.mac ? ' · ' + f.mac : '') + (f.used_by ? ' · đang dùng: ' + f.used_by : ''))));
+  } catch (err) { $('scanMsg').textContent = 'Không quét được: ' + err.message; }
+  btn.disabled = false;
+});
+$('reloadQueues').addEventListener('click', () => loadQueues($('fQueue').value));
+$('cancel').addEventListener('click', () => $('dlg').close());
+$('zoom').addEventListener('click', () => $('zoom').close());
+$('form').addEventListener('submit', async (e) => {
+  e.preventDefault();
+  const num = (id, def) => { const v = parseFloat($(id).value); return isNaN(v) ? def : v; };
+  const p = Object.assign({}, editing, {
+    name: $('fName').value.trim(), transport: $('fTransport').value, host: $('fHost').value.trim(), port: num('fPort', 9100), queue: $('fQueue').value,
+    protocol: $('fProtocol').value, label_size_mm: { width: num('fW', 40), height: num('fH', 30) }, gap_mm: num('fGap', 2), dpi: num('fDpi', 203), left_mm: num('fLeft', 0), enabled: $('fEnabled').checked });
+  try { await api('POST', '/api/printers', p); $('dlg').close(); say('printerMsg', 'Đã lưu ' + p.name + '. Bấm "In thử" để kiểm tra.'); refresh(); }
+  catch (err) { $('formMsg').textContent = err.message; }
+});
+
+// Thanh điều hướng: mỗi lúc hiện một mục, như app Windows.
+const pages = [...document.querySelectorAll('main > section')], tabs = [...document.querySelectorAll('#nav button')];
+function go(i) { pages.forEach((p, k) => p.classList.toggle('on', k === i)); tabs.forEach((b, k) => b.classList.toggle('on', k === i)); }
+tabs.forEach((b, i) => b.addEventListener('click', () => go(i))); go(0);
+
+refresh(); setInterval(refresh, 2000);
+</script>
+</body>
+</html>

@@ -1,0 +1,37 @@
+{
+  "settings": {
+    "print_mode": "mock_tcp_9100",
+    "whatsapp_mode": "real",
+    "whatsapp_channel_override": ""
+  },
+  "printers": [
+    {
+      "id": "apos-bar-01",
+      "name": "APOS tem dán ly - Quầy bar",
+      "brand": "apos",
+      "transport": "tcp",
+      "host": "192.168.1.50",
+      "port": 9100,
+      "protocol": "tspl",
+      "label_size_mm": { "width": 50, "height": 30 },
+      "gap_mm": 2,
+      "dpi": 203,
+      "enabled": true,
+      "default_whatsapp_channel": "GAM Bình Thạnh - Bar"
+    },
+    {
+      "id": "apos-bar-02",
+      "name": "APOS tem dán ly - Quầy mang đi (ZPL)",
+      "brand": "apos",
+      "transport": "tcp",
+      "host": "192.168.1.51",
+      "port": 9100,
+      "protocol": "zpl",
+      "label_size_mm": { "width": 40, "height": 30 },
+      "gap_mm": 2,
+      "dpi": 203,
+      "enabled": false,
+      "default_whatsapp_channel": "The Nest - Quầy bar"
+    }
+  ]
+}
